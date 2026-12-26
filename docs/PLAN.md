@@ -2,7 +2,7 @@
 
 ## Context
 
-`/Users/mobiledv/Documents/idea/typid` is empty. The goal is a completely free website that takes a
+The project folder started empty. The goal is a completely free website that takes a
 person from "never touch-typed" to fast, in one place. It must **teach** — where every key is,
 which finger presses it, and how to remember the whole keyboard — and then give practice for all
 of it, on a clean, minimal Monkeytype-style typing surface. The bar is "not simple, very useful".
