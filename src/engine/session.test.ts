@@ -1,0 +1,265 @@
+import { describe, expect, it } from "vitest";
+import { TypingSession } from "./session";
+import { replay } from "./stats";
+import { session, tokens, type } from "./testing";
+import type { Token, WordSource } from "./types";
+
+describe("typing a word", () => {
+  it("starts on the first character and records it", () => {
+    const s = session("cat dog");
+    expect(s.status).toBe("idle");
+    s.input("c", 1000);
+    expect(s.status).toBe("running");
+    expect(s.startedAt).toBe(1000);
+    expect(s.words[0].typed).toBe("c");
+    expect(s.expected()).toBe("a");
+  });
+
+  it("moves to the next word on space", () => {
+    const s = session("cat dog");
+    type(s, "cat ");
+    expect(s.wordIndex).toBe(1);
+    expect(s.words[0].committed).toBe(true);
+    expect(s.expected()).toBe("d");
+  });
+
+  it("expects the separator once the word is fully typed", () => {
+    const s = session("cat\ndog");
+    type(s, "cat");
+    expect(s.expected()).toBe("\n");
+  });
+
+  it("ignores a space before any letter of the word is typed", () => {
+    const s = session("cat dog");
+    const u = s.input(" ", 0);
+    expect(u.accepted).toBe(false);
+    expect(s.status).toBe("idle");
+    expect(s.log).toHaveLength(0);
+  });
+
+  it("keeps a wrong letter and marks the word dirty in continue mode", () => {
+    const s = session("cat dog");
+    s.input("c", 0);
+    const u = s.input("x", 100);
+    expect(u.dirty).toEqual([0]);
+    expect(s.words[0].typed).toBe("cx");
+    expect(s.log[1]).toMatchObject({ type: "char", expected: "a", typed: "x", correct: false });
+  });
+
+  it("submits an unfinished word on space and counts the missing letters", () => {
+    const s = session("cat dog");
+    type(s, "c ");
+    expect(s.wordIndex).toBe(1);
+    expect(s.log[1]).toMatchObject({ type: "sep", correct: false, missed: 2 });
+  });
+
+  it("accepts extra letters past the end of a word, up to maxExtra", () => {
+    const s = session("cat dog", { maxExtra: 2 });
+    type(s, "catxyz");
+    expect(s.words[0].typed).toBe("catxy");
+    expect(s.log.filter((e) => e.type === "char")).toHaveLength(5);
+  });
+
+  it("does not let Enter stand in for a space", () => {
+    const s = session("cat dog");
+    type(s, "cat");
+    const u = s.input("\n", 400);
+    expect(u.blocked).toBe(true);
+    expect(s.wordIndex).toBe(0);
+  });
+});
+
+describe("stop on letter", () => {
+  it("rejects a wrong key without moving the caret", () => {
+    const s = session("cat dog", { onError: "stopLetter" });
+    s.input("c", 0);
+    const u = s.input("x", 100);
+    expect(u.blocked).toBe(true);
+    expect(s.words[0].typed).toBe("c");
+    expect(s.expected()).toBe("a");
+    expect(s.log[1]).toMatchObject({ type: "blocked", typed: "x", expected: "a" });
+  });
+
+  it("rejects a letter typed where the space belongs", () => {
+    const s = session("cat dog", { onError: "stopLetter" });
+    type(s, "cat");
+    const u = s.input("d", 400);
+    expect(u.blocked).toBe(true);
+    expect(s.log.at(-1)).toMatchObject({ type: "blocked", expected: " " });
+  });
+
+  it("rejects a space typed in the middle of a word", () => {
+    const s = session("cat dog", { onError: "stopLetter" });
+    type(s, "ca ");
+    expect(s.wordIndex).toBe(0);
+    expect(s.log.at(-1)).toMatchObject({ type: "blocked", typed: " ", expected: "t" });
+  });
+
+  it("marks only the first try at a position as a first attempt", () => {
+    const s = session("cat", { onError: "stopLetter" });
+    type(s, "xyc");
+    expect(s.log.map((e) => ("first" in e ? e.first : null))).toEqual([true, false, false]);
+  });
+});
+
+describe("stop on word", () => {
+  it("keeps wrong letters but refuses to leave a wrong word", () => {
+    const s = session("cat dog", { onError: "stopWord" });
+    type(s, "cxt ");
+    expect(s.words[0].typed).toBe("cxt");
+    expect(s.wordIndex).toBe(0);
+    type(s, "<<at ", 1000);
+    expect(s.wordIndex).toBe(1);
+  });
+});
+
+describe("backspace", () => {
+  it("removes the last character of the current word", () => {
+    const s = session("cat dog");
+    type(s, "cx<");
+    expect(s.words[0].typed).toBe("c");
+    expect(s.log.at(-1)).toMatchObject({ type: "delete", word: 0, pos: 1, count: 1 });
+  });
+
+  it("re-enters the previous word when it was wrong", () => {
+    const s = session("cat dog");
+    type(s, "cxt <");
+    expect(s.wordIndex).toBe(0);
+    expect(s.words[0].committed).toBe(false);
+    expect(s.words[0].typed).toBe("cxt");
+  });
+
+  it("does not re-enter a previous word that was correct", () => {
+    const s = session("cat dog");
+    type(s, "cat <");
+    expect(s.wordIndex).toBe(1);
+  });
+
+  it("stays inside the current word under the currentWord rule", () => {
+    const s = session("cat dog", { backspace: "currentWord" });
+    type(s, "cxt <");
+    expect(s.wordIndex).toBe(1);
+  });
+
+  it("does nothing when backspace is off", () => {
+    const s = session("cat dog", { backspace: "off" });
+    type(s, "cx<");
+    expect(s.words[0].typed).toBe("cx");
+  });
+
+  it("deletes the whole current word with a word-delete", () => {
+    const s = session("cat dog");
+    type(s, "cat do");
+    s.backspace(700, true);
+    expect(s.words[1].typed).toBe("");
+    expect(s.log.at(-1)).toMatchObject({ type: "delete", word: 1, pos: 0, count: 2 });
+  });
+
+  it("marks a retyped position as not a first attempt", () => {
+    const s = session("cat");
+    type(s, "x<c");
+    const chars = s.log.filter((e) => e.type === "char");
+    expect(chars.map((e) => e.first)).toEqual([true, false]);
+  });
+});
+
+describe("ending", () => {
+  it("finishes a fixed text as soon as the last word is typed correctly", () => {
+    const s = session("cat dog");
+    const u = type(s, "cat do") && s.input("g", 700);
+    expect(u).toMatchObject({ ended: "finished" });
+    expect(s.status).toBe("finished");
+    expect(s.endedAt).toBe(700);
+  });
+
+  it("waits for a separator when the last word is wrong", () => {
+    const s = session("cat dog");
+    type(s, "cat dox");
+    expect(s.status).toBe("running");
+    s.input(" ", 900);
+    expect(s.status).toBe("finished");
+  });
+
+  it("finishes a timed session on the tick that reaches the limit, at the exact limit", () => {
+    const s = session("cat dog cat dog", { end: { kind: "time", seconds: 15 } });
+    s.input("c", 1000);
+    expect(s.tick(15999).ended).toBeNull();
+    expect(s.tick(16040).ended).toBe("finished");
+    expect(s.endedAt).toBe(16000);
+  });
+
+  it("ignores input after the session has ended", () => {
+    const s = session("cat");
+    type(s, "cat");
+    const u = s.input("x", 999);
+    expect(u.accepted).toBe(false);
+    expect(s.words[0].typed).toBe("cat");
+  });
+
+  it("can be finished by hand when it has no end rule", () => {
+    const s = session("cat dog", { end: { kind: "never" } });
+    type(s, "cat d");
+    expect(s.status).toBe("running");
+    s.finish(5000);
+    expect(s.status).toBe("finished");
+    expect(s.endedAt).toBe(5000);
+  });
+});
+
+describe("word sources", () => {
+  function endless(): WordSource {
+    let n = 0;
+    return { next: (count) => Array.from({ length: count }, (): Token => ({ text: `w${n++}`, sep: " " })) };
+  }
+
+  it("takes exactly the requested number of words and ends on the last", () => {
+    const s = new TypingSession(endless(), { end: { kind: "words", count: 3 } });
+    expect(s.words).toHaveLength(3);
+    expect(s.words[2].sep).toBe("");
+    type(s, "w0 w1 w2");
+    expect(s.status).toBe("finished");
+  });
+
+  it("keeps appending words ahead of the typist in a timed session", () => {
+    const s = new TypingSession(endless(), { end: { kind: "time", seconds: 60 } });
+    const before = s.words.length;
+    let appended = 0;
+    let t = 0;
+    for (let i = 0; i < before; i++) {
+      for (const ch of `w${i} `) appended += s.input(ch, (t += 50)).appended;
+    }
+    expect(appended).toBeGreaterThan(0);
+    expect(s.words.length).toBe(before + appended);
+    expect(s.expected()).not.toBeNull();
+  });
+});
+
+describe("failing", () => {
+  it("fails on the first wrong keystroke under anyError", () => {
+    const s = session("cat dog", { fail: "anyError" });
+    s.input("c", 0);
+    const u = s.input("x", 100);
+    expect(u.ended).toBe("failed");
+    expect(s.status).toBe("failed");
+  });
+
+  it("fails when a wrong word is submitted under wordError", () => {
+    const s = session("cat dog", { fail: "wordError" });
+    type(s, "cxt");
+    expect(s.status).toBe("running");
+    s.input(" ", 400);
+    expect(s.status).toBe("failed");
+  });
+});
+
+describe("the log is the source of truth", () => {
+  it("rebuilds the exact word state by replaying the log", () => {
+    const s = session("the quick brown fox jumps");
+    type(s, "teh< <<he quikc <<ck bro wn<<<<<<own fox ju");
+    const rebuilt = replay(tokens("the quick brown fox jumps"), s.log);
+    expect(rebuilt.wordIndex).toBe(s.wordIndex);
+    expect(rebuilt.words.map((w) => [w.typed, w.committed, w.sepTyped])).toEqual(
+      s.words.map((w) => [w.typed, w.committed, w.sepTyped]),
+    );
+  });
+});

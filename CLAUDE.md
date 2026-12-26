@@ -1,0 +1,56 @@
+@AGENTS.md
+
+# Typid
+
+A free touch-typing school: a static Next.js site, English only, no accounts, no network calls at
+runtime. It teaches where every key is and which finger presses it, then gives practice for all of it.
+
+`docs/PLAN.md` is the approved product spec. Read the section for the feature you are building
+before you write code.
+
+## Conventions the code does not show
+
+**Static export.** `next build` writes plain files to `out/`. Every route prerenders; dynamic
+routes export `generateStaticParams()`; `params` is a Promise. For any Next API new to this repo,
+read its page under `node_modules/next/dist/docs/app/` first: Next 16 differs from older versions.
+
+**Browser state.** `localStorage`, IndexedDB and `window` are read in effects and event handlers.
+Prerendered HTML shows the signed-out, no-progress state; components that depend on stored data
+render after `useHydrated()` (`src/lib/useHydrated.ts`) returns true.
+
+**The engine is pure.** `src/engine/` and the logic in `src/content/` take time and randomness as
+arguments (`t` parameters, an `Rng` from `src/engine/rng.ts`) and touch no DOM, clock, or
+`Math.random()`. This is what makes lessons repeatable and stats testable.
+
+**Test first.** For `src/engine/` and logic in `src/content/`, write the Vitest test, run it and
+see it fail, then implement. Hand-compute expected numbers in a comment beside the assertion.
+
+**Keystroke hot path.** Typing goes through `TypingArea` (`src/features/typing/`), which updates
+the DOM directly. React state changes at most a few times per second while someone is typing.
+
+**Single sources of truth — import them:**
+- keys, fingers, reach instructions: `src/content/keys.ts`, `src/content/keyboard.ts`
+- score formulas: `src/engine/stats.ts`
+- settings: `src/store/settings.ts`; course progress: `src/store/progress.ts`
+- stored history and per-key knowledge: `src/store/db.ts`
+
+**Colour comes from theme tokens.** Use the Tailwind colour names defined in
+`src/app/globals.css` (`bg-bg`, `bg-surface`, `text-text`, `text-sub`, `text-main`, `text-error`…).
+Twelve themes swap those variables, so a literal colour breaks eleven of them.
+
+**Content is original or credited.** Text, word lists and snippets are written here or come from
+`data-src/` with an entry in `src/content/credits.ts`. Monkeytype (GPL), Keybr (AGPL) and other
+typing sites are off limits as sources of code, word lists, quotes or theme files.
+
+**Privacy.** The site makes no external requests and ships no analytics or third-party scripts.
+
+**Voice of the interface.** Plain, short, encouraging sentences a twelve-year-old can follow.
+Say what to do ("Rest your left index finger on F"), not what the software is doing.
+
+## Working alongside other agents
+
+Several agents edit this tree at once. Change only the files your brief names; when you need
+something from a file you do not own, say so in your report instead of editing it. The lead
+commits; leave git alone.
+
+Before reporting, run `npm test` and `npm run typecheck` and include their result lines.
