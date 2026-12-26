@@ -1,0 +1,20 @@
+// Cloudflare Workers settings. The site is plain files: `npm run build` writes
+// them to out/, and Cloudflare serves that folder as it stands. No Worker code
+// runs, so requests are free and are not counted against the daily limit.
+//
+// Publish with `npm run deploy`. Headers and caching live in public/_headers.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "typid",
+  "compatibility_date": "2026-12-26",
+  // The site promises no tracking, so the publishing tool sends none either.
+  "send_metrics": false,
+  "assets": {
+    "directory": "./out",
+    // Every page is a folder with an index.html (trailingSlash in
+    // next.config.ts): /learn/ is served, /learn is redirected to it.
+    "html_handling": "auto-trailing-slash",
+    // An unknown address gets out/404.html with a real 404 status.
+    "not_found_handling": "404-page"
+  }
+}

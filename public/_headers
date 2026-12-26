@@ -1,0 +1,20 @@
+# Headers Cloudflare adds to the files it serves. Next copies this file into
+# out/ unchanged, and Cloudflare reads it there; it is never served itself.
+#
+# The Content-Security-Policy is what holds the site to its privacy promise:
+# "connect-src 'self'" makes the browser refuse any request to another site,
+# so nothing here can send data anywhere else, whatever code it runs.
+# Scripts and styles allow 'unsafe-inline' because a static export has inline
+# scripts (the theme set before first paint, Next's page data) with no nonce.
+
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  X-Content-Type-Options: nosniff
+  X-Frame-Options: DENY
+  Referrer-Policy: no-referrer
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=(), usb=()
+
+# Files under /_next/static/ have a fingerprint of their contents in the name,
+# so a name never points at different contents and can be kept for a year.
+/_next/static/*
+  Cache-Control: public, max-age=31536000, immutable

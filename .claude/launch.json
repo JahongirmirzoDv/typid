@@ -4,14 +4,37 @@
     {
       "name": "typid-dev",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["run", "dev", "--", "--port", "3210"],
+      "runtimeArgs": [
+        "run",
+        "dev",
+        "--",
+        "--port",
+        "3210"
+      ],
       "port": 3210
     },
     {
       "name": "typid-static",
       "runtimeExecutable": "node",
-      "runtimeArgs": ["scripts/serve-out.mjs", "4173"],
+      "runtimeArgs": [
+        "scripts/serve-out.mjs",
+        "4173"
+      ],
       "port": 4173
+    },
+    {
+      "name": "typid-cloudflare",
+      "runtimeExecutable": "npx",
+      "runtimeArgs": [
+        "--yes",
+        "wrangler@4.177.0",
+        "dev",
+        "--port",
+        "8787",
+        "--ip",
+        "127.0.0.1"
+      ],
+      "port": 8787
     }
   ]
 }

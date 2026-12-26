@@ -26,6 +26,8 @@ const eslintConfig = defineConfig([
     "public/books/**",
     "test-results/**",
     "playwright-report/**",
+    // Working files of Cloudflare's local emulator.
+    ".wrangler/**",
   ]),
 ]);
 
