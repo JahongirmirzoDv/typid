@@ -13,7 +13,7 @@ import {
   type KeyKnowledge,
   type StreakLight,
 } from "@/engine/mastery";
-import { applyReview, dueFirst } from "@/engine/review";
+import { applyReview, dueFirst, newReview } from "@/engine/review";
 import { getKnowledge, localDay, updateKnowledge } from "@/store/db";
 
 /**
@@ -24,8 +24,13 @@ import { getKnowledge, localDay, updateKnowledge } from "@/store/db";
  */
 
 export type KnowledgeEvent =
-  /** A key was typed. `hinted` is true when the keyboard showed where it was. */
-  | { kind: "press"; key: string; correct: boolean; hinted: boolean }
+  /**
+   * A key was typed. `hinted` is true when the keyboard showed where it was.
+   * `fade` is false when the step set the hints itself (the key always lit, or
+   * the keyboard always hidden) instead of following the key's own hint level:
+   * such a press leaves that level alone. Left out, the press moves it.
+   */
+  | { kind: "press"; key: string; correct: boolean; hinted: boolean; fade?: boolean }
   /** The key was (or was not) found on a blank keyboard, in `ms` milliseconds. */
   | { kind: "place"; key: string; correct: boolean; ms: number }
   /** The right (or wrong) finger was picked for the key. */
@@ -44,7 +49,7 @@ export function applyKnowledgeEvents(
   for (const e of events) {
     switch (e.kind) {
       case "press":
-        next = recordPress(next, { correct: e.correct, hinted: e.hinted }, day);
+        next = recordPress(next, { correct: e.correct, hinted: e.hinted, fade: e.fade }, day);
         break;
       case "place":
         next = recordPlace(next, { correct: e.correct, ms: e.ms }, day);
@@ -127,10 +132,38 @@ export class KnowledgeRecorder {
   }
 }
 
-/** Marks keys as taught (creating their knowledge and making them due for review). */
-export async function introduceKeys(layout: string, keys: readonly string[], now: number): Promise<void> {
+/**
+ * A key's knowledge once the unit that teaches it is learned at `now`. A key
+ * that has never had a review answer waits one day from here for its first
+ * review, however long ago it was first met (in the keyboard tour, say, or a
+ * unit opened ahead of the course): a key learned today is not reviewed
+ * today. A key with an answer keeps its schedule, so one missed in the unit's
+ * key check stays due now. Pure.
+ */
+export function taughtAt(k: KeyKnowledge, now: number): KeyKnowledge {
+  return k.review.last === null ? { ...k, review: newReview(now) } : k;
+}
+
+/**
+ * Marks keys as taught when their unit is finished: creates their knowledge,
+ * and starts the day's wait for the first review of a key that has not had
+ * one (see `taughtAt`).
+ *
+ * That wait starts once, the first time the unit is learned. Pass
+ * `again: true` when the unit had been learned before this run: then only the
+ * keys with no knowledge yet are created, and every key already stored is
+ * left as it is, so a review that is due stays due until it has been done.
+ */
+export async function introduceKeys(
+  layout: string,
+  keys: readonly string[],
+  now: number,
+  options: { again?: boolean } = {},
+): Promise<void> {
+  const stored = options.again ? new Set((await getKnowledge(layout)).map((k) => k.key)) : null;
   for (const key of keys) {
-    if (key.trim() !== "") await updateKnowledge(layout, key, now, (k) => k);
+    if (key.trim() === "" || stored?.has(key)) continue;
+    await updateKnowledge(layout, key, now, (k) => taughtAt(k, now));
   }
 }
 

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
-import { EditorDevPage } from "@/features/editor-sim";
+// From its own file, not the folder's index: the lessons import that one, and this page is not for them.
+import { EditorDevPage } from "@/features/editor-sim/EditorDevPage";
 
 export const metadata: Metadata = {
   title: "Practice editor",

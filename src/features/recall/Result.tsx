@@ -96,7 +96,7 @@ export function Result({
               <li key={key} className="flex items-center gap-3">
                 <Keycap>{keyLabel(layout, key)}</Keycap>
                 <span className="text-sm text-sub">
-                  {whereIs(layout, key)} {whoPresses(layout, key, look.six)}
+                  {whereIs(layout, key, look.six)} {whoPresses(layout, key, look.six)}
                 </span>
               </li>
             ))}

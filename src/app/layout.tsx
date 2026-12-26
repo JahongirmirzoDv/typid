@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DEFAULT_THEME_ID, themeById } from "@/content/themes";
+import { BackupReminder } from "@/features/settings/BackupReminder";
 import { BOOT_SCRIPT } from "@/features/settings/theme";
 import { Footer } from "@/features/shell/Footer";
 import { Header } from "@/features/shell/Header";
@@ -58,6 +59,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </a>
         <StoreHydrator />
         <Header />
+        <BackupReminder />
         <main id="main" className="mx-auto flex w-full max-w-6xl flex-1 flex-col px-4 sm:px-8">
           {children}
         </main>

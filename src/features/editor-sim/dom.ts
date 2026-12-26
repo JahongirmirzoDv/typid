@@ -17,6 +17,23 @@ export function typeInto(el: HTMLTextAreaElement, text: string): void {
   el.dispatchEvent(new Event("input", { bubbles: true }));
 }
 
+/**
+ * Lets the browser undo a run of keys in one go, as it does in any other text box.
+ *
+ * After every change to a text box it renders, React writes the box's default
+ * text again. The write changes nothing here, but Chromium takes it for an edit
+ * from outside and ends its undo group: nine presses of Backspace would need
+ * nine presses of undo, and one undo would take back a single typed letter.
+ * So the box is made to ignore that write. Its default text can still be read.
+ * (React watches `value` on its text boxes with the same kind of property.)
+ */
+export function keepUndoWhole(el: HTMLTextAreaElement): void {
+  const real = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "defaultValue");
+  if (!real?.get) return;
+  const read = real.get;
+  Object.defineProperty(el, "defaultValue", { configurable: true, enumerable: true, get: () => read.call(el), set: () => {} });
+}
+
 /** The platform name the browser reports, e.g. "MacIntel", "Win32", "macOS". */
 export function devicePlatform(): string {
   if (typeof navigator === "undefined") return "";

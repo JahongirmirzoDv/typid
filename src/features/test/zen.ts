@@ -3,7 +3,7 @@
  * against. These functions score free typing from a simple timeline: how long
  * the text was after each change.
  */
-import { charsToWpm, kogasa, mean, round2, stdDev } from "@/engine/math";
+import { charsToWpm, consistencyFromVariation, mean, round2, stdDev } from "@/engine/math";
 import { DEFAULT_OPTIONS, type SecondSample, type SessionRecord, type Stats } from "@/engine/types";
 
 /** The length of the text after one change, and when the change happened. */
@@ -64,7 +64,7 @@ export function zenRun(samples: readonly ZenSample[]): { record: SessionRecord; 
   if (durationMs >= MIN_CONSISTENCY_MS) {
     const bursts = perSecond.map((s) => s.burst);
     const m = mean(bursts);
-    consistency = m === 0 ? 0 : round2(kogasa(stdDev(bursts) / m));
+    consistency = m === 0 ? 0 : round2(consistencyFromVariation(stdDev(bursts) / m));
   }
 
   const stats: Stats = {

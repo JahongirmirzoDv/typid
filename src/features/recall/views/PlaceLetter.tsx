@@ -39,7 +39,7 @@ export function PlaceLetter(p: ViewProps) {
     setPressed({ code, correct: out.correct, at: performance.now() });
     const name = keyLabel(layout, out.q.key);
     if (out.correct) p.say(`Right. ${name}.`, "right");
-    else p.say(`Not quite. That is the ${keyName(layout, code)} key. ${name} is the lit key. ${whereIs(layout, out.q.key)}`, "wrong");
+    else p.say(`Not quite. That is the ${keyName(layout, code)} key. ${name} is the lit key. ${whereIs(layout, out.q.key, p.six)}`, "wrong");
   };
 
   const next = () => {

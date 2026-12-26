@@ -28,6 +28,8 @@ const KeyboardVisual = dynamic(
 export interface TestKeyboardHandle {
   /** Feed it the typing area's `onKeystroke` events. */
   key(k: Keystroke): void;
+  /** Feed it the typing area's `onErase` events: the key to press next changed and no key was pressed. */
+  next(ch: string | null): void;
 }
 
 function isMac(): boolean {
@@ -54,6 +56,8 @@ export function TestKeyboard({
   const layoutId = useSettings((s) => s.layout);
   const shape = useSettings((s) => s.shape);
   const legends = useSettings((s) => s.legends);
+  /** Which index finger the learner uses for 6: the Shift key lit for ^ is on the other hand. */
+  const sixFinger = useSettings((s) => s.sixFinger);
   const layout = getLayout(layoutId);
 
   const [state, setState] = useState<{ next: string | null; pressed: { code: string; correct: boolean; at: number } | null }>({
@@ -72,6 +76,10 @@ export function TestKeyboard({
           pressed: k.meta.code ? { code: k.meta.code, correct: k.correct, at: presses.current } : null,
         });
       },
+      next(ch) {
+        // The last press is kept as it is, so its flash does not play again.
+        setState((s) => (s.next === ch ? s : { ...s, next: ch }));
+      },
     }),
     [],
   );
@@ -80,7 +88,7 @@ export function TestKeyboard({
     <div className="dim-while-typing flex justify-center overflow-x-auto">
       <KeyboardVisual
         layout={layout}
-        next={showNext ? nextKeyCodes(layout, state.next) : []}
+        next={showNext ? nextKeyCodes(layout, state.next, sixFinger) : []}
         pressed={state.pressed}
         shape={shape}
         legends={legends === "auto" ? (isMac() ? "mac" : "pc") : legends}

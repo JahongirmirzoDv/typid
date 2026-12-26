@@ -10,7 +10,7 @@ import { charName } from "@/features/learn/mastery-view";
 import { KeyQuiz, type FirstTry, type Question } from "@/features/learn/steps/KeyQuiz";
 import { TypingRun } from "@/features/learn/steps/TypeStep";
 import { Notice, isApple, targetOf, type StepContext } from "@/features/learn/steps/shared";
-import { completeRun } from "@/features/progress/complete";
+import { completeRun, inWordLists } from "@/features/progress/complete";
 import type { FinishedRun } from "@/features/typing";
 import { useSettings } from "@/store/settings";
 import { ProgressBar } from "@/ui";
@@ -136,7 +136,17 @@ export function ReviewPart({
       .flush(Date.now())
       .then(() => saved.current())
       .catch(() => {});
-    if (run) void completeRun({ kind: "practice", mode: "today-review", run, info: { key }, fluency: false }).catch(() => {});
+    if (run) {
+      void completeRun({
+        kind: "practice",
+        mode: "today-review",
+        run,
+        info: { key },
+        fluency: false,
+        // A drill with too few real words for its key is filled up with made-up ones: only the real words count.
+        missedWords: inWordLists([pool]),
+      }).catch(() => {});
+    }
 
     const next = answerReview(progress, key, ok);
     setNote({

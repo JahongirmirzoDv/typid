@@ -4,8 +4,8 @@
  * A recall key is a physical character key, named by its unshifted character
  * ("e", ";", "4"): that is also the name its knowledge is stored under.
  */
-import { charsForFinger, fingerLabel, keyName, locate, reachFor } from "@/content/keyboard";
-import { SIX_KEY_ALTERNATE_FINGER, rowKeys } from "@/content/keys";
+import { charsForFinger, fingerFor, fingerLabel, keyName, locate, reachFor, type SixFinger } from "@/content/keyboard";
+import { rowKeys } from "@/content/keys";
 import { FINGERS, type Finger, type Layout, type Row } from "@/content/types";
 
 /** About how many questions a round asks. */
@@ -16,8 +16,8 @@ const PASSES_FOR_FEW_KEYS = 3;
 
 const ALPHABET = "abcdefghijklmnopqrstuvwxyz";
 
-/** Which index finger types the 6 key (a setting). */
-export type SixFinger = "left" | "right";
+/** Which index finger types the 6 key (a setting). Its finger and its reach follow it. */
+export type { SixFinger };
 
 function isLetter(key: string): boolean {
   return key.length === 1 && key >= "a" && key <= "z";
@@ -112,19 +112,16 @@ export function fingerTitle(finger: Finger): string {
 
 /** The finger that presses a key, following the learner's choice for the 6 key. */
 export function fingerOf(layout: Layout, key: string, six: SixFinger = "right"): Finger | null {
-  const loc = locate(layout, key);
-  if (!loc) return null;
-  if (six === "left" && loc.key.code === "Digit6") return SIX_KEY_ALTERNATE_FINGER;
-  return loc.key.finger;
+  return fingerFor(layout, key, six);
 }
 
 /** The keys in play that a finger owns, in keyboard order (top row first, left to right). */
 export function keysOfFinger(layout: Layout, finger: Finger, keys: readonly string[], six: SixFinger = "right"): string[] {
   const inPlay = new Set(keys);
-  // `charsForFinger` lists the default fingering; the 6 key may belong to the other index finger.
-  const candidates = new Set([...charsForFinger(layout, finger), layout.chars.Digit6[0]]);
-  const owned = [...candidates].filter((ch) => inPlay.has(ch) && fingerOf(layout, ch, six) === finger);
-  return keyboardOrder(layout, owned);
+  return keyboardOrder(
+    layout,
+    charsForFinger(layout, finger, six).filter((ch) => inPlay.has(ch)),
+  );
 }
 
 const ROW_RANK: Readonly<Record<Row, number>> = { function: 0, number: 1, top: 2, home: 3, bottom: 4, modifier: 5 };
@@ -143,9 +140,14 @@ export function keyLabel(layout: Layout, key: string): string {
   return code ? keyName(layout, code) : key;
 }
 
-/** Where a key is from its home key, as a sentence: "E is up from D.", "F is a home key." */
-export function whereIs(layout: Layout, key: string): string {
-  const reach = reachFor(layout, key);
+/**
+ * Where a key is from its home key, as a sentence: "E is up from D.", "F is a
+ * home key." The home key is the one of the finger that presses it, so 6
+ * follows the learner's choice: "6 is two rows up and left from J." for the
+ * right index finger, "6 is two rows up and two keys right from F." for the left.
+ */
+export function whereIs(layout: Layout, key: string, six: SixFinger = "right"): string {
+  const reach = reachFor(layout, key, six);
   if (!reach.text) return "";
   return reach.isHome ? `${keyLabel(layout, key)} is a home key.` : `${keyLabel(layout, key)} is ${reach.text}.`;
 }

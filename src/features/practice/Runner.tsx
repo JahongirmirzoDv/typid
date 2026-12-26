@@ -2,14 +2,16 @@
 
 import { RotateCcw, Volume2 } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { isCorrectShift, shiftSideFor, type ShiftSide } from "@/content/keyboard";
+import { isCorrectShift, shiftSideFor } from "@/content/keyboard";
 import type { Layout } from "@/content/types";
 import { TypingSession } from "@/engine/session";
 import { computeStats } from "@/engine/stats";
 import type { Token } from "@/engine/types";
+import { isCapital, shiftReminder } from "@/features/learn/steps/shared";
 import { speak, stopSpeaking } from "@/features/recall/speech";
 import { LiveLine, type LiveLineHandle } from "@/features/test/LiveLine";
 import { TypingArea, type FinishedRun, type Keystroke, type Live, type TypingAreaHandle } from "@/features/typing";
+import { useSettings } from "@/store/settings";
 import { Button, Kbd, toast } from "@/ui";
 import { bestPart, mergeRuns } from "./merge";
 import { PaceBars, type PaceBarsHandle } from "./PaceBars";
@@ -22,7 +24,10 @@ export type Run = Pick<FinishedRun, "record" | "stats" | "failed">;
 export interface RunExtras {
   /** Speed of each part, for runs typed in parts. */
   partWpms?: number[];
+  /** Characters typed with the wrong Shift key. */
   wrongShift: number;
+  /** How many of them were capital letters; the rest were symbols such as ? and :. */
+  wrongCapitals?: number;
   offPad: number;
 }
 
@@ -41,10 +46,6 @@ const UNSEEN_CSS = ".pr-unseen .ty-letter:not(.ty-correct):not(.ty-incorrect):no
 
 /** What a part is called in each mode typed in parts. */
 const PART_NAME: Readonly<Record<string, string>> = { bursts: "Burst", dictation: "Sentence", memory: "Line" };
-
-function shiftReminder(side: ShiftSide): string {
-  return `Use the ${side} Shift for this one: Shift is held by the hand that is not typing the letter.`;
-}
 
 /** The screen before the first part of a mode that speaks or runs a timer: it starts on a press. */
 function Gate({ label, about, onGo }: { label: string; about: string; onGo(): void }) {
@@ -164,7 +165,10 @@ export function Runner({
   const [phase, setPhase] = useState<"gate" | "typing" | "between">(multi && play.gate ? "gate" : "typing");
   /** The parts finished so far, for the screen between two parts. */
   const [finished, setFinished] = useState<FinishedRun[]>([]);
-  const [shiftNote, setShiftNote] = useState<ShiftSide | null>(null);
+  /** Which index finger the learner uses for 6: the Shift key for ^ is on the other hand. */
+  const sixFinger = useSettings((s) => s.sixFinger);
+  /** The reminder for the last character that needed Shift; empty when the right one was held. */
+  const [shiftNote, setShiftNote] = useState("");
   const [padNote, setPadNote] = useState(false);
   /** Memory: true once the look at the line is over. */
   const [looked, setLooked] = useState(false);
@@ -173,7 +177,7 @@ export function Runner({
   const [mute, setMute] = useState(false);
 
   const done = useRef<FinishedRun[]>([]);
-  const counts = useRef({ wrongShift: 0, offPad: 0 });
+  const counts = useRef({ wrongShift: 0, wrongCapitals: 0, offPad: 0 });
   const veiled = useRef<number | null>(null);
   const wrapRef = useRef<HTMLDivElement>(null);
   const areaRef = useRef<TypingAreaHandle>(null);
@@ -246,11 +250,14 @@ export function Runner({
     // An on-screen keyboard has no left and right Shift and no number pad, so these need a physical key.
     if (!k.correct || !k.expected || !k.meta.code) return;
     if (play.shiftCheck) {
-      const wanted = shiftSideFor(layout, k.expected);
+      const wanted = shiftSideFor(layout, k.expected, sixFinger);
       if (wanted !== null) {
-        const wrong = !isCorrectShift(layout, k.expected, k.meta.shift);
-        if (wrong) counts.current.wrongShift += 1;
-        setShiftNote(wrong ? wanted : null);
+        const wrong = !isCorrectShift(layout, k.expected, k.meta.shift, sixFinger);
+        if (wrong) {
+          counts.current.wrongShift += 1;
+          if (isCapital(k.expected)) counts.current.wrongCapitals += 1;
+        }
+        setShiftNote(wrong ? shiftReminder(wanted, k.expected) : "");
       }
     }
     if (play.padCheck && /^[0-9.+\-*/]$/.test(k.expected)) {
@@ -287,7 +294,7 @@ export function Runner({
   const timed = end?.kind === "time";
   const total = stream ? (end?.kind === "words" ? end.count : (built.words ?? null)) : session.words.length;
   const unseen = play.hide === "all" && !mute && (play.reveal ? looked : true);
-  const reminder = shiftNote ? shiftReminder(shiftNote) : padNote ? "Use the number pad for this one, not the number row." : "";
+  const reminder = shiftNote || (padNote ? "Use the number pad for this one, not the number row." : "");
 
   let hint = "";
   if (play.reveal) hint = looked ? "Now type the line from memory." : `Look at the line. It hides in ${left} s, or as soon as you start typing.`;

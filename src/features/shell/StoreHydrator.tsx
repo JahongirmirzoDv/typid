@@ -4,14 +4,34 @@ import { useEffect } from "react";
 import { applyLook } from "@/features/settings/theme";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
+import { onStorageFallback, storageFellBack } from "@/store/storage";
 import { useUi } from "@/store/ui";
+import { toast } from "@/ui/toast";
+
+/** Said once when the browser will not keep what the learner does. */
+const NOT_KEPT =
+  "Your progress cannot be saved in this browser right now. Private windows often block this. Open Typid in a normal window to keep it.";
+
+// Once per visit, however often the effect below is set up again.
+let toldNotKept = false;
+
+function tellNotKept(): void {
+  if (toldNotKept) return;
+  toldNotKept = true;
+  toast(NOT_KEPT, "error");
+}
 
 /**
  * Loads saved settings after the first paint and keeps the document's look in
- * step with them. Rendered once, in the root layout.
+ * step with them. Also tells the learner, once, when the browser refuses to
+ * store their settings and progress. Rendered once, in the root layout.
  */
 export function StoreHydrator() {
   useEffect(() => {
+    // Listening comes first, so a write that fails while loading is heard too.
+    const stopFallback = onStorageFallback(tellNotKept);
+    if (storageFellBack()) tellNotKept();
+
     void useSettings.persist.rehydrate();
     void useProgress.persist.rehydrate();
     applyLook(useSettings.getState());
@@ -34,6 +54,7 @@ export function StoreHydrator() {
     window.addEventListener("mousemove", onMove);
 
     return () => {
+      stopFallback();
       stop();
       window.removeEventListener("storage", onStorage);
       window.removeEventListener("mousemove", onMove);

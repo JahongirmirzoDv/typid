@@ -22,9 +22,11 @@ export interface ThemeColors {
   /** Text drawn on top of the accent. */
   onMain: string;
   caret: string;
+  /** Wrong letters and warnings. Also small text on panels, so it needs 4.5 on surface and surface2. */
   error: string;
   /** Extra letters typed past the end of a word. */
   errorExtra: string;
+  /** Things that went right. Also small text on panels, so it needs 4.5 on surface and surface2. */
   success: string;
 }
 
@@ -82,7 +84,7 @@ export const THEMES: readonly Theme[] = [
       main: "#f5b83d",
       onMain: "#22252a",
       caret: "#f5b83d",
-      error: "#f26d78",
+      error: "#f4858e",
       errorExtra: "#b0485a",
       success: "#7fd08c",
     },
@@ -102,9 +104,9 @@ export const THEMES: readonly Theme[] = [
       main: "#8f4a0c",
       onMain: "#ffffff",
       caret: "#8f4a0c",
-      error: "#c2334a",
+      error: "#ae2e42",
       errorExtra: "#8f2638",
-      success: "#2f7d46",
+      success: "#286b3c",
     },
     fingers: LIGHT_FINGERS,
   },
@@ -162,7 +164,7 @@ export const THEMES: readonly Theme[] = [
       main: "#9fd66b",
       onMain: "#1b241f",
       caret: "#9fd66b",
-      error: "#f2766b",
+      error: "#f3857b",
       errorExtra: "#b0524a",
       success: "#6fd6a0",
     },
@@ -242,9 +244,9 @@ export const THEMES: readonly Theme[] = [
       main: "#854312",
       onMain: "#ffffff",
       caret: "#854312",
-      error: "#b83232",
+      error: "#9f2b2b",
       errorExtra: "#8a2626",
-      success: "#3d7a3d",
+      success: "#306030",
     },
     fingers: LIGHT_FINGERS,
   },
@@ -282,7 +284,7 @@ export const THEMES: readonly Theme[] = [
       main: "#ff9e64",
       onMain: "#2b1f2e",
       caret: "#ff9e64",
-      error: "#ff6b81",
+      error: "#ff7a8e",
       errorExtra: "#b84a5e",
       success: "#9ad88c",
     },
@@ -302,9 +304,9 @@ export const THEMES: readonly Theme[] = [
       main: "#235dbc",
       onMain: "#ffffff",
       caret: "#235dbc",
-      error: "#c62f3d",
+      error: "#b82c39",
       errorExtra: "#92232e",
-      success: "#23804a",
+      success: "#1f7041",
     },
     fingers: LIGHT_FINGERS,
   },

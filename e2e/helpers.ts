@@ -298,6 +298,17 @@ async function pressNamed(page: Page, name: string): Promise<void> {
 }
 
 /**
+ * Presses the key a Meet card asks for. A symbol such as ? is made with the
+ * Shift key of the other hand, which is what the card teaches and checks; a
+ * letter keycap is pressed as it is.
+ */
+async function pressMet(page: Page, name: string): Promise<void> {
+  const symbol = [...name].length === 1 && !/^[A-Za-z]$/.test(name) && keyFor(name)?.shift;
+  if (symbol) await typeChar(page, name);
+  else await pressNamed(page, name);
+}
+
+/**
  * Does the step on screen, whatever kind it is, until the page offers "Next"
  * (or "Finish"), and returns the kinds of things it was asked to do. Typing
  * is read from the page; keys are found on the blank keyboard and fingers on
@@ -331,9 +342,12 @@ export async function completeStep(page: Page, until?: () => Promise<boolean>): 
         await typeShownText(page);
         break;
       case "press":
-      case "meet":
-        note(state.kind);
+        note("press");
         await pressNamed(page, state.key);
+        break;
+      case "meet":
+        note("meet");
+        await pressMet(page, state.key);
         break;
       case "place":
       case "finger": {

@@ -35,6 +35,11 @@ export function CreditsPage() {
       {/*
         Six columns do not fit a phone: the table scrolls sideways inside this box, which the keyboard can reach.
         `relative` keeps the hidden screen-reader text inside the box, so it cannot widen the page.
+
+        From `lg` up the table fits the box, and the line above about swiping is hidden. That holds while the
+        narrowest each column can be adds up to less than the box at `lg` (60rem, or 59rem beside a scroll bar):
+        7 + 10.5 + 9 + 8.5 + 14 = 49rem, and about 10rem for the longest site name in the Link column. So every
+        cell but the site name wraps, and a licence that carries its web address may break inside the address.
       */}
       <div
         role="region"
@@ -42,12 +47,12 @@ export function CreditsPage() {
         tabIndex={0}
         className="relative mt-3 overflow-x-auto rounded-theme bg-surface lg:mt-10"
       >
-        <table className="w-full min-w-[60rem] border-collapse text-left text-sm">
+        <table className="w-full border-collapse text-left text-sm">
           <caption className="sr-only">Sources used by Typid, their authors, licences and what was changed</caption>
           <thead>
             <tr className="border-b border-line text-sub">
               {COLUMNS.map((name) => (
-                <th key={name} scope="col" className="px-4 py-3 font-medium">
+                <th key={name} scope="col" className="px-3 py-3 font-medium">
                   {name}
                 </th>
               ))}
@@ -56,13 +61,13 @@ export function CreditsPage() {
           <tbody>
             {ROWS.map((credit) => (
               <tr key={`${credit.what}:${credit.title}`} className="border-b border-line/60 align-top last:border-b-0">
-                <td className="min-w-[8rem] px-4 py-3 text-sub">{credit.what}</td>
-                <th scope="row" className="min-w-[12rem] max-w-[18rem] px-4 py-3 font-medium text-text">
+                <td className="min-w-[7rem] px-3 py-3 text-sub">{credit.what}</td>
+                <th scope="row" className="min-w-[10.5rem] max-w-[18rem] px-3 py-3 font-medium text-text">
                   {credit.title}
                 </th>
-                <td className="min-w-[10rem] max-w-[14rem] px-4 py-3 text-text">{credit.by}</td>
-                <td className="whitespace-nowrap px-4 py-3 text-text">{credit.licence}</td>
-                <td className="whitespace-nowrap px-4 py-3">
+                <td className="min-w-[9rem] max-w-[14rem] px-3 py-3 text-text">{credit.by}</td>
+                <td className="min-w-[8.5rem] max-w-[14rem] px-3 py-3 text-text wrap-anywhere">{credit.licence}</td>
+                <td className="whitespace-nowrap px-3 py-3">
                   <a
                     href={credit.url}
                     target="_blank"
@@ -74,7 +79,7 @@ export function CreditsPage() {
                     <span className="sr-only"> (opens in a new tab)</span>
                   </a>
                 </td>
-                <td className="min-w-[16rem] px-4 py-3 text-sub">{credit.changes ?? "None"}</td>
+                <td className="min-w-[14rem] px-3 py-3 text-sub">{credit.changes ?? "None"}</td>
               </tr>
             ))}
           </tbody>

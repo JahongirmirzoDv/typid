@@ -46,6 +46,8 @@ export interface PageLink {
   href: string;
   label: string;
   about: string;
+  /** Other words that should find the page. */
+  keywords?: string;
 }
 
 /** Pages the menu does not list but the palette should reach. */
@@ -82,7 +84,7 @@ function pages(nav: readonly PageLink[]): Command[] {
     group: "Go to",
     kind: "page" as const,
     hint: p.about,
-    keywords: "page open",
+    keywords: p.keywords ? `page open ${p.keywords}` : "page open",
     action: { type: "go" as const, href: p.href },
   }));
 }

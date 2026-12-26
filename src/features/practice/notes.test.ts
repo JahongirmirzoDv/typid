@@ -107,11 +107,36 @@ describe("resultNotes", () => {
 
   it("reminds about the wrong Shift key in any mode that checks it", () => {
     const r = run("Ab Cd", "Ab Cd");
-    expect(notes("capitals", r, { wrongShift: 1 })).toEqual([
+    // Every slip was a capital letter, so the hand was typing "the letter".
+    expect(notes("capitals", r, { wrongShift: 1, wrongCapitals: 1 })).toEqual([
       "One key was typed with the wrong Shift key. Shift is held by the hand that is not typing the letter.",
     ]);
-    expect(notes("punctuation", r, { wrongShift: 4 })[0]).toMatch(/^4 keys were typed with the wrong Shift key/);
-    expect(notes("capitals", r, { wrongShift: 0 })).toEqual([]);
+    expect(notes("capitals", r, { wrongShift: 3, wrongCapitals: 3 })).toEqual([
+      "3 keys were typed with the wrong Shift key. Shift is held by the hand that is not typing the letter.",
+    ]);
+    expect(notes("capitals", r, { wrongShift: 0, wrongCapitals: 0 })).toEqual([]);
+    expect(notes("capitals", r)).toEqual([]);
+  });
+
+  it("does not call a symbol a letter", () => {
+    const r = run("Who? Me!", "Who? Me!");
+    // The one slip was ? or !: a key was pressed, not a letter typed.
+    expect(notes("punctuation", r, { wrongShift: 1, wrongCapitals: 0 })).toEqual([
+      "One key was typed with the wrong Shift key. Shift is held by the hand that is not pressing the key.",
+    ]);
+    // Four slips, one of them a capital: with a symbol among them, the note speaks of the key.
+    expect(notes("punctuation", r, { wrongShift: 4, wrongCapitals: 1 })).toEqual([
+      "4 keys were typed with the wrong Shift key. Shift is held by the hand that is not pressing the key.",
+    ]);
+  });
+
+  it("speaks of the key when it is not told what the slips were", () => {
+    // True of a capital and of a symbol alike, so it is never wrong.
+    const r = run("Who? Me!", "Who? Me!");
+    expect(notes("punctuation", r, { wrongShift: 2 })).toEqual([
+      "2 keys were typed with the wrong Shift key. Shift is held by the hand that is not pressing the key.",
+    ]);
+    expect(notes("capitals", r, { wrongShift: 1 })[0]).not.toContain("letter");
   });
 
   it("gives the number pad its speed in keystrokes per hour", () => {

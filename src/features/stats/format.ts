@@ -4,6 +4,7 @@
  */
 import { unitMeta } from "@/content/curriculum";
 import { gameBySlug } from "@/features/games/catalog";
+import { getExercise } from "@/features/recall/exercises";
 import type { RunKind } from "@/store/db";
 import { dayNumber } from "./days";
 
@@ -94,16 +95,33 @@ function lessonLabel(mode: string): string {
 }
 
 /**
+ * A recall round is saved under "recall-<exercise id>" (`runMode` in
+ * recall/score.ts) and reads as the exercise's name: "recall-find" is "Find
+ * the key". Fill the keyboard with only some of the letters is saved apart,
+ * under "recall-fill-part", and its name says so, in few enough words to be
+ * read whole in the History table.
+ */
+function recallLabel(mode: string): string {
+  const id = mode.replace(/^recall-/, "");
+  const inPart = id === "fill-part";
+  const name = getExercise(inPart ? "fill" : id)?.name;
+  if (name === undefined) return mode;
+  return inPart ? `${name}, in part` : name;
+}
+
+/**
  * A stored mode id as it reads on the page: "time-30" becomes "time 30",
  * "practice-slow-pairs" becomes "slow pairs", a lesson is named by its unit
- * and step ("F and J, step 10") and a game by its title ("Word Rain"). Recall
- * ids, and ids of a unit or game that no longer exists, stay as they are.
+ * and step ("F and J, step 10"), a game by its title ("Word Rain") and a
+ * recall round by its exercise ("Find the key"). The id of a unit, game or
+ * exercise that no longer exists stays as it is.
  */
 export function modeLabel(kind: RunKind, mode: string): string {
   if (kind === "test") return mode.replace("-", " ");
   if (kind === "practice") return mode.replace(/^practice-/, "").replace(/-/g, " ");
   if (kind === "lesson") return lessonLabel(mode);
   if (kind === "game") return gameBySlug(mode)?.title ?? mode;
+  if (kind === "recall") return recallLabel(mode);
   return mode;
 }
 

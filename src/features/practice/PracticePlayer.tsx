@@ -10,7 +10,7 @@ import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
 import type { Token } from "@/engine/types";
 import { useCourse } from "@/features/learn/useCourse";
-import { completeRun, type Completed } from "@/features/progress/complete";
+import { completeRun, madeOfListedWords, type Completed } from "@/features/progress/complete";
 import { canSpeak } from "@/features/recall/speech";
 import type { CustomText, Quote } from "@/features/test/build";
 import { CustomTextDialog } from "@/features/test/CustomTextDialog";
@@ -31,7 +31,7 @@ import { OptionsBar } from "./OptionsBar";
 import { Runner, type Plan, type Run, type RunExtras } from "./Runner";
 import type { Pace, PracticeMode } from "./types";
 import { useRestartEvent } from "./useEnter";
-import { usePracticeData } from "./usePracticeData";
+import { usePracticeData, type PracticeData } from "./usePracticeData";
 
 /** Where the last text of the learner's own is kept, so the mode survives a reload. */
 const OWN_KEY = "practice.ownText";
@@ -70,6 +70,59 @@ function freshSeed(): Seed {
   // Prerendering has no visitor to vary the text for, and its run is never shown.
   if (typeof window === "undefined") return { seed: "prerender", now: 0, attempt: 0 };
   return { seed: Math.random().toString(36).slice(2, 10), now: Date.now(), attempt: 0 };
+}
+
+/**
+ * What each mode gives you to type, as "My missed words" sees it. That list is
+ * for real words, so only they may reach it:
+ * - "words": real words, from the word lists or from written text;
+ * - "fitting": real words while enough of them fit the keys, made-up ones or
+ *   words with a mark stuck on ("jfj", "recall;") when they do not;
+ * - "other": letter groups, numbers, symbols or code, with or without words between them.
+ */
+export const TEXT_KIND: Readonly<Record<string, "words" | "fitting" | "other">> = {
+  sprint: "words",
+  "top-words": "words",
+  bursts: "words",
+  race: "words",
+  "zero-mistake": "words",
+  "must-correct": "words",
+  "slow-steady": "words",
+  blind: "words",
+  "missed-words": "words",
+  "slow-pairs": "other",
+  "pick-key": "fitting",
+  finger: "other",
+  row: "other",
+  "known-keys": "fitting",
+  bigrams: "other",
+  trigrams: "other",
+  doubles: "words",
+  "one-hand": "words",
+  capitals: "words",
+  punctuation: "words",
+  numbers: "other",
+  symbols: "other",
+  numpad: "other",
+  quotes: "words",
+  books: "words",
+  "own-text": "words",
+  code: "other",
+  dictation: "words",
+  "read-ahead": "words",
+  memory: "words",
+  daily: "words",
+};
+
+/**
+ * True when the words typed wrong in a run of this mode belong in "My missed
+ * words". A run of slow and missed words asks for the mode it was started
+ * from: its words came out of that mode's text.
+ */
+export function countsMissedWords(modeId: string, stats: Pick<Run["stats"], "words">, pools: PracticeData["pools"]): boolean {
+  const kind = TEXT_KIND[modeId];
+  if (kind === "words") return true;
+  return kind === "fitting" && madeOfListedWords(stats, Object.values(pools));
 }
 
 let counter = 0;
@@ -395,6 +448,8 @@ function Player({ mode }: { mode: PracticeMode }) {
         mode: normal ? resultModeId(mode.id) : SLOW_MISSED_RESULT,
         run,
         info: normal ? built.info : { source: "slow and missed words" },
+        // Letter groups, numbers and code are not words to learn.
+        missedWords: countsMissedWords(mode.id, run.stats, data.pools),
         at,
       })
         .then((completed) => patch({ completed }))
@@ -418,6 +473,7 @@ function Player({ mode }: { mode: PracticeMode }) {
       partWpms: result.extras.partWpms,
       pace: result.pace,
       wrongShift: result.extras.wrongShift,
+      wrongCapitals: result.extras.wrongCapitals,
       offPad: result.extras.offPad,
       forgiven: result.forgiven,
       daily: result.daily,

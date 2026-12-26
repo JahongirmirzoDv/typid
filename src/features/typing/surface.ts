@@ -19,6 +19,15 @@ const STATE_CLASS: Record<string, string> = {
 };
 
 /**
+ * The furthest along its row a line of code may start: where twelve characters
+ * still fit after it, or the middle of the row where the row is too narrow for
+ * that. A row wider than 24 characters (a tablet, a desktop) therefore shows
+ * every indent as it is until a line would be left with no room, and a phone's
+ * row holds deep lines at its middle. Either way the first character is in view.
+ */
+const MAX_INDENT = "max(50%, 100% - 12ch)";
+
+/**
  * Draws a session's words and caret and keeps them in step with the session.
  *
  * This is deliberately plain DOM code. A keystroke changes one word and moves
@@ -62,8 +71,11 @@ export class TypingSurface {
       this.observer = new ResizeObserver(() => this.layout());
       this.observer.observe(mount);
       // A change of font or text size moves every letter but leaves the mount's box alone.
-      // The first word's own size changes with either.
-      if (this.wordEls[0]) this.observer.observe(this.wordEls[0]);
+      // The first word's own size changes with either, unless it is too long for a row: then it
+      // is as wide as the row in any font. Its first letter is never taken away and has the font's size.
+      const first = this.wordEls[0];
+      if (first) this.observer.observe(first);
+      if (first?.firstElementChild) this.observer.observe(first.firstElementChild);
     }
     // Web fonts change every letter's width when they arrive.
     void document.fonts?.ready.then(() => this.layout());
@@ -109,7 +121,10 @@ export class TypingSurface {
       const w = this.session.words[i];
       const el = document.createElement("span");
       el.className = "ty-word";
-      if (w.indent > 0) el.style.marginLeft = `calc(0.3em + ${w.indent}ch)`;
+      // A code line starts as far in as its indent, after the gap every word has, but never
+      // past MAX_INDENT: on a phone a deep indent is wider than the row itself. The browser
+      // works this out in its own layout, so nothing is measured here.
+      if (w.indent > 0) el.style.marginLeft = `min(0.3em + ${w.indent}ch, ${MAX_INDENT})`;
       this.wordEls[i] = el;
       this.fill(el, i);
       frag.append(el);
@@ -156,14 +171,11 @@ export class TypingSurface {
 
     const typeable = Number(el.dataset.typeable ?? el.children.length);
     const pos = Math.min(w.typed.length, typeable);
-    let x: number;
-    if (pos < typeable) {
-      x = (el.children[pos] as HTMLElement).offsetLeft;
-    } else {
-      const last = el.children[typeable - 1] as HTMLElement | undefined;
-      x = last ? last.offsetLeft + last.offsetWidth : el.offsetLeft;
-    }
-    const y = el.offsetTop;
+    // The caret goes before the letter to type, or after the last one. Its row comes from
+    // that letter and not from the word: a word too long for a row carries on along the next.
+    const letter = el.children[pos < typeable ? pos : typeable - 1] as HTMLElement | undefined;
+    const x = !letter ? el.offsetLeft : pos < typeable ? letter.offsetLeft : letter.offsetLeft + letter.offsetWidth;
+    const y = letter ? letter.offsetTop : el.offsetTop;
 
     const at = `translate3d(${x}px, ${y}px, 0)`;
     // A layout that leaves the caret where it is must not cut short a glide already under way.

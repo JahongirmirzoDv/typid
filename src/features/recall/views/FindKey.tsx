@@ -38,7 +38,7 @@ export function FindKey(p: ViewProps) {
     const code = codeOf(layout, typed);
     if (code) setSlip({ code, correct: false, at: performance.now() });
     p.say(
-      `Not quite. You pressed ${keyLabel(layout, typed)}. ${whereIs(layout, out.q.key)} ${whoPresses(layout, out.q.key, p.six)}`,
+      `Not quite. You pressed ${keyLabel(layout, typed)}. ${whereIs(layout, out.q.key, p.six)} ${whoPresses(layout, out.q.key, p.six)}`,
       "wrong",
     );
   };

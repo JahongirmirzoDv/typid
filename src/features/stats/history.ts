@@ -23,6 +23,13 @@ export type KindFilter = RunKind | "all";
 
 const TEXT_KEYS: ReadonlySet<SortKey> = new Set<SortKey>(["kind", "mode"]);
 
+/**
+ * Text from A to Z, with a number inside it read as a number: "step 3" comes
+ * before "step 10", and "time 30" before "time 120". The words are English on
+ * every device, so they are put in English order on every device.
+ */
+const BY_TEXT = new Intl.Collator("en", { numeric: true });
+
 type HistoryRow = Pick<ResultRow, SortKey>;
 
 /** What a column sorts by. The mode sorts by the words the table shows for it, not by its stored id. */
@@ -58,7 +65,7 @@ export function sortResults<T extends HistoryRow>(rows: readonly T[], sort: Sort
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1;
     } else if (typeof x === "string" || typeof y === "string") {
-      const order = String(x).localeCompare(String(y));
+      const order = BY_TEXT.compare(String(x), String(y));
       if (order !== 0) return order * sign;
     } else if (x !== y) {
       return (x - y) * sign;

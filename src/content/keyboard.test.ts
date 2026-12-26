@@ -709,3 +709,129 @@ describe("FINGER_TOKEN", () => {
     });
   });
 });
+
+/**
+ * Some schools type 6 with the left index finger, and the "Finger for 6"
+ * setting lets a learner choose that. The 6 key is the only key whose finger
+ * is a choice, and everything said about the key follows it: its finger, its
+ * hand, the Shift key for the ^ above it, the reach and the instruction.
+ */
+describe("the 6 key with the left index finger", () => {
+  const LEFT_REACH = "two rows up and two keys right from F";
+
+  it("changes nothing unless it is asked for", () => {
+    for (const id of LAYOUT_IDS) {
+      const layout = LAYOUTS[id];
+      for (const ch of PRINTABLE) {
+        expect(fingerFor(layout, ch, "right"), `${id} ${ch}`).toBe(fingerFor(layout, ch));
+        expect(handFor(layout, ch, "right"), `${id} ${ch}`).toBe(handFor(layout, ch));
+        expect(shiftSideFor(layout, ch, "right"), `${id} ${ch}`).toBe(shiftSideFor(layout, ch));
+        expect(reachFor(layout, ch, "right"), `${id} ${ch}`).toEqual(reachFor(layout, ch));
+        expect(instructionFor(layout, ch, "right"), `${id} ${ch}`).toBe(instructionFor(layout, ch));
+      }
+    }
+    // As the keyboard is drawn: 6 belongs to the right index finger, so ^ takes the left Shift.
+    expect(fingerFor(qwerty, "6")).toBe("right-index");
+    expect(fingerFor(qwerty, "^")).toBe("right-index");
+    expect(shiftSideFor(qwerty, "^")).toBe("left");
+    expect(reachFor(qwerty, "^").text).toBe("two rows up and left from J");
+    expect(instructionFor(qwerty, "^")).toBe(
+      "^ — hold the left Shift key with your left pinky, then press the 6 key with your right index finger (two rows up and left from J).",
+    );
+  });
+
+  it("gives 6 and ^ to the left index finger and the left hand", () => {
+    expect(fingerFor(qwerty, "6", "left")).toBe("left-index");
+    expect(fingerFor(qwerty, "^", "left")).toBe("left-index");
+    expect(handFor(qwerty, "6", "left")).toBe("left");
+    expect(handFor(qwerty, "^", "left")).toBe("left");
+  });
+
+  it("moves no other key: only the two characters of the 6 key change finger", () => {
+    for (const id of LAYOUT_IDS) {
+      const layout = LAYOUTS[id];
+      const moved = [...PRINTABLE].filter((ch) => fingerFor(layout, ch, "left") !== fingerFor(layout, ch));
+      // Every layout here keeps 6 and ^ on the 6 key.
+      expect(moved, id).toEqual(expect.arrayContaining(["6", "^"]));
+      expect(moved, id).toHaveLength(2);
+    }
+    // The keys either side of 6 stay where they were.
+    expect(fingerFor(qwerty, "5", "left")).toBe("left-index");
+    expect(fingerFor(qwerty, "7", "left")).toBe("right-index");
+  });
+
+  it("holds Shift with the other hand: the right Shift for ^ when the left hand presses 6", () => {
+    expect(shiftSideFor(qwerty, "^", "left")).toBe("right");
+    expect(shiftSideFor(qwerty, "6", "left")).toBeNull();
+    // The neighbours keep their Shift: % is on 5 (left hand), & is on 7 (right hand).
+    expect(shiftSideFor(qwerty, "%", "left")).toBe("right");
+    expect(shiftSideFor(qwerty, "&", "left")).toBe("left");
+  });
+
+  it("accepts only that Shift for ^", () => {
+    expect(isCorrectShift(qwerty, "^", "right", "left")).toBe(true);
+    expect(isCorrectShift(qwerty, "^", "left", "left")).toBe(false);
+    expect(isCorrectShift(qwerty, "^", null, "left")).toBe(false);
+    expect(isCorrectShift(qwerty, "6", null, "left")).toBe(true);
+    // With the right index finger on 6 it is the other way round.
+    expect(isCorrectShift(qwerty, "^", "left")).toBe(true);
+    expect(isCorrectShift(qwerty, "^", "right")).toBe(false);
+    expect(isCorrectShift(qwerty, "^", "left", "right")).toBe(true);
+  });
+
+  it("measures the reach from F, the left index finger's home key", () => {
+    // Columns, with each row's stagger taken out: the 6 key is at x 6, so its centre is 6.5, and the
+    // number row sits 0.75 to the left: 6.5 + 0.75 = 7.25. F is at x 4.75 in the home row: 5.25.
+    // 7.25 - 5.25 = 2 keys right, and the number row is two rows above the home row.
+    // (From J, at 8.25, the same key is 7.25 - 8.25 = 1 key left.)
+    const reach = { homeChar: "F", isHome: false, text: LEFT_REACH };
+    expect(reachFor(qwerty, "6", "left")).toEqual(reach);
+    expect(reachFor(qwerty, "^", "left")).toEqual(reach);
+    expect(reachForCode(qwerty, "Digit6", "left")).toEqual(reach);
+    expect(reachForCode(qwerty, "Digit6")).toEqual({ homeChar: "J", isHome: false, text: "two rows up and left from J" });
+  });
+
+  it("teaches 6 and ^ for the left index finger", () => {
+    const six = `6 — left index finger. Reach ${LEFT_REACH}, then come back to F.`;
+    expect(instructionFor(qwerty, "6", "left")).toBe(six);
+    expect(instructionForCode(qwerty, "Digit6", "left")).toBe(six);
+    expect(instructionFor(qwerty, "^", "left")).toBe(
+      `^ — hold the right Shift key with your right pinky, then press the 6 key with your left index finger (${LEFT_REACH}).`,
+    );
+  });
+
+  it("goes by the key, and names the home key the layout prints", () => {
+    // Dvorak keeps 6 and ^ on the same key; the key QWERTY calls F prints U there.
+    expect(fingerFor(dvorak, "^", "left")).toBe("left-index");
+    expect(shiftSideFor(dvorak, "^", "left")).toBe("right");
+    expect(reachFor(dvorak, "6", "left")).toEqual({ homeChar: "U", isHome: false, text: "two rows up and two keys right from U" });
+    expect(instructionFor(dvorak, "6", "left")).toBe(
+      "6 — left index finger. Reach two rows up and two keys right from U, then come back to U.",
+    );
+  });
+
+  it("keeps the two answers apart, whichever is asked for first", () => {
+    const right = "two rows up and left from J";
+    expect(reachFor(qwerty, "6", "left").text).toBe(LEFT_REACH);
+    expect(reachFor(qwerty, "6", "right").text).toBe(right);
+    expect(reachFor(qwerty, "6", "left").text).toBe(LEFT_REACH);
+    expect(reachFor(qwerty, "6").text).toBe(right);
+    // Every other key says the same either way.
+    for (const code of ALL_CODES) {
+      if (code === "Digit6") continue;
+      expect(reachForCode(qwerty, code, "left"), code).toEqual(reachForCode(qwerty, code));
+      expect(instructionForCode(qwerty, code, "left"), code).toBe(instructionForCode(qwerty, code));
+    }
+  });
+
+  it("lists 6 among the left index finger's characters, in its place in the number row", () => {
+    expect(charsForFinger(qwerty, "left-index", "left")).toEqual(["4", "5", "6", "r", "t", "f", "g", "v", "b"]);
+    expect(charsForFinger(qwerty, "right-index", "left")).toEqual(["7", "y", "u", "h", "j", "n", "m"]);
+    expect(charsForFinger(qwerty, "right-index")).toEqual(["6", "7", "y", "u", "h", "j", "n", "m"]);
+    expect(charsForFinger(qwerty, "left-index", "right")).toEqual(charsForFinger(qwerty, "left-index"));
+    // Still 47 characters, each with one finger.
+    const all = FINGERS.flatMap((f) => charsForFinger(qwerty, f, "left"));
+    expect(all).toHaveLength(47);
+    expect(new Set(all).size).toBe(47);
+  });
+});

@@ -3,6 +3,7 @@
  * from the CSS variables, so all twelve themes and a learner-made one work),
  * the typing font, and whether motion should be kept calm.
  */
+import { DEFAULT_THEME_ID, themeById, themeVariables } from "@/content/themes";
 
 export interface Look {
   bg: string;
@@ -25,6 +26,13 @@ export interface Look {
 
 const FINGER_TOKENS = ["finger-1", "finger-2", "finger-3", "finger-4", "finger-thumb"] as const;
 
+/**
+ * The colours to draw with when a variable cannot be read: the default theme's
+ * own, by variable name. They come from the theme and are not written out here,
+ * so a change to that theme cannot leave an old colour behind.
+ */
+const FALLBACK: Readonly<Record<string, string>> = themeVariables(themeById(DEFAULT_THEME_ID));
+
 /** True when motion should be reduced: the system setting, or the site's own. */
 export function prefersCalm(): boolean {
   if (typeof window === "undefined") return false;
@@ -35,20 +43,20 @@ export function prefersCalm(): boolean {
 /** Reads the look. `el` is an element that carries the typing font (class `font-mono`). */
 export function readLook(el: Element): Look {
   const root = getComputedStyle(document.documentElement);
-  const v = (name: string, fallback: string): string => root.getPropertyValue(name).trim() || fallback;
+  const v = (name: string): string => root.getPropertyValue(name).trim() || FALLBACK[name];
   const fingers: Record<string, string> = {};
-  for (const token of FINGER_TOKENS) fingers[token] = v(`--${token}`, "#888888");
+  for (const token of FINGER_TOKENS) fingers[token] = v(`--${token}`);
   return {
-    bg: v("--bg", "#222222"),
-    surface: v("--surface", "#2b2b2b"),
-    surface2: v("--surface-2", "#363636"),
-    line: v("--line", "#444444"),
-    text: v("--text", "#eeeeee"),
-    sub: v("--sub", "#999999"),
-    main: v("--main", "#f5b83d"),
-    onMain: v("--on-main", "#222222"),
-    error: v("--error", "#f26d78"),
-    success: v("--success", "#7fd08c"),
+    bg: v("--bg"),
+    surface: v("--surface"),
+    surface2: v("--surface-2"),
+    line: v("--line"),
+    text: v("--text"),
+    sub: v("--sub"),
+    main: v("--main"),
+    onMain: v("--on-main"),
+    error: v("--error"),
+    success: v("--success"),
     fingers,
     font: getComputedStyle(el).fontFamily || "monospace",
     calm: prefersCalm(),

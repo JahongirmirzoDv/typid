@@ -19,6 +19,15 @@ import { recordScore, type Recorded } from "./scores";
 /** Keys pressed in the heat of the last moment must not start the next round. */
 export const ENTER_GRACE_MS = 600;
 
+/**
+ * One of the game's own choices that is already made, such as the order of
+ * the letters just picked with the mouse. A click leaves the focus on it, and
+ * pressing it again would change nothing, so Enter there starts the round as
+ * it does anywhere else on the page. A choice not yet made keeps Enter: the
+ * first press makes the choice, the next one starts.
+ */
+const MADE_CHOICE = '[data-game-choices] [role="radio"][aria-checked="true"]';
+
 /** What a game reports when a key was wrong, or something was lost. */
 const WRONG_EVENTS: ReadonlySet<string> = new Set(["wrong", "fall", "lost", "escape"]);
 /** What a game reports when a key did its job. */
@@ -129,8 +138,9 @@ export function GameShell<S extends BaseState>({
       if (e.defaultPrevented || keyboardIsTaken()) return;
       const target = e.target as HTMLElement | null;
       const own = inputRef.current?.element() ?? null;
-      // On a button or link Enter already means "press this"; another field keeps its keys.
-      if (target !== own && target?.closest("button, a, input, textarea, select, summary, [contenteditable='true']")) return;
+      const free = target === own || (target?.closest(MADE_CHOICE) ?? null) !== null;
+      // On any other button or link Enter already means "press this"; another field keeps its keys.
+      if (!free && target?.closest("button, a, input, textarea, select, summary, [contenteditable='true']")) return;
       const now = engine.getPhase();
       if (now === "playing") return;
       if (now === "over" && performance.now() - overAt.current < ENTER_GRACE_MS) return;
@@ -179,6 +189,8 @@ export function GameShell<S extends BaseState>({
 
   const best = board === null ? null : board[0];
   const live = phase === "playing" || phase === "paused";
+  // Marked, so the Enter key can tell the game's own choices from every other control on the page.
+  const choices = options ? <div data-game-choices="">{options}</div> : undefined;
 
   let screen: ReactNode = null;
   if (phase === "over" && result) {
@@ -199,13 +211,13 @@ export function GameShell<S extends BaseState>({
         highlightId={recorded?.row.id}
         xp={result.xp}
         onAgain={begin}
-        options={options}
+        options={choices}
       >
         {result.saved === "skipped" && <p className="text-sm text-sub">No key was right this round, so it was not saved. Have another go.</p>}
       </ResultPanel>
     );
   } else if (!live) {
-    screen = <StartPanel info={info} best={best} note={note} options={options} ready={def !== null} onStart={begin} />;
+    screen = <StartPanel info={info} best={best} note={note} options={choices} ready={def !== null} onStart={begin} />;
   }
 
   return (

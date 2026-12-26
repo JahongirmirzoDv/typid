@@ -15,11 +15,20 @@ import type { EditorTask } from "@/content/curriculum/types";
 import { useHydrated } from "@/lib/useHydrated";
 import { useSettings } from "@/store/settings";
 import { Button, Kbd, ProgressBar } from "@/ui";
-import { devicePlatform, isTouchOnly, typeInto, watchPointers } from "./dom";
+import { devicePlatform, isTouchOnly, keepUndoWhole, typeInto, watchPointers } from "./dom";
 import { advance, rowsFor, startExercise } from "./exercise";
 import { GoalPreview } from "./GoalPreview";
 import { KeyRow } from "./Keycaps";
-import { describeKeys, formatChords, resolveIsMac, tabIsTaught } from "./keys";
+import {
+  actionOfInput,
+  describeActions,
+  describeKeys,
+  formatChords,
+  resolveIsMac,
+  tabIsTaught,
+  taughtActions,
+  type EditorAction,
+} from "./keys";
 import { matchesGoal, parseMarked, progressToGoal, type GoalProgress } from "./marked";
 
 export interface EditorExerciseResult {
@@ -39,7 +48,12 @@ export interface EditorExerciseProps {
 /**
  * The practice editor: one editing task at a time in a real text box, so every
  * editing key and shortcut behaves exactly as it does on the learner's system.
- * Only the result is judged (text and cursor or selection), never the keys.
+ * The result is judged (text and cursor or selection), never the keys.
+ *
+ * A task that teaches undo, redo, copy, cut, paste or deleting by word is solved
+ * only when that was really done as well: typing the goal by hand gives the same
+ * text, and an undo leaves no mark on it at all. The browser reports each of
+ * these by name, so it still does not matter which keys, or which menu, did it.
  */
 export function EditorExercise({ tasks, onDone, autoFocus = true }: EditorExerciseProps) {
   const [progress, setProgress] = useState(() => startExercise(tasks.length));
@@ -127,6 +141,14 @@ export function EditorExercise({ tasks, onDone, autoFocus = true }: EditorExerci
   );
 }
 
+/** True when the browser says what kind of change an edit was (`InputEvent.inputType`). Every current browser does. */
+function namesChanges(): boolean {
+  return typeof InputEvent !== "undefined" && "inputType" in InputEvent.prototype;
+}
+
+/** Copy, cut and paste are events of their own, in every browser. */
+const CLIPBOARD: readonly EditorAction[] = ["copy", "cut", "paste"];
+
 interface TaskViewProps {
   task: EditorTask;
   index: number;
@@ -142,6 +164,8 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
   const start = useMemo(() => parseMarked(task.start), [task.start]);
   const goal = useMemo(() => parseMarked(task.goal), [task.goal]);
   const tabTypes = tabIsTaught(task.keys);
+  /** What the task's shortcuts do. Each must really happen before the task counts as solved. */
+  const taught = useMemo(() => taughtActions(task.keys), [task.keys]);
   const chords = formatChords(task.keys, isMac);
   const steps = describeKeys(task.keys, isMac);
 
@@ -149,15 +173,17 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
   const [attempt, setAttempt] = useState(0);
   const [solved, setSolved] = useState(false);
   const [near, setNear] = useState<GoalProgress>("text");
+  /** Set while the result is right but a taught shortcut is still unused: those shortcuts, in words. */
+  const [unused, setUnused] = useState("");
   const [shown, setShown] = useState(false);
 
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
   /** Set the moment the goal is reached, before React has re-rendered. */
   const solvedRef = useRef(false);
-  const live = useRef({ start, goal: task.goal, tabTypes, autoFocus, index, onLeave });
+  const live = useRef({ start, goal: task.goal, taught, tabTypes, autoFocus, index, onLeave });
   useEffect(() => {
-    live.current = { start, goal: task.goal, tabTypes, autoFocus, index, onLeave };
+    live.current = { start, goal: task.goal, taught, tabTypes, autoFocus, index, onLeave };
   });
 
   const boxId = useId();
@@ -169,6 +195,8 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
     const el = boxRef.current;
     if (!el) return;
     const first = live.current;
+    // The box holds its start text by now; from here on only the learner changes it.
+    keepUndoWhole(el);
     el.setSelectionRange(first.start.selectionStart, first.start.selectionEnd);
     // The first box waits for a tap on a touch screen, where focus would pop up the on-screen keyboard.
     if (attempt > 0 || first.index > 0 || (first.autoFocus && !isTouchOnly())) el.focus({ preventScroll: true });
@@ -177,18 +205,26 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
     let armed = !matchesGoal(first.start, first.goal);
     // True between a key going down and coming up, so a held key is judged where it stops.
     let held = false;
+    /** What the learner has really done in this box so far, as the browser reported it. */
+    const used = new Set<EditorAction>();
+    // Where the browser does not name the kind of change, an undo cannot be told from typing,
+    // so only the result is judged there. Copy, cut and paste are still reported.
+    const named = namesChanges();
 
     const check = () => {
       if (solvedRef.current) return;
       const state = { text: el.value, selectionStart: el.selectionStart, selectionEnd: el.selectionEnd };
       const progress = progressToGoal(state, live.current.goal);
       if (progress !== "done") armed = true;
-      const done = progress === "done" && armed;
+      const reached = progress === "done" && armed;
+      const missing = live.current.taught.filter((a) => !used.has(a) && (named || CLIPBOARD.includes(a)));
+      const done = reached && missing.length === 0;
       if (done) {
         solvedRef.current = true;
         setSolved(true);
       }
-      setNear(progress === "done" && !done ? "text" : progress);
+      setNear(progress === "done" && !reached ? "text" : progress);
+      setUnused(reached && !done ? describeActions(missing) : "");
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
@@ -221,6 +257,16 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
     const onSelect = () => {
       if (!held) check();
     };
+    const onInput = (e: Event) => {
+      const action = actionOfInput((e as InputEvent).inputType ?? "");
+      if (action) used.add(action);
+      check();
+    };
+    const onClipboard = (e: Event) => {
+      used.add(e.type as "copy" | "cut" | "paste");
+      // A cut or a paste changes the text, which is judged then. A copy changes nothing.
+      if (e.type === "copy") check();
+    };
     const onBeforeInput = (e: Event) => {
       // Once solved, the text stays as it is; the cursor can still move.
       if (solvedRef.current) e.preventDefault();
@@ -231,17 +277,23 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
 
     el.addEventListener("keydown", onKeyDown);
     el.addEventListener("keyup", onKeyUp);
-    el.addEventListener("input", check);
+    el.addEventListener("input", onInput);
     el.addEventListener("select", onSelect);
     el.addEventListener("click", check);
+    el.addEventListener("copy", onClipboard);
+    el.addEventListener("cut", onClipboard);
+    el.addEventListener("paste", onClipboard);
     el.addEventListener("beforeinput", onBeforeInput);
     el.addEventListener("blur", onBlur);
     return () => {
       el.removeEventListener("keydown", onKeyDown);
       el.removeEventListener("keyup", onKeyUp);
-      el.removeEventListener("input", check);
+      el.removeEventListener("input", onInput);
       el.removeEventListener("select", onSelect);
       el.removeEventListener("click", check);
+      el.removeEventListener("copy", onClipboard);
+      el.removeEventListener("cut", onClipboard);
+      el.removeEventListener("paste", onClipboard);
       el.removeEventListener("beforeinput", onBeforeInput);
       el.removeEventListener("blur", onBlur);
     };
@@ -271,6 +323,7 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
     solvedRef.current = false;
     setSolved(false);
     setNear("text");
+    setUnused("");
     setAttempt((a) => a + 1);
   };
 
@@ -337,6 +390,9 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
               <span className="text-main">
                 The text is right. Now {wantsSelection ? "select the same part" : "move the cursor to the same place"}.
               </span>
+            )}
+            {!solved && unused !== "" && (
+              <span className="text-main">The text is right. Now use {unused}: press Reset and try again.</span>
             )}
           </p>
         </div>

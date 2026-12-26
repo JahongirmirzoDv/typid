@@ -18,7 +18,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import { previewWith, restoreLook } from "@/features/settings/preview";
 import { NAV } from "@/features/shell/nav";
 import { downloadBackup } from "@/store/backup";
@@ -57,11 +57,54 @@ interface Step {
 /** How far Page Up and Page Down move the selection. */
 const PAGE = 8;
 
+/** What had the keyboard before the palette opened. */
+interface Held {
+  el: HTMLElement;
+  /** In a text field: where its text cursor (or selection) was. Null for anything else. */
+  caret: { start: number; end: number; direction: "forward" | "backward" | "none" } | null;
+}
+
+function holdFocus(): Held | null {
+  const el = document.activeElement;
+  if (!(el instanceof HTMLElement) || el === document.body) return null;
+  let caret: Held["caret"] = null;
+  if (el instanceof HTMLTextAreaElement || el instanceof HTMLInputElement) {
+    try {
+      // Both are null for a checkbox or a slider: those have no text cursor.
+      const { selectionStart: start, selectionEnd: end } = el;
+      if (start !== null && end !== null) caret = { start, end, direction: el.selectionDirection ?? "none" };
+    } catch {
+      // A field that will not say where its cursor is gets focus back and nothing more.
+    }
+  }
+  return { el, caret };
+}
+
+/**
+ * Gives the keyboard back to what had it. A browser does most of this by
+ * itself when a modal dialog closes, but Chromium hands focus back without the
+ * text cursor: the cursor stays behind in the closed dialog, so the typing
+ * field has focus and keys type nothing. Setting the selection puts the cursor
+ * back in the field.
+ */
+function giveFocusBack(held: Held | null): void {
+  if (!held || !held.el.isConnected) return;
+  const { el, caret } = held;
+  if (document.activeElement !== el) el.focus({ preventScroll: true });
+  if (!caret || document.activeElement !== el) return;
+  try {
+    (el as HTMLTextAreaElement | HTMLInputElement).setSelectionRange(caret.start, caret.end, caret.direction);
+  } catch {
+    // The field changed kind while the palette was open; it has focus, which is all it can take.
+  }
+}
+
 /**
  * The search box and the list. Mounted only while the palette is open, so
- * every opening starts clean.
+ * every opening starts clean. It opens `dialog` when it arrives and closes it
+ * when it leaves: the dialog is open for exactly as long as this is on the page.
  */
-function PaletteBody({ close }: { close(): void }) {
+function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose(): void }) {
   const settings = useSettings();
   const router = useRouter();
   const pathname = usePathname();
@@ -69,6 +112,39 @@ function PaletteBody({ close }: { close(): void }) {
   const [step, setStep] = useState<Step | null>(null);
   const [index, setIndex] = useState(0);
   const listId = useId();
+  const search = useRef<HTMLInputElement>(null);
+  const held = useRef<Held | null>(null);
+
+  /** Closes the dialog and gives the keyboard back. Doing it twice is the same as doing it once. */
+  const shut = useCallback(() => {
+    if (dialog.open) {
+      if (typeof dialog.close === "function") dialog.close();
+      else dialog.removeAttribute("open");
+    }
+    giveFocusBack(held.current);
+    held.current = null;
+  }, [dialog]);
+
+  // A layout effect, so that leaving closes the dialog while the search box is still on the page and
+  // still has focus, whichever way the palette is closed: Esc, a choice, a click outside, or whoever
+  // opened it saying so. Closed after the box has gone, the dialog has nothing to hand focus back from.
+  useLayoutEffect(() => {
+    if (!dialog.open) {
+      held.current = holdFocus();
+      // A modal dialog keeps the rest of the page out of reach while it is open.
+      if (typeof dialog.showModal === "function") dialog.showModal();
+      else dialog.setAttribute("open", "");
+    }
+    search.current?.focus();
+    return shut;
+  }, [dialog, shut]);
+
+  const close = () => {
+    shut();
+    // The dialog's own "close" event arrives a moment later; say so now, so
+    // whatever the chosen command does next already sees the palette as closed.
+    onClose();
+  };
 
   const root = useMemo(() => buildCommands(settings, NAV), [settings]);
   const shown = useMemo(() => filterByQuery(step ? step.items : root, query), [step, root, query]);
@@ -212,6 +288,7 @@ function PaletteBody({ close }: { close(): void }) {
           <Search aria-hidden size={17} className="shrink-0 text-sub" />
         )}
         <input
+          ref={search}
           type="text"
           role="combobox"
           aria-expanded="true"
@@ -302,44 +379,25 @@ function PaletteBody({ close }: { close(): void }) {
  * and setting. `open` is owned by whoever mounts it (see PaletteMount).
  */
 export function Palette({ open, onClose }: { open: boolean; onClose(): void }) {
-  const ref = useRef<HTMLDialogElement>(null);
-
-  useEffect(() => {
-    const el = ref.current;
-    if (!el) return;
-    if (open && !el.open) {
-      // A modal dialog keeps the rest of the page out of reach and hands focus back when it closes.
-      if (typeof el.showModal === "function") el.showModal();
-      else el.setAttribute("open", "");
-      el.querySelector<HTMLInputElement>("input")?.focus();
-    }
-    if (!open && el.open) {
-      if (typeof el.close === "function") el.close();
-      else el.removeAttribute("open");
-    }
-  }, [open]);
-
-  const close = () => {
-    const el = ref.current;
-    // Closing the dialog itself hands focus back to where it was.
-    if (el?.open && typeof el.close === "function") el.close();
-    // The dialog's own "close" event arrives a moment later; say so now, so
-    // whatever the chosen command does next already sees the palette as closed.
-    onClose();
-  };
+  // The dialog element, once it is on the page. The body opens and closes it.
+  const [dialog, setDialog] = useState<HTMLDialogElement | null>(null);
 
   return (
     <dialog
-      ref={ref}
+      ref={setDialog}
       aria-label="Command palette"
-      onClose={onClose}
+      onClose={(e) => {
+        // A dialog says it has closed a moment after it did. If the palette is open again by then
+        // (closed and opened at once), that word is about the earlier closing and must not close this one.
+        if (!e.currentTarget.open) onClose();
+      }}
       onClick={(e) => {
         // A click on the backdrop lands on the dialog element itself.
-        if (e.target === ref.current) close();
+        if (e.target === e.currentTarget) onClose();
       }}
       className="no-print mx-auto mb-auto mt-[10vh] w-[calc(100%-2rem)] max-w-2xl overflow-hidden rounded-theme border border-line bg-bg p-0 text-text backdrop:bg-black/60"
     >
-      {open && <PaletteBody close={close} />}
+      {open && dialog && <PaletteBody dialog={dialog} onClose={onClose} />}
     </dialog>
   );
 }

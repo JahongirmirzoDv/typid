@@ -1,27 +1,10 @@
 /**
- * The 6 key for a learner who presses it with the left index finger (the
- * "Finger for 6" setting). The keyboard's own reach and instruction are
- * written for the right index finger, so they are given here from the other
- * home key: two rows up and two keys right.
+ * The one key whose finger is the learner's choice: 6, pressed by the right
+ * index finger unless the "Finger for 6" setting says the left one.
+ *
+ * Its finger, its Shift key, its reach and its instruction all come from
+ * `@/content/keyboard`, which takes the setting as the last argument of
+ * `fingerFor`, `shiftSideFor`, `reachFor`, `instructionFor` and their
+ * by-code forms. This file only names the key.
  */
-import { fingerLabel, keyName } from "@/content/keyboard";
-import { HOME_CODE_BY_FINGER, SIX_KEY_ALTERNATE_FINGER } from "@/content/keys";
-import type { Layout } from "@/content/types";
-
 export const SIX_CODE = "Digit6";
-
-export interface LeftSix {
-  /** The home key the finger leaves from and comes back to: "F". */
-  home: string;
-  /** "two rows up and two keys right from F" */
-  reach: string;
-  /** "6 — left index finger. Reach two rows up and two keys right from F, then come back to F." */
-  instruction: string;
-}
-
-export function leftSix(layout: Layout): LeftSix {
-  const home = keyName(layout, HOME_CODE_BY_FINGER[SIX_KEY_ALTERNATE_FINGER] ?? "");
-  const reach = `two rows up and two keys right from ${home}`;
-  const who = `${keyName(layout, SIX_CODE)} — ${fingerLabel(SIX_KEY_ALTERNATE_FINGER)}.`;
-  return { home, reach, instruction: `${who} Reach ${reach}, then come back to ${home}.` };
-}

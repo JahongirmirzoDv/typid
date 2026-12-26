@@ -8,7 +8,7 @@ import { TypingSession } from "@/engine/session";
 import { useCourse } from "@/features/learn/useCourse";
 import { toneLook, type KeyTone } from "@/features/learn/visuals";
 import { useEnterKey, useRestartEvent } from "@/features/practice/useEnter";
-import { completeRun } from "@/features/progress/complete";
+import { completeRun, madeOfListedWords } from "@/features/progress/complete";
 import { LiveLine, type LiveLineHandle } from "@/features/test/LiveLine";
 import { useSettingsReady, useWordPool } from "@/features/test/useTestData";
 import { TypingArea, type FinishedRun } from "@/features/typing";
@@ -303,7 +303,14 @@ export function Trainer() {
     };
 
     // The one place this drill is recorded; it also updates the key and pair statistics.
-    completeRun({ kind: "practice", mode: "trainer", run, info: { focus: focus ?? "", target: targetWpm, tier: prefs?.tier ?? "1k" } })
+    completeRun({
+      kind: "practice",
+      mode: "trainer",
+      run,
+      info: { focus: focus ?? "", target: targetWpm, tier: prefs?.tier ?? "1k" },
+      // While too few real words fit the keys in play, a drill is filled up with made-up ones: not words to learn.
+      missedWords: pool !== null && madeOfListedWords(run.stats, [pool]),
+    })
       .catch(() => toast("This drill could not be saved on this device.", "error"))
       .then(() => Promise.all([getKeyStats(data.layout), getPairStats(data.layout)]))
       .then(([keyStats, pairStats]) => summarize({ keyStats, pairStats }))

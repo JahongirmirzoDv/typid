@@ -1,7 +1,8 @@
 /**
  * Does the learner really know a key? Three lights per key, plus hint fading.
  *
- * - Place: found the key on a blank keyboard, quickly, on three days running.
+ * - Place: found the key on a blank keyboard, quickly, on three different days
+ *   with no miss between them. Days off in between are fine.
  * - Finger: named its finger correctly on two days.
  * - Fluency: 95% of the last 30 unhinted presses, seen on two days.
  *
@@ -101,7 +102,7 @@ export interface MasterySummary {
   fluency: number;
 }
 
-/** What is known about a key the moment it is introduced: no lights, full hints, review due at once. */
+/** What is known about a key the moment it is introduced: no lights, full hints, first review a day away. */
 export function newKnowledge(key: string, now: number): KeyKnowledge {
   return {
     key,

@@ -1,5 +1,13 @@
 import { ArrowRight } from "lucide-react";
-import { FLUENCY_DAYS, FLUENCY_ON_PERCENT, FLUENCY_WINDOW, FINGER_DAYS, PLACE_DAYS, PLACE_MAX_MS } from "@/engine/mastery";
+import {
+  FINGER_DAYS,
+  FLUENCY_DAYS,
+  FLUENCY_OFF_PERCENT,
+  FLUENCY_ON_PERCENT,
+  FLUENCY_WINDOW,
+  PLACE_DAYS,
+  PLACE_MAX_MS,
+} from "@/engine/mastery";
 import { REVIEW_INTERVALS_DAYS } from "@/engine/review";
 import { ButtonLink } from "@/ui";
 import { ProseHeading, ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
@@ -7,6 +15,13 @@ import { ProseHeading, ProseList, ProsePage, ProseSection, TextLink } from "./Pr
 /** "three", for the small counts in the mastery rules. */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
 const inWords = (n: number) => WORDS[n] ?? String(n);
+
+/**
+ * What a Place or Finger light asks for: "on three different days with no miss
+ * in between". The days count one by one and need not follow each other; only
+ * a miss starts the count again (`countDay` in `src/engine/mastery.ts`).
+ */
+const daysNeeded = (n: number) => `on ${inWords(n)} different days with no miss in between`;
 
 /** "1, 2, 4, 7, 14 and 30" */
 function listOf(numbers: readonly number[]): string {
@@ -70,17 +85,22 @@ export function AboutPage() {
         <ProseList>
           <li>
             <strong className="font-semibold">Place.</strong> You found the key on a blank keyboard in under{" "}
-            {inWords(PLACE_MAX_MS / 1000)} seconds, on {inWords(PLACE_DAYS)} days running.
+            {inWords(PLACE_MAX_MS / 1000)} seconds, {daysNeeded(PLACE_DAYS)}.
           </li>
           <li>
-            <strong className="font-semibold">Finger.</strong> You picked the right finger for it on{" "}
-            {inWords(FINGER_DAYS)} days running.
+            <strong className="font-semibold">Finger.</strong> You picked the right finger for it{" "}
+            {daysNeeded(FINGER_DAYS)}.
           </li>
           <li>
-            <strong className="font-semibold">Fluency.</strong> You typed it correctly in {FLUENCY_ON_PERCENT}% of
-            your last {FLUENCY_WINDOW} presses without hints, on {inWords(FLUENCY_DAYS)} different days.
+            <strong className="font-semibold">Fluency.</strong> At least {FLUENCY_ON_PERCENT}% of your last{" "}
+            {FLUENCY_WINDOW} presses without hints were right, on {inWords(FLUENCY_DAYS)} different days.
           </li>
         </ProseList>
+        <p>
+          The days do not have to follow each other. A light can go out again. A miss puts out Place or Finger, and
+          the count of days starts again. Fluency goes out when fewer than {FLUENCY_OFF_PERCENT}% of your last{" "}
+          {FLUENCY_WINDOW} presses were right, and comes back at {FLUENCY_ON_PERCENT}%.
+        </p>
         <p>
           A key counts as learned only when all three are on. The mastery map on the{" "}
           <TextLink href="/stats/">stats page</TextLink> counts them, so knowing the whole keyboard is something you

@@ -5,15 +5,21 @@
  *
  * Everything a lesson, a quiz or the on-screen keyboard says about a key comes
  * from here, so the wording stays the same across the site.
+ *
+ * One key has a finger the learner chooses: 6 (see `SixFinger`). The helpers
+ * that speak of a finger, a hand, a Shift key or a reach take that choice as
+ * their last argument, so that 6 and the ^ above it are taught the same way.
  */
 import {
   CLUSTER_KEY_BY_CODE,
+  HOME_CODE_BY_FINGER,
   KEYS,
   KEY_BY_CODE,
   NAV_KEYS,
   NUMPAD_HOME_CODES,
   NUMPAD_KEYS,
   ROW_ORDER,
+  SIX_KEY_ALTERNATE_FINGER,
   rowKeys,
   type ClusterKey,
 } from "./keys";
@@ -21,6 +27,15 @@ import type { Finger, Hand, KeyDef, KeyLocation, Layout, Row } from "./types";
 
 /** Which of the two Shift keys: the one under the left pinky or the right pinky. */
 export type ShiftSide = "left" | "right";
+
+/**
+ * Which index finger presses the 6 key: the learner's "Finger for 6" setting
+ * (`sixFinger` in `src/store/settings.ts`). The keys are drawn for the right
+ * one, and that is what every helper here assumes when it is not told. With
+ * "left", the 6 key belongs to the left index finger: it is reached from that
+ * finger's home key, and the character above it (^) takes the right Shift.
+ */
+export type SixFinger = "left" | "right";
 
 /** A direction on the keyboard, for neighbour questions. */
 export type Direction = "up" | "down" | "left" | "right";
@@ -225,14 +240,32 @@ export function locate(layout: Layout, ch: string): KeyLocation | null {
   return locationsOf(layout).get(ch) ?? null;
 }
 
-/** The finger that types a character on a layout, or `null` if it is not on the keyboard. */
-export function fingerFor(layout: Layout, ch: string): Finger | null {
-  return locate(layout, ch)?.key.finger ?? null;
+/** The one key whose finger is the learner's choice. */
+const SIX_CODE = "Digit6";
+
+/** The finger that presses a key of the main block for this learner. */
+function fingerOfKey(key: KeyDef, six: SixFinger): Finger {
+  return six === "left" && key.code === SIX_CODE ? SIX_KEY_ALTERNATE_FINGER : key.finger;
 }
 
-/** The hand that types a character on a layout, or `null` if it is not on the keyboard. */
-export function handFor(layout: Layout, ch: string): Hand | null {
-  return locate(layout, ch)?.key.hand ?? null;
+/** The hand that finger is on. */
+function handOfKey(key: KeyDef, six: SixFinger): Hand {
+  return fingerOfKey(key, six).startsWith("left") ? "left" : "right";
+}
+
+/**
+ * The finger that types a character on a layout, or `null` if it is not on the
+ * keyboard. `six` is the learner's finger for the 6 key, which 6 and ^ follow.
+ */
+export function fingerFor(layout: Layout, ch: string, six: SixFinger = "right"): Finger | null {
+  const key = locate(layout, ch)?.key;
+  return key ? fingerOfKey(key, six) : null;
+}
+
+/** The hand that types a character on a layout, or `null` if it is not on the keyboard. `six` as in `fingerFor`. */
+export function handFor(layout: Layout, ch: string, six: SixFinger = "right"): Hand | null {
+  const key = locate(layout, ch)?.key;
+  return key ? handOfKey(key, six) : null;
 }
 
 function opposite(hand: Hand): Hand {
@@ -242,11 +275,13 @@ function opposite(hand: Hand): Hand {
 /**
  * Which Shift key to hold for a character: the one on the hand opposite the
  * key, so one hand holds Shift while the other presses. `null` when the
- * character needs no Shift (or is not on the keyboard).
+ * character needs no Shift (or is not on the keyboard). The hand that presses
+ * the 6 key follows `six`, so ^ takes the left Shift by default and the right
+ * Shift for a learner whose left index finger presses 6.
  */
-export function shiftSideFor(layout: Layout, ch: string): ShiftSide | null {
+export function shiftSideFor(layout: Layout, ch: string, six: SixFinger = "right"): ShiftSide | null {
   const loc = locate(layout, ch);
-  return loc && loc.shift ? opposite(loc.key.hand) : null;
+  return loc && loc.shift ? opposite(handOfKey(loc.key, six)) : null;
 }
 
 /**
@@ -254,9 +289,15 @@ export function shiftSideFor(layout: Layout, ch: string): ShiftSide | null {
  * right one for this character. A character that needs no Shift is never
  * wrong. A character that needs Shift is right only with the opposite-hand
  * Shift; no Shift at all (`null`, e.g. Caps Lock was used) counts as wrong.
+ * `six` as in `shiftSideFor`.
  */
-export function isCorrectShift(layout: Layout, ch: string, side: ShiftSide | null | undefined): boolean {
-  const wanted = shiftSideFor(layout, ch);
+export function isCorrectShift(
+  layout: Layout,
+  ch: string,
+  side: ShiftSide | null | undefined,
+  six: SixFinger = "right",
+): boolean {
+  const wanted = shiftSideFor(layout, ch, six);
   return wanted === null || wanted === side;
 }
 
@@ -337,11 +378,14 @@ interface Described {
 
 const UNKNOWN: Described = { reach: { homeChar: null, isHome: false, text: "" }, instruction: "" };
 
-/** A character key: the reach is worked out from the geometry. */
-function describeChar(layout: Layout, key: KeyDef): Described {
+/**
+ * A character key: the reach is worked out from the geometry, from the home
+ * key of the finger that presses it (the key's own finger unless told another).
+ */
+function describeChar(layout: Layout, key: KeyDef, by: Finger = key.finger): Described {
   const name = keyName(layout, key.code);
-  const finger = fingerLabel(key.finger);
-  const home = KEY_BY_CODE.get(key.homeCode ?? "");
+  const finger = fingerLabel(by);
+  const home = KEY_BY_CODE.get(HOME_CODE_BY_FINGER[by] ?? "");
   if (!home) return UNKNOWN;
   const homeChar = keyName(layout, home.code);
   if (home.code === key.code) {
@@ -533,20 +577,22 @@ function describeNumpad(layout: Layout, key: ClusterKey): Described {
 /** Reach and instruction for every code, built once per layout. */
 const DESCRIPTIONS = new WeakMap<Layout, Map<string, Described>>();
 
-function describe(layout: Layout, code: string): Described {
+function describe(layout: Layout, code: string, six: SixFinger): Described {
   let known = DESCRIPTIONS.get(layout);
   if (!known) {
     known = new Map();
     DESCRIPTIONS.set(layout, known);
   }
-  let found = known.get(code);
+  // The 6 key as the left index finger reaches it is kept beside the usual one, under a name of its own.
+  const name = six === "left" && code === SIX_CODE ? `${code}, left index` : code;
+  let found = known.get(name);
   if (!found) {
     const key = KEY_BY_CODE.get(code);
     const other = CLUSTER_KEY_BY_CODE.get(code);
-    if (key) found = key.kind === "char" ? describeChar(layout, key) : describeWritten(layout, key);
+    if (key) found = key.kind === "char" ? describeChar(layout, key, fingerOfKey(key, six)) : describeWritten(layout, key);
     else if (other) found = NAV_CODES.has(code) ? describeNav(layout, other) : describeNumpad(layout, other);
     else return UNKNOWN;
-    known.set(code, found);
+    known.set(name, found);
   }
   return found;
 }
@@ -556,28 +602,34 @@ function describe(layout: Layout, code: string): Described {
  * main block, navigation keys and number pad. Character keys are worked out
  * from the geometry ("up from D"); wide keys, corners and the function row
  * have hand-written texts. The text is empty for an unknown code.
+ *
+ * `six` is the learner's finger for the 6 key: that key is "two rows up and
+ * left from J" for the right index finger and "two rows up and two keys right
+ * from F" for the left one. No other key depends on it.
  */
-export function reachForCode(layout: Layout, code: string): Reach {
-  return describe(layout, code).reach;
+export function reachForCode(layout: Layout, code: string, six: SixFinger = "right"): Reach {
+  return describe(layout, code, six).reach;
 }
 
 /**
  * Where the key for a character is relative to its finger's home key. A
  * shifted character has the reach of its key ("?" is "down from ;"). The text
- * is empty when the layout cannot type the character.
+ * is empty when the layout cannot type the character. `six` as in `reachForCode`.
  */
-export function reachFor(layout: Layout, ch: string): Reach {
+export function reachFor(layout: Layout, ch: string, six: SixFinger = "right"): Reach {
   const loc = locate(layout, ch);
-  return loc ? reachForCode(layout, loc.key.code) : UNKNOWN.reach;
+  return loc ? reachForCode(layout, loc.key.code, six) : UNKNOWN.reach;
 }
 
 /**
  * One plain instruction for pressing a physical key, for any key code:
  * "E — left middle finger. Reach up from D, then come back to D." A character
  * key gets the instruction of its unshifted character. Empty for an unknown code.
+ * `six` as in `reachForCode`: with "left" the 6 key reads "6 — left index
+ * finger. Reach two rows up and two keys right from F, then come back to F."
  */
-export function instructionForCode(layout: Layout, code: string): string {
-  return describe(layout, code).instruction;
+export function instructionForCode(layout: Layout, code: string, six: SixFinger = "right"): string {
+  return describe(layout, code, six).instruction;
 }
 
 /**
@@ -587,24 +639,30 @@ export function instructionForCode(layout: Layout, code: string): string {
  * "? — hold the left Shift key with your left pinky, then press the / key with
  * your right pinky (down from ;)." Capital letters start with "Capital E".
  * Empty when the layout cannot type the character.
+ *
+ * `six` is the learner's finger for the 6 key. With "left", ^ reads "^ — hold
+ * the right Shift key with your right pinky, then press the 6 key with your
+ * left index finger (two rows up and two keys right from F)."
  */
-export function instructionFor(layout: Layout, ch: string): string {
+export function instructionFor(layout: Layout, ch: string, six: SixFinger = "right"): string {
   const loc = locate(layout, ch);
   if (!loc) return "";
   const { key, shift } = loc;
-  if (!shift) return instructionForCode(layout, key.code);
-  const side = opposite(key.hand);
+  if (!shift) return instructionForCode(layout, key.code, six);
+  const side = opposite(handOfKey(key, six));
   const head = /^[A-Z]$/.test(ch) ? `Capital ${ch}` : ch;
-  const press = `press the ${keyName(layout, key.code)} key with your ${fingerLabel(key.finger)}`;
-  return `${head} — hold the ${side} Shift key with your ${side} pinky, then ${press} (${reachForCode(layout, key.code).text}).`;
+  const press = `press the ${keyName(layout, key.code)} key with your ${fingerLabel(fingerOfKey(key, six))}`;
+  return `${head} — hold the ${side} Shift key with your ${side} pinky, then ${press} (${reachForCode(layout, key.code, six).text}).`;
 }
 
 /**
  * The unshifted characters a finger owns on a layout, from the number row down
  * and left to right within a row. Thumbs own no characters (only the space bar).
+ * `six` is the learner's finger for the 6 key: with "left", 6 is listed for
+ * the left index finger instead of the right one.
  */
-export function charsForFinger(layout: Layout, finger: Finger): string[] {
-  return KEYS.filter((k) => k.kind === "char" && k.finger === finger).map((k) => layout.chars[k.code][0]);
+export function charsForFinger(layout: Layout, finger: Finger, six: SixFinger = "right"): string[] {
+  return KEYS.filter((k) => k.kind === "char" && fingerOfKey(k, six) === finger).map((k) => layout.chars[k.code][0]);
 }
 
 /** Left and right follow the row; up and down follow the finger's column. */

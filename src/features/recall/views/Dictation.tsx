@@ -69,7 +69,7 @@ export function Dictation(p: ViewProps) {
     if (!out) return;
     const name = keyLabel(layout, out.q.key);
     if (out.correct) p.say(`Right. ${name}.`, "right");
-    else p.say(`Not quite. You typed ${keyLabel(layout, typed)}. The letter was ${name}. ${whereIs(layout, out.q.key)}`, "wrong");
+    else p.say(`Not quite. You typed ${keyLabel(layout, typed)}. The letter was ${name}. ${whereIs(layout, out.q.key, p.six)}`, "wrong");
   };
 
   const item = round.item;

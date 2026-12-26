@@ -14,6 +14,22 @@ interface ToastStore {
   dismiss(id: number): void;
 }
 
+/** Every message stays at least this long. */
+const MIN_MS = 4500;
+/** Reading time for each word of a longer message: a slow, careful reader's pace. */
+const MS_PER_WORD = 450;
+
+/**
+ * How long a message stays on screen, in milliseconds: four and a half
+ * seconds, or 450 ms a word when that is longer. A message of up to ten words
+ * goes after 4.5 s; the 24-word notice that progress cannot be saved stays
+ * for 10.8 s, long enough to read all of it.
+ */
+export function toastMs(text: string): number {
+  const words = text.split(/\s+/).filter((word) => word.length > 0).length;
+  return Math.max(MIN_MS, words * MS_PER_WORD);
+}
+
 let nextId = 1;
 
 const useToasts = create<ToastStore>((set, get) => ({
@@ -21,12 +37,12 @@ const useToasts = create<ToastStore>((set, get) => ({
   push: (text, tone = "info") => {
     const id = nextId++;
     set({ items: [...get().items, { id, text, tone }] });
-    window.setTimeout(() => get().dismiss(id), 4500);
+    window.setTimeout(() => get().dismiss(id), toastMs(text));
   },
   dismiss: (id) => set({ items: get().items.filter((t) => t.id !== id) }),
 }));
 
-/** Shows a short message at the bottom of the screen. Call from event handlers. */
+/** Shows a message at the bottom of the screen for as long as it takes to read (`toastMs`). Call from event handlers. */
 export function toast(text: string, tone: ToastItem["tone"] = "info"): void {
   useToasts.getState().push(text, tone);
 }

@@ -2,7 +2,6 @@
 
 import { useRef, useState } from "react";
 import type { HintMode, TypeStep as TypeStepDef } from "@/content/curriculum/types";
-import { isCorrectShift, shiftSideFor, type ShiftSide } from "@/content/keyboard";
 import { TypingSession } from "@/engine/session";
 import type { OnError, Token } from "@/engine/types";
 import { TypingArea, useRun, type FinishedRun, type Keystroke, type Live } from "@/features/typing";
@@ -17,14 +16,21 @@ import {
   codesOf,
   createStore,
   fingersFor,
+  isCapital,
+  shiftReminder,
+  shiftSideOfTarget,
+  shiftSlipWords,
   storedAs,
   targetOf,
   useStore,
   type PressFlash,
+  type ShiftSlips,
   type StepContext,
   type StepProps,
   type Store,
 } from "./shared";
+
+export { shiftReminder, type ShiftSlips } from "./shared";
 
 type ShownHint = Exclude<HintMode, "auto">;
 
@@ -35,11 +41,6 @@ interface HintState {
   pressed: PressFlash | null;
   /** True while a mistake has brought the full hint back for one key. */
   rescued: boolean;
-}
-
-/** "Use the left Shift for this one…": the reminder for a capital typed with the wrong Shift key. */
-export function shiftReminder(side: ShiftSide): string {
-  return `Use the ${side} Shift for this one: Shift is held by the hand that is not typing the letter.`;
 }
 
 function clock(ms: number): string {
@@ -102,9 +103,16 @@ export interface TypingRunProps {
   mode: ShownHint;
   /** Bring the full hint back after a mistake, until the next right key ("hints off" practice). */
   rescue?: boolean;
+  /**
+   * True when `mode` follows the learner's own progress with these keys (an
+   * "auto" step): only then do the presses move the keys' hint levels. A run
+   * that sets its hints itself leaves them alone.
+   */
+  fade?: boolean;
+  /** Check that Shift is held by the hand that is not pressing the key. Never applies to number-pad keys. */
   shiftCheck?: boolean;
   label?: string;
-  onFinish(run: FinishedRun, extra: { wrongShift: number }): void;
+  onFinish(run: FinishedRun, extra: ShiftSlips): void;
 }
 
 /**
@@ -120,6 +128,7 @@ export function TypingRun({
   seconds,
   mode,
   rescue = false,
+  fade = false,
   shiftCheck = false,
   label,
   onFinish,
@@ -131,9 +140,10 @@ export function TypingRun({
   );
   const [hint] = useState(() => createStore<HintState>({ next: session.expected(), pressed: null, rescued: false }));
   const [live] = useState(() => createStore<Live | null>(null));
-  const [shiftNote, setShiftNote] = useState<ShiftSide | null>(null);
+  /** The reminder for the last character that needed Shift; empty when the right one was held. */
+  const [shiftNote, setShiftNote] = useState("");
   const [padNote, setPadNote] = useState(false);
-  const wrongShift = useRef(0);
+  const slips = useRef<ShiftSlips>({ wrongShift: 0, wrongCapitals: 0 });
   const onPad = ctx.unit.stage === "numpad";
 
   const onKeystroke = (k: Keystroke) => {
@@ -148,7 +158,7 @@ export function TypingRun({
       // The right number made on the number row says nothing about the pad key.
       const elsewhere = stored !== attempt.key && k.meta.code !== undefined && !k.meta.code.startsWith("Numpad");
       if (!(elsewhere && attempt.correct)) {
-        ctx.recorder.add({ kind: "press", key: stored, correct: attempt.correct, hinted });
+        ctx.recorder.add({ kind: "press", key: stored, correct: attempt.correct, hinted, fade });
       }
     }
 
@@ -158,24 +168,27 @@ export function TypingRun({
       rescued: rescue && !k.correct,
     });
 
-    if (!k.correct || !k.expected) return;
-    // An on-screen keyboard has no left and right Shift, so the check needs a physical key.
-    if (shiftCheck && k.meta.code) {
-      const wanted = shiftSideFor(ctx.layout, k.expected);
+    // An on-screen keyboard has no left and right Shift and no number pad, so both checks need a physical key.
+    if (!(shiftCheck || onPad) || !k.correct || !k.expected || !k.meta.code) return;
+    const target = targetOf(ctx, k.expected);
+    if (shiftCheck) {
+      // Asked of the key as this unit types it: on the number pad + and * need no Shift.
+      const wanted = shiftSideOfTarget(target);
       if (wanted !== null) {
-        const wrong = !isCorrectShift(ctx.layout, k.expected, k.meta.shift);
-        if (wrong) wrongShift.current += 1;
-        setShiftNote(wrong ? wanted : null);
+        // No Shift at all (Caps Lock made the capital) is as wrong as the Shift of the same hand.
+        const wrong = k.meta.shift !== wanted;
+        if (wrong) {
+          slips.current.wrongShift += 1;
+          if (isCapital(k.expected)) slips.current.wrongCapitals += 1;
+        }
+        setShiftNote(wrong ? shiftReminder(wanted, k.expected) : "");
       }
     }
-    if (onPad && k.meta.code) {
-      // The page cannot see fingers, but it can see which key made the number.
-      const padKey = targetOf(ctx, k.expected)?.board === "numpad";
-      if (padKey) setPadNote(!k.meta.code.startsWith("Numpad"));
-    }
+    // The page cannot see fingers, but it can see which key made the number.
+    if (onPad && target?.board === "numpad") setPadNote(!k.meta.code.startsWith("Numpad"));
   };
 
-  const reminder = shiftNote ? shiftReminder(shiftNote) : padNote ? "Use the number pad for this one, not the number row." : "";
+  const reminder = shiftNote || (padNote ? "Use the number pad for this one, not the number row." : "");
 
   return (
     <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
@@ -186,8 +199,10 @@ export function TypingRun({
           lines={lines}
           label={label}
           onKeystroke={onKeystroke}
+          // Backspace took a character away: the pictures go back to the key the text wants now.
+          onErase={(next) => hint.set({ ...hint.get(), next })}
           onLive={live.set}
-          onFinish={(run) => onFinish(run, { wrongShift: wrongShift.current })}
+          onFinish={(run) => onFinish(run, { ...slips.current })}
         />
       </div>
       {(shiftCheck || onPad) && <Notice tone="main">{reminder}</Notice>}
@@ -204,21 +219,34 @@ function verdict(accuracy: number): string {
   return "Slow right down and aim for the right key every time. Speed comes later.";
 }
 
+/**
+ * The accuracy of a piece of typing as its score counts it: a character made
+ * with the wrong Shift key printed right, but is a slip all the same.
+ */
+export function slipAccuracy(run: FinishedRun, wrongShift: number): number {
+  if (wrongShift <= 0) return run.stats.accuracy;
+  const score = typedScore(run.stats.keystrokes, wrongShift);
+  return accuracyOf(score.correct, score.total) ?? run.stats.accuracy;
+}
+
 /** The numbers shown when a piece of typing ends. */
 export function RunSummary({
   run,
   speed,
   wrongShift = 0,
+  wrongCapitals = wrongShift,
   note,
 }: {
   run: FinishedRun;
   speed: boolean;
+  /** Characters typed with the wrong Shift key. */
   wrongShift?: number;
+  /** How many of them were capital letters. Left out, all of them. */
+  wrongCapitals?: number;
   note?: string;
 }) {
-  // A capital made with the wrong Shift key counts as a slip, here as in the step's score.
-  const score = typedScore(run.stats.keystrokes, wrongShift);
-  const accuracy = wrongShift > 0 ? (accuracyOf(score.correct, score.total) ?? run.stats.accuracy) : run.stats.accuracy;
+  // A character made with the wrong Shift key counts as a slip, here as in the step's score.
+  const accuracy = slipAccuracy(run, wrongShift);
   return (
     <div className="flex flex-col items-center gap-6 text-center" role="status">
       <div className="flex flex-wrap items-end justify-center gap-10">
@@ -226,13 +254,7 @@ export function RunSummary({
         {speed && <Stat label="wpm" value={Math.round(run.stats.wpm)} size="lg" />}
       </div>
       <p className="max-w-xl text-lg text-text">{verdict(accuracy)}</p>
-      {wrongShift > 0 && (
-        <p className="max-w-xl text-sub">
-          {wrongShift === 1 ? "One capital was" : `${wrongShift} capitals were`} typed with the wrong Shift key.{" "}
-          {wrongShift === 1 ? "It counts as a slip" : "Each one counts as a slip"}: Shift is held by the hand that is not
-          typing the letter.
-        </p>
-      )}
+      {wrongShift > 0 && <p className="max-w-xl text-sub">{shiftSlipWords({ wrongShift, wrongCapitals })}</p>}
       {note && <p className="text-sm text-sub">{note}</p>}
     </div>
   );
@@ -250,7 +272,7 @@ function charsOf(tokens: readonly Token[]): string[] {
  */
 export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
   const lessonOnError = useSettings((s) => s.lessonOnError);
-  const [done, setDone] = useState<{ run: FinishedRun; wrongShift: number } | null>(null);
+  const [done, setDone] = useState<{ run: FinishedRun; slips: ShiftSlips } | null>(null);
 
   const resolve = (): ShownHint | null => {
     if (step.hint !== "auto") return step.hint;
@@ -272,7 +294,8 @@ export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
       <RunSummary
         run={done.run}
         speed={ctx.speed}
-        wrongShift={done.wrongShift}
+        wrongShift={done.slips.wrongShift}
+        wrongCapitals={done.slips.wrongCapitals}
         note={step.scored ? "This one counts towards your stars." : undefined}
       />
     );
@@ -289,11 +312,13 @@ export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
       seconds={step.seconds}
       mode={mode}
       rescue={step.purpose === "hintsOff"}
+      // Only a step that shows each key at its own hint level moves those levels.
+      fade={step.hint === "auto"}
       shiftCheck={step.shiftCheck}
       label={`${step.title}. Type the text shown.`}
-      onFinish={(run, { wrongShift }) => {
-        setDone({ run, wrongShift });
-        const score = typedScore(run.stats.keystrokes, wrongShift);
+      onFinish={(run, slips) => {
+        setDone({ run, slips });
+        const score = typedScore(run.stats.keystrokes, slips.wrongShift);
         onDone({
           result: {
             id: step.id,

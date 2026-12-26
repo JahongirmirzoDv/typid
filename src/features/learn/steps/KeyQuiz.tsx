@@ -3,6 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { fingerLabel } from "@/content/keyboard";
 import type { Finger } from "@/content/types";
+import { PLACE_MAX_MS } from "@/engine/mastery";
 import { afterAnswer } from "../scoring";
 import { Hands } from "../visuals";
 import {
@@ -35,9 +36,27 @@ export interface FirstTry extends Question {
 /** How long the answer stays on screen before the next question. */
 const RIGHT_MS = 550;
 const WRONG_MS = 1600;
+/** A right answer that was too slow to count says so in a full sentence, which takes longer to read. */
+const SLOW_MS = 3000;
+
+/** The time limit of the Place light, in seconds, for sentences. */
+const PLACE_SECONDS = PLACE_MAX_MS / 1000;
+
+/** What starts the clock of the first question: the learner begins to answer. */
+const FIRST_MOVES = ["pointermove", "pointerdown", "keydown"] as const;
+
+/**
+ * True when a key was found, but not fast enough for the day to count towards
+ * its Place light (see `recordPlace`). A finger answer has no time limit.
+ */
+export function tooSlow(answer: { kind: Question["kind"]; correct: boolean; ms: number }): boolean {
+  return answer.kind === "place" && answer.correct && answer.ms >= PLACE_MAX_MS;
+}
 
 interface Feedback {
   correct: boolean;
+  /** Right, but too slow to count towards the Place light. */
+  slow: boolean;
   /** The key code or finger that was picked. */
   picked: string;
   at: number;
@@ -57,6 +76,12 @@ function whereIs(target: Target): string {
  * hands. Every answer is recorded as knowledge of the key. With `repeatMisses`
  * a missed question comes back a little later; without it each question is
  * asked once.
+ *
+ * Finding a key is timed, because the Place light asks for under 3 seconds.
+ * A question is timed from the moment it appears, except the first: that one
+ * arrives with the step's instruction still to read, often with the hands on
+ * the keyboard, so its clock starts when the learner first moves the pointer,
+ * touches the screen or presses a key.
  */
 export function KeyQuiz({
   ctx,
@@ -79,11 +104,25 @@ export function KeyQuiz({
 
   const question = queue[0] as Question | undefined;
   const questionId = question ? idOf(question) : "";
-  const shownAt = useRef(0);
+  /** When the clock of the question on screen started; null while the first one waits for the learner's first move. */
+  const startedAt = useRef<number | null>(null);
   const timer = useRef<number | null>(null);
 
   useEffect(() => {
-    shownAt.current = performance.now();
+    if (turn > 0) {
+      startedAt.current = performance.now();
+      return;
+    }
+    startedAt.current = null;
+    const start = (e: Event) => {
+      // A key still held down from the step before is not a move towards the answer.
+      if (e instanceof KeyboardEvent && e.repeat) return;
+      startedAt.current ??= performance.now();
+    };
+    for (const type of FIRST_MOVES) window.addEventListener(type, start, true);
+    return () => {
+      for (const type of FIRST_MOVES) window.removeEventListener(type, start, true);
+    };
   }, [turn]);
 
   useEffect(
@@ -141,7 +180,8 @@ export function KeyQuiz({
   const answer = (picked: string, correct: boolean) => {
     if (feedback) return;
     const now = performance.now();
-    const ms = Math.round(now - shownAt.current);
+    // An answer that arrives with no move before it (a tap) took no time at all.
+    const ms = Math.round(now - (startedAt.current ?? now));
     // A number-pad key is saved under its own name, so it never moves the lights of the number row.
     const key = storedAs(ctx, question.key);
     if (question.kind === "place") ctx.recorder.add({ kind: "place", key, correct, ms });
@@ -150,8 +190,9 @@ export function KeyQuiz({
     const isFirst = !first.some((f) => idOf(f) === questionId);
     const nextFirst = isFirst ? [...first, { ...question, correct, ms }] : first;
     const nextQueue = repeatMisses ? afterAnswer(queue, correct) : queue.slice(1);
+    const slow = tooSlow({ kind: question.kind, correct, ms });
     setFirst(nextFirst);
-    setFeedback({ correct, picked, at: now });
+    setFeedback({ correct, slow, picked, at: now });
     timer.current = window.setTimeout(
       () => {
         timer.current = null;
@@ -160,7 +201,7 @@ export function KeyQuiz({
         setTurn((n) => n + 1);
         if (nextQueue.length === 0) onFinish(nextFirst);
       },
-      correct ? RIGHT_MS : WRONG_MS,
+      slow ? SLOW_MS : correct ? RIGHT_MS : WRONG_MS,
     );
   };
 
@@ -172,7 +213,10 @@ export function KeyQuiz({
   const wrong = feedback !== null && !feedback.correct;
 
   let said = "";
-  if (feedback?.correct) said = question.kind === "place" ? `Yes, that is ${target.name}.` : "Yes, that finger.";
+  if (feedback?.slow) {
+    // The key was found, so it is no miss; it was not quick, so the day does not count for Place.
+    said = `Yes, that is ${target.name}. It took over ${PLACE_SECONDS} seconds, so it does not count towards the Place light.`;
+  } else if (feedback?.correct) said = question.kind === "place" ? `Yes, that is ${target.name}.` : "Yes, that finger.";
   else if (feedback && question.kind === "place") said = `Not quite. ${whereIs(target)}`;
   else if (feedback && target.finger) said = `Not quite. ${target.name} is pressed by the ${fingerLabel(target.finger)}.`;
 
@@ -230,10 +274,14 @@ export function KeyQuiz({
   );
 }
 
-/** The score shown when a recall quiz ends: how many were right first time. */
+/**
+ * The score shown when a recall quiz ends: how many were right first time,
+ * and how many of the keys found were too slow to count towards Place.
+ */
 export function QuizSummary({ first, what }: { first: readonly FirstTry[]; what: "keys" | "fingers" }) {
   const total = first.length;
   const right = first.filter((f) => f.correct).length;
+  const slow = first.filter(tooSlow).length;
   if (total === 0) return <p className="text-center text-lg text-text">Nothing to find here. Carry on.</p>;
   return (
     <div role="status" className="flex flex-col items-center gap-4 text-center">
@@ -248,6 +296,12 @@ export function QuizSummary({ first, what }: { first: readonly FirstTry[]; what:
             : "Every finger right first time."
           : `${right} of ${total} right first time. You got the rest on a second look, and they will come back for review.`}
       </p>
+      {slow > 0 && (
+        <p className="max-w-xl text-sub">
+          {slow === 1 ? "One key took" : `${slow} keys took`} over {PLACE_SECONDS} seconds, so{" "}
+          {slow === 1 ? "it does" : "they do"} not count towards the Place light. Find each key in under {PLACE_SECONDS} seconds.
+        </p>
+      )}
     </div>
   );
 }

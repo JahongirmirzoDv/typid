@@ -6,6 +6,7 @@ import { keyName } from "@/content/keyboard";
 import type { Layout } from "@/content/types";
 import { charName } from "@/features/learn/mastery-view";
 import { useFocusSoon } from "@/features/learn/steps/shared";
+import { unitFromTodayHref } from "@/features/learn/UnitResult";
 import { RunChart, toSeries } from "@/features/test";
 import type { FinishedRun } from "@/features/typing";
 import { Button, ButtonLink, Card, Kbd, Stat } from "@/ui";
@@ -58,7 +59,8 @@ export function NewKeysCard({ unit, first, onSkip }: { unit: PlanUnit; first: bo
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-3">
-          <ButtonLink ref={start} href={`/learn/${unit.id}/`} variant="primary" size="lg">
+          {/* The address says where the unit was opened from, so its result can offer the way back here. */}
+          <ButtonLink ref={start} href={unitFromTodayHref(unit.id)} variant="primary" size="lg">
             Start
             <ArrowRight aria-hidden className="size-4" />
           </ButtonLink>
@@ -67,8 +69,9 @@ export function NewKeysCard({ unit, first, onSkip }: { unit: PlanUnit; first: bo
           </Button>
         </div>
       </Card>
-      <p className="text-center text-sm text-sub">
-        The unit opens on its own page. When you have finished it, come back here and today&apos;s session carries on.
+      <p className="text-balance text-center text-sm text-sub">
+        The unit opens on its own page. When you finish it, press{" "}
+        <strong className="font-medium text-text">Back to today&apos;s session</strong> and carry on here.
       </p>
     </div>
   );

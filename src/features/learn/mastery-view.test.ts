@@ -9,7 +9,7 @@ import {
   recordPress,
   type KeyKnowledge,
 } from "@/engine/mastery";
-import { DAY_MS } from "@/engine/review";
+import { DAY_MS, applyReview } from "@/engine/review";
 import {
   LIGHTS,
   LIGHT_INFO,
@@ -318,7 +318,9 @@ describe("lightsGainedOn", () => {
 
 describe("charDetails", () => {
   it("puts everything about one character into words", () => {
+    // Met at this very moment (noon on Saturday), so its first review is one day away: noon on Sunday.
     const k = recordPlace(recordPlace(fresh("e"), FAST, THU), FAST, FRI);
+    expect(k.review.due).toBe(NOW + DAY_MS);
     const details = charDetails(qwerty, "e", k, { taught: true, now: NOW, today: SAT });
     expect(details).toEqual({
       key: "e",
@@ -336,9 +338,30 @@ describe("charDetails", () => {
         },
         { light: "fluency", lit: false, words: "Fluency: no presses without hints yet. It needs 95% of 30 right, on 2 days." },
       ],
-      review: "Review: due now.",
+      review: "Review: due tomorrow.",
       unit: null,
     });
+  });
+
+  it("says a key is due now once its review day has come", () => {
+    const at = { taught: true, now: NOW, today: SAT };
+    // Met one day ago to the minute: the first review falls due exactly now.
+    const metYesterday = newKnowledge("e", NOW - DAY_MS);
+    expect(metYesterday.review.due).toBe(NOW);
+    expect(charDetails(qwerty, "e", metYesterday, at).review).toBe("Review: due now.");
+    // Met two days ago and never reviewed: a day overdue.
+    expect(charDetails(qwerty, "e", newKnowledge("e", NOW - 2 * DAY_MS), at).review).toBe("Review: due now.");
+    // Met one minute later than that, at 12:01 on Friday: due at 12:01 today, one minute from now.
+    expect(charDetails(qwerty, "e", newKnowledge("e", NOW - DAY_MS + 60_000), at).review).toBe("Review: due later today.");
+  });
+
+  it("says a key missed in a review is due now, however lately it was met", () => {
+    // A wrong answer brings the key back at once, even on the day it was met.
+    const missed = { ...fresh("e"), review: applyReview(fresh("e").review, false, NOW) };
+    expect(charDetails(qwerty, "e", missed, { taught: true, now: NOW, today: SAT }).review).toBe("Review: due now.");
+    // A right answer in the first box sends it one day on: noon on Sunday.
+    const passed = { ...fresh("e"), review: applyReview(fresh("e").review, true, NOW) };
+    expect(charDetails(qwerty, "e", passed, { taught: true, now: NOW, today: SAT }).review).toBe("Review: due tomorrow.");
   });
 
   it("points an untaught character at the unit that teaches it", () => {
@@ -356,5 +379,26 @@ describe("charDetails", () => {
     // The instruction names the same finger, and reaches from its home key.
     expect(left.instruction).toBe("6 — left index finger. Reach two rows up and two keys right from F, then come back to F.");
     expect(right.instruction).toBe("6 — right index finger. Reach two rows up and left from J, then come back to J.");
+  });
+
+  it("gives one answer for ^, the character above 6", () => {
+    const left = charDetails(qwerty, "^", undefined, { taught: true, now: NOW, today: SAT, sixFinger: "left" });
+    const right = charDetails(qwerty, "^", undefined, { taught: true, now: NOW, today: SAT });
+    // The finger named beside the key is the finger named in the sentence, and Shift is on the other hand.
+    expect(left.finger).toBe("left index finger");
+    expect(left.instruction).toBe(
+      "^ — hold the right Shift key with your right pinky, then press the 6 key with your left index finger (two rows up and two keys right from F).",
+    );
+    expect(right.finger).toBe("right index finger");
+    expect(right.instruction).toBe(
+      "^ — hold the left Shift key with your left pinky, then press the 6 key with your right index finger (two rows up and left from J).",
+    );
+  });
+
+  it("leaves every other character alone, whichever finger presses 6", () => {
+    for (const ch of "5%7&eE?") {
+      const at = { taught: true, now: NOW, today: SAT };
+      expect(charDetails(qwerty, ch, undefined, { ...at, sixFinger: "left" }), ch).toEqual(charDetails(qwerty, ch, undefined, at));
+    }
   });
 });

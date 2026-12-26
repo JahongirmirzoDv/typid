@@ -11,6 +11,7 @@ import {
   locate,
   reachForCode,
   shiftSideFor,
+  type ShiftSide,
 } from "@/content/keyboard";
 import {
   CLUSTER_KEY_BY_CODE,
@@ -23,10 +24,11 @@ import {
 } from "@/content/keys";
 import type { Finger, Layout } from "@/content/types";
 import type { KeyKnowledge } from "@/engine/mastery";
+import type { Token } from "@/engine/types";
 import type { FinishedRun } from "@/features/typing";
 import type { KnowledgeRecorder } from "../knowledge";
 import type { StepResult } from "../scoring";
-import { SIX_CODE, leftSix } from "../six-finger";
+import { SIX_CODE } from "../six-finger";
 import { Hands, KeyboardVisual, NumpadVisual } from "../visuals";
 
 /**
@@ -147,11 +149,14 @@ function charName(ch: string): string {
   return /^[a-z]$/.test(ch) ? ch.toUpperCase() : ch;
 }
 
-/** Resolves a curriculum key for this learner, or null when their keyboard layout cannot type it. */
+/**
+ * Resolves a curriculum key for this learner, or null when their keyboard
+ * layout cannot type it. The finger, the Shift key, the reach and the
+ * instruction all follow the learner's finger for 6: that key, and the ^
+ * above it, are taught from F with the right Shift when it is the left one.
+ */
 export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, key: string): Target | null {
   const { layout, sixFinger } = ctx;
-  /** The 6 key as the left index finger reaches it, when that is the learner's finger for it. */
-  const sixOf = (code: string) => (code === SIX_CODE && sixFinger === "left" ? leftSix(layout) : null);
 
   const isCode = key.length > 1 && (KEY_BY_CODE.has(key) || CLUSTER_KEY_BY_CODE.has(key));
   const padCode = ctx.unit.stage === "numpad" ? NUMPAD_BY_CHAR.get(key) : undefined;
@@ -160,7 +165,6 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
     const board = boardOf(code);
     const fingers = fingersOf(code, sixFinger);
     const name = keyName(layout, code);
-    const six = sixOf(code);
     return {
       key,
       stored: code,
@@ -171,18 +175,16 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
       fingers,
       name,
       cap: board === "numpad" ? (CLUSTER_KEY_BY_CODE.get(code)?.label ?? name) : name,
-      instruction: six?.instruction ?? instructionForCode(layout, code),
-      reach: six?.reach ?? reachForCode(layout, code).text,
+      instruction: instructionForCode(layout, code, sixFinger),
+      reach: reachForCode(layout, code, sixFinger).text,
       byCode: true,
     };
   }
 
   const loc = locate(layout, key);
   if (!loc) return null;
-  const side = shiftSideFor(layout, key);
+  const side = shiftSideFor(layout, key, sixFinger);
   const fingers = fingersOf(loc.key.code, sixFinger);
-  // Only the plain 6: which Shift to hold for the character above it is still worked out from the right hand.
-  const six = side === null ? sixOf(loc.key.code) : null;
   return {
     key,
     stored: key,
@@ -193,8 +195,8 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
     fingers,
     name: charName(key),
     cap: charName(key),
-    instruction: six?.instruction ?? instructionFor(layout, key),
-    reach: six?.reach ?? reachForCode(layout, loc.key.code).text,
+    instruction: instructionFor(layout, key, sixFinger),
+    reach: reachForCode(layout, loc.key.code, sixFinger).text,
     byCode: false,
   };
 }
@@ -206,20 +208,28 @@ export function storedAs(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
 
 /**
  * A step's instruction as this learner should read it. The course text is
- * written for the right index finger on 6; for a learner who uses the left
- * one, the two steps that teach the reach say so.
+ * written for the right index finger on 6. For a learner who uses the left
+ * one, the steps that teach 6 and the ^ above it say so: the card that
+ * introduces the key, and the reach drill after it.
  */
 export function instructionOf(step: Step, ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">): string {
   if (ctx.sixFinger !== "left") return step.instruction;
   const isReach = step.kind === "type" && step.purpose === "reach";
   const taught = step.kind === "meet" ? step.key : isReach ? step.focus[0] : undefined;
   const target = taught === undefined ? null : targetOf(ctx, taught);
-  if (!target || target.code !== SIX_CODE || target.shiftCode !== null) return step.instruction;
+  if (!target || target.code !== SIX_CODE) return step.instruction;
   if (step.kind !== "type") return target.instruction;
-  const { home, reach } = leftSix(ctx.layout);
+
+  const side = shiftSideOfTarget(target);
+  if (side !== null) {
+    // The drill for ^ is typed the same way; only the Shift key it names is the other one.
+    const written = shiftSideFor(ctx.layout, target.key);
+    return written === null ? step.instruction : step.instruction.replace(`the ${written} Shift`, `the ${side} Shift`);
+  }
+  const home = reachForCode(ctx.layout, target.code, ctx.sixFinger).homeChar ?? "";
   const group = step.tokens[0]?.text ?? target.name;
-  const finger = fingerLabel(SIX_KEY_ALTERNATE_FINGER);
-  return `Type ${group} again and again. For ${target.name}, your ${finger} reaches ${reach}, then comes straight back to ${home}.`;
+  const finger = target.finger ? fingerLabel(target.finger) : "finger";
+  return `Type ${group} again and again. For ${target.name}, your ${finger} reaches ${target.reach}, then comes straight back to ${home}.`;
 }
 
 /** The codes to light for a target: its key, and the Shift key to hold with it. */
@@ -246,6 +256,106 @@ export function isPressOf(target: Target, e: KeyboardEvent, ctx: Pick<StepContex
 /** True when one Shift key is the key to press and the other one was pressed instead. */
 export function isOtherShift(wanted: string, pressed: string): boolean {
   return (wanted === "ShiftLeft" && pressed === "ShiftRight") || (wanted === "ShiftRight" && pressed === "ShiftLeft");
+}
+
+// ------------------------------------------------------------------- shift
+
+/** Which Shift key a code is: "left", "right", or null for any other key. */
+function shiftSideOf(code: string): ShiftSide | null {
+  return code === "ShiftLeft" ? "left" : code === "ShiftRight" ? "right" : null;
+}
+
+/** The Shift key to hold for a target, as a side; null when it needs none. */
+export function shiftSideOfTarget(target: Target | null): ShiftSide | null {
+  return target?.shiftCode ? shiftSideOf(target.shiftCode) : null;
+}
+
+/**
+ * True when the text has a character this learner types with Shift held, so
+ * typing it should check which Shift. Never true for number-pad keys: the
+ * pad's + and * need no Shift.
+ */
+export function typedWithShift(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, tokens: readonly Token[]): boolean {
+  return tokens.some((token) => [...token.text].some((ch) => targetOf(ctx, ch)?.shiftCode != null));
+}
+
+/** True for a capital letter: what Shift makes of a small letter. */
+export function isCapital(ch: string): boolean {
+  return ch.toLowerCase() !== ch;
+}
+
+/**
+ * The rule for Shift, as a sentence. A capital is a letter being typed; a
+ * symbol such as ? is a key being pressed (the / key). Pass `letter` only when
+ * every character meant is a capital: "the key" is true of both kinds.
+ */
+export function shiftRule(letter: boolean): string {
+  return `Shift is held by the hand that is not ${letter ? "typing the letter" : "pressing the key"}.`;
+}
+
+/**
+ * "Use the left Shift for this one…": the reminder for a character typed with
+ * Shift held by the hand that also pressed its key. `ch` is that character.
+ * For a capital the hand is typing "the letter"; for a symbol such as ? it is
+ * pressing "the key" (the / key). Without `ch`, a capital is meant.
+ */
+export function shiftReminder(side: ShiftSide, ch?: string): string {
+  return `Use the ${side} Shift for this one: ${shiftRule(ch === undefined || isCapital(ch))}`;
+}
+
+/** How often Shift was held by the wrong hand in a piece of typing. */
+export interface ShiftSlips {
+  /** Characters typed with the wrong Shift key. */
+  wrongShift: number;
+  /** How many of them were capital letters; the rest were symbols such as ? and :. */
+  wrongCapitals: number;
+}
+
+/**
+ * What a summary says about Shift held by the wrong hand: how often, and that
+ * each time is a slip. Speaks of capitals when every slip was one, and of the
+ * Shift key itself when a symbol was among them. Empty when there was none.
+ */
+export function shiftSlipWords({ wrongShift, wrongCapitals }: ShiftSlips): string {
+  if (wrongShift <= 0) return "";
+  const once = wrongShift === 1;
+  const slip = once ? "It counts as a slip" : "Each one counts as a slip";
+  if (wrongCapitals >= wrongShift) {
+    const count = once ? "One capital was" : `${wrongShift} capitals were`;
+    return `${count} typed with the wrong Shift key. ${slip}: ${shiftRule(true)}`;
+  }
+  const count = once ? "once" : `${wrongShift} times`;
+  return `The wrong Shift key was held ${count}. ${slip}: ${shiftRule(false)}`;
+}
+
+/** Remembers which Shift key is down: a key press only says that one of them is. */
+export interface ShiftTracker {
+  /** Hand it every key going down and coming up. */
+  see(e: Pick<KeyboardEvent, "type" | "code">): void;
+  /** Forget what was held, for when the page stops hearing the keyboard. */
+  reset(): void;
+  /** The Shift key held for this press; null when none is, or when it went down unheard. */
+  held(e: Pick<KeyboardEvent, "shiftKey">): ShiftSide | null;
+}
+
+export function trackShift(): ShiftTracker {
+  const down = { left: false, right: false };
+  let last: ShiftSide | null = null;
+  return {
+    see(e) {
+      const side = shiftSideOf(e.code);
+      if (!side) return;
+      down[side] = e.type === "keydown";
+      // With both down, the one pressed last; when that one is let go, the one still held.
+      if (down[side]) last = side;
+      else last = down.left ? "left" : down.right ? "right" : null;
+    },
+    reset() {
+      down.left = down.right = false;
+      last = null;
+    },
+    held: (e) => (e.shiftKey ? last : null),
+  };
 }
 
 /** Keys that are never a wrong answer: they move focus, leave, or are held with something else. */

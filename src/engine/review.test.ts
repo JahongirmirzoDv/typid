@@ -59,10 +59,22 @@ describe("dayKey", () => {
 });
 
 describe("newReview", () => {
-  it("is due immediately, in box 0, never reviewed", () => {
+  it("is first due a day after the key is met, in box 0, never reviewed", () => {
     const item = newReview(T0);
-    expect(item).toEqual({ box: 0, due: T0, last: null });
-    expect(isDue(item, T0)).toBe(true);
+    // One day after T0: 1 000 000 + 86 400 000 = 87 400 000.
+    expect(item).toEqual({ box: 0, due: 87_400_000, last: null });
+  });
+
+  it("is not due on the day the key is met", () => {
+    const item = newReview(T0);
+    expect(isDue(item, T0)).toBe(false);
+    // The last millisecond before the day is up, then the day itself.
+    expect(isDue(item, day(1) - 1)).toBe(false);
+    expect(isDue(item, day(1))).toBe(true);
+  });
+
+  it("waits the first interval of the schedule", () => {
+    expect(newReview(T0).due - T0).toBe(REVIEW_INTERVALS_DAYS[0] * DAY_MS);
   });
 });
 
@@ -100,6 +112,26 @@ describe("applyReview", () => {
     expect(missed).toEqual({ box: 0, due: day(14), last: day(14) });
     // It comes back in the same session.
     expect(isDue(missed, day(14))).toBe(true);
+  });
+
+  it("makes a missed key due at once even when it was only met today", () => {
+    // Met at T0 and not due until day 1, then missed five seconds later.
+    const missed = applyReview(newReview(T0), false, T0 + 5_000);
+    expect(missed).toEqual({ box: 0, due: T0 + 5_000, last: T0 + 5_000 });
+    expect(isDue(missed, T0 + 5_000)).toBe(true);
+  });
+
+  it("starts the 1, 2, 4… day gaps at the first right answer, whenever that comes", () => {
+    // Met on day 0 and never answered: first due on day 1. Answered right on
+    // each due date, the gaps are 1, 2, 4, 7, 14 and 30 days:
+    //   1+1 = 2, 2+2 = 4, 4+4 = 8, 8+7 = 15, 15+14 = 29, 29+30 = 59.
+    const dueDays = [2, 4, 8, 15, 29, 59];
+    let item = newReview(T0);
+    expect(item.due).toBe(day(1));
+    for (const due of dueDays) {
+      item = applyReview(item, true, item.due);
+      expect(item.due).toBe(day(due));
+    }
   });
 
   it("starts again at one day after a miss is put right", () => {

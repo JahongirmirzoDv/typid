@@ -11,7 +11,15 @@ import RootLayout, { viewport } from "./layout";
 vi.mock("./fonts", () => ({ fontVariables: "" }));
 vi.mock("./globals.css", () => ({}));
 vi.mock("@/features/shell/Footer", () => ({ Footer: () => null }));
-vi.mock("@/features/shell/Header", () => ({ Header: () => null }));
+// The header and the backup reminder leave a mark, so their place in the page can be checked.
+vi.mock("@/features/shell/Header", async () => {
+  const { createElement } = await import("react");
+  return { Header: () => createElement("header", { "data-part": "header" }) };
+});
+vi.mock("@/features/settings/BackupReminder", async () => {
+  const { createElement } = await import("react");
+  return { BackupReminder: () => createElement("div", { "data-part": "backup-reminder" }) };
+});
 vi.mock("@/features/shell/Offline", () => ({ OfflineSupport: () => null }));
 vi.mock("@/features/shell/PaletteMount", () => ({ PaletteMount: () => null }));
 vi.mock("@/features/shell/StoreHydrator", () => ({ StoreHydrator: () => null }));
@@ -74,5 +82,22 @@ describe("the browser's theme colour", () => {
     // A parsed document runs no scripts, like a browser with scripts turned off.
     const plain = new DOMParser().parseFromString(`<!doctype html>${html}`, "text/html");
     expect(themeColors(plain)).toEqual([EMBER_BG]);
+  });
+});
+
+describe("the page shell", () => {
+  const page = new DOMParser().parseFromString(`<!doctype html>${html}`, "text/html");
+  const part = (name: string) => page.querySelector(`[data-part="${name}"]`);
+
+  it("shows the backup reminder on every page, straight under the header", () => {
+    expect(part("header")).not.toBeNull();
+    expect(page.querySelectorAll('[data-part="backup-reminder"]')).toHaveLength(1);
+    expect(part("header")?.nextElementSibling).toBe(part("backup-reminder"));
+  });
+
+  it("puts the page itself right after the reminder", () => {
+    const main = part("backup-reminder")?.nextElementSibling;
+    expect(main?.tagName).toBe("MAIN");
+    expect(main?.id).toBe("main");
   });
 });

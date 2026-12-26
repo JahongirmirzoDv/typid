@@ -3,16 +3,15 @@
 import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import type { Step, Unit } from "@/content/curriculum/types";
+import type { Step, TypePurpose, Unit } from "@/content/curriculum/types";
 import { getLayout } from "@/content/layouts";
 import type { KeyKnowledge } from "@/engine/mastery";
-import { completeRun } from "@/features/progress/complete";
+import { completeRun, isWrittenWord } from "@/features/progress/complete";
 import { useHydrated } from "@/lib/useHydrated";
-import { getKnowledge } from "@/store/db";
 import { mergeLesson, mergeUnit, useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button } from "@/ui";
-import { KnowledgeRecorder, introduceKeys, useKnowledge } from "./knowledge";
+import { KnowledgeRecorder, introduceKeys, loadKnowledge, useKnowledge } from "./knowledge";
 import {
   accuracyOf,
   freshPlace,
@@ -49,7 +48,7 @@ import {
   type StepContext,
   type StepOutcome,
 } from "./steps/shared";
-import { UnitResult } from "./UnitResult";
+import { UnitResult, openedFromToday } from "./UnitResult";
 import { unitAfter } from "./useCourse";
 
 /**
@@ -141,6 +140,34 @@ function StepView({ step, ctx, onDone }: { step: Step; ctx: StepContext; onDone(
   }
 }
 
+// ------------------------------------------------------------ missed words
+
+/**
+ * The steps whose text is written words. Key drills are left out: they are
+ * letter patterns and pieces of words ("fjf", "th", "ing").
+ */
+const WORD_STEPS: ReadonlySet<TypePurpose> = new Set<TypePurpose>(["warmup", "words", "phrases", "sentences", "text", "quiz", "test"]);
+
+const hasVowel = (keys: readonly string[]) => keys.some((key) => key.length === 1 && "aeiou".includes(key));
+
+/**
+ * Which words of a step count for "My missed words" when they are typed
+ * wrong: `false` for none of them, or a test that is asked about each word.
+ *
+ * Only real words count. A key check asks for single keys, a key drill for
+ * letter patterns, and until the first vowel is taught even the "words" are
+ * made-up groups such as "jfj". In a text that is written words, a number, a
+ * dash or a letter on its own is still left out (`isWrittenWord`).
+ */
+export function missedWordsIn(unit: Pick<Unit, "stage" | "newKeys" | "knownKeys">, step: Step): false | ((word: string) => boolean) {
+  if (step.kind !== "type" || !WORD_STEPS.has(step.purpose)) return false;
+  // Code is not words, and the number pad types only numbers.
+  if (unit.stage === "code" || unit.stage === "numpad") return false;
+  // A warm-up goes over the keys of earlier units: it has no real words until those keys include a vowel.
+  const keys = step.purpose === "warmup" ? unit.knownKeys.filter((key) => !unit.newKeys.includes(key)) : unit.knownKeys;
+  return hasVowel(keys) ? isWrittenWord : false;
+}
+
 /** The slim bar at the top: one piece per step. */
 function StepBar({ total, index, finished }: { total: number; index: number; finished: boolean }) {
   return (
@@ -174,6 +201,8 @@ interface Final {
   wpm: number;
   xp: number;
   knowledge: Record<string, KeyKnowledge>;
+  /** True when the unit was opened from today's session. */
+  fromToday: boolean;
 }
 
 function byKey(list: readonly KeyKnowledge[]): Record<string, KeyKnowledge> {
@@ -311,11 +340,16 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     const passed = unitPassed(unit.steps, results);
     const stars = starsFor({ checkPassed: passed, quizAccuracy: summary.accuracy, wpm: summary.wpm, speedGoal: unit.speedGoal });
 
+    // Read before this run is saved. Doing a learned unit again is practice: it must not put off the
+    // reviews its keys are waiting for, so the day's wait for a first review starts only the first time.
+    const learnedBefore = useProgress.getState().units[unit.id]?.checkPassed === true;
+
     let saved: KeyKnowledge[] = [];
     try {
       await recorder.flush(now);
-      await introduceKeys(layoutId, unit.newKeys, now);
-      saved = await getKnowledge(layoutId);
+      await introduceKeys(layoutId, unit.newKeys, now, { again: learnedBefore });
+      // As every screen shows them: a capital shares the Place and Finger lights of its key.
+      saved = await loadKnowledge(layoutId);
     } catch {
       // Without storage there are no lights to show, but the unit still ends properly.
     }
@@ -346,7 +380,15 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
       const run = runs[s.id];
       if ((s.kind !== "type" && s.kind !== "check") || !run) continue;
       try {
-        const completed = await completeRun({ kind: "lesson", mode: s.id, run, info: { unit: unit.id }, learn, at: now + order++ });
+        const completed = await completeRun({
+          kind: "lesson",
+          mode: s.id,
+          run,
+          info: { unit: unit.id },
+          learn,
+          missedWords: missedWordsIn(unit, s),
+          at: now + order++,
+        });
         xp += completed.award.xp;
       } catch {
         // One result could not be stored; the rest still are.
@@ -368,7 +410,10 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
 
     clearPlace(unit.id);
     reload();
-    setFinal({ stars, passed, accuracy: summary.accuracy, wpm: summary.wpm, xp, knowledge: byKey(saved) });
+    // The address is read here, long after the page has loaded, and not while the page is drawn: the
+    // prerendered page knows no address, and on a move from another page it changes after the first draw.
+    const fromToday = openedFromToday(window.location.search);
+    setFinal({ stars, passed, accuracy: summary.accuracy, wpm: summary.wpm, xp, knowledge: byKey(saved), fromToday });
     setPhase("result");
     window.scrollTo(0, 0);
   };
@@ -504,6 +549,7 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
           xp={final.xp}
           knowledge={final.knowledge}
           next={unitAfter(unit.id, units, profile)}
+          fromToday={final.fromToday}
           onAgain={startOver}
         />
       ) : phase === "saving" || !step ? (

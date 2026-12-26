@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { UNIT_LIST } from "@/content/curriculum";
-import { kogasa } from "@/engine/math";
+import { consistencyFromVariation } from "@/engine/math";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import { GUIDES, getGuide, guideNeighbours } from "./index";
@@ -175,7 +175,7 @@ describe("what the guides say", () => {
     expect(stats.accuracy).toBe(94.52); // 138 / 146 = 0.94520...
 
     // Speed that varies by a fifth of its average: 100 * (1 - tanh(0.2 + 0.2^3/3 + 0.2^5/5)) = 80.0
-    expect(Math.round(kogasa(12 / 60))).toBe(80);
+    expect(Math.round(consistencyFromVariation(12 / 60))).toBe(80);
 
     const text = body(getGuide("scores")!);
     for (const number of ["30-second", "26 words", "130", "142", "= 52", "56.8", "138", "146", "94.52%", "about 80"]) {

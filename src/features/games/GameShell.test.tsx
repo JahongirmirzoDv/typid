@@ -3,9 +3,10 @@ import { act, useMemo, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScoreRow } from "@/store/db";
+import { Segmented } from "@/ui";
 import { gameBySlug, type GameInfo } from "./catalog";
 import type { GameDef } from "./engine";
-import { GameShell } from "./GameShell";
+import { ENTER_GRACE_MS, GameShell } from "./GameShell";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
@@ -57,18 +58,26 @@ function game(order: string): GameDef<Round> {
   };
 }
 
-/** A game with a choice on its start screen, wired the way `AlphabetGame` wires its order of letters. */
+/** Every time an order was picked, by mouse or by key. */
+let picks: string[] = [];
+
+/**
+ * A game with a choice on its start screen, wired the way `AlphabetGame` wires
+ * its order of letters: the same control, and a new game for each order.
+ */
 function Sprint() {
   const [order, setOrder] = useState("a-z");
   const def = useMemo(() => game(order), [order]);
   const options = (
-    <div role="radiogroup" aria-label="Order of the letters">
-      {["a-z", "z-a"].map((o) => (
-        <button key={o} type="button" role="radio" aria-checked={o === order} onClick={() => setOrder(o)}>
-          {o}
-        </button>
-      ))}
-    </div>
+    <Segmented
+      label="Order of the letters"
+      value={order}
+      onChange={(next) => {
+        picks.push(next);
+        setOrder(next);
+      }}
+      options={["a-z", "z-a"].map((o) => ({ value: o, label: o }))}
+    />
   );
   return (
     <GameShell info={INFO} def={def} options={options}>
@@ -101,6 +110,40 @@ async function click(el: Element | null | undefined) {
   await settle();
 }
 
+/** A click with the mouse, as Chrome does it: the button takes the focus, then it is pressed. */
+async function mouseClick(el: Element | null | undefined) {
+  expect(el).toBeTruthy();
+  act(() => {
+    (el as HTMLElement).focus();
+    (el as HTMLElement).click();
+  });
+  await settle();
+}
+
+/**
+ * The Enter key, as a browser handles it: the key goes to whatever has the
+ * focus, and a focused button is pressed by it unless a listener took the key.
+ * (jsdom sends the key but does not press the button, so that part is done here.)
+ */
+async function pressEnter(): Promise<KeyboardEvent> {
+  const target = document.activeElement ?? document.body;
+  const event = new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true });
+  act(() => {
+    target.dispatchEvent(event);
+    if (!event.defaultPrevented && target instanceof HTMLButtonElement) target.click();
+  });
+  await settle();
+  return event;
+}
+
+/** Moves the clock past the moment after a round in which Enter is not listened to. */
+function waitOutTheGrace() {
+  const real = performance.now.bind(performance);
+  vi.spyOn(performance, "now").mockImplementation(() => real() + ENTER_GRACE_MS + 1);
+}
+
+const option = (label: string) => [...(choices()?.querySelectorAll('[role="radio"]') ?? [])].find((b) => b.textContent === label);
+
 /** The hidden field the game listens on. */
 const field = () => host.querySelector("input") as HTMLInputElement;
 
@@ -120,12 +163,14 @@ async function play(ch = "a") {
 
 beforeEach(() => {
   saved = [];
+  picks = [];
   host = document.createElement("div");
   document.body.append(host);
   root = createRoot(host);
 });
 
 afterEach(() => {
+  vi.restoreAllMocks();
   act(() => root.unmount());
   host.remove();
   document.body.innerHTML = "";
@@ -193,5 +238,111 @@ describe("GameShell: a game's choices", () => {
     });
     await click(button("Stop"));
     expect(text()).toContain("Your best: 2.00 s");
+  });
+});
+
+describe("GameShell: Enter after a choice was made with the mouse", () => {
+  it("starts the round on the start screen, with the order just chosen", async () => {
+    await mount();
+    await mouseClick(option("z-a"));
+    expect(chosen()).toBe("z-a");
+    // The click left the focus on the option, as it does in Chrome.
+    expect(document.activeElement).toBe(option("z-a"));
+
+    const enter = await pressEnter();
+    expect(round()).toBe("z-a");
+    expect(choices()).toBeNull();
+    // The key was used up: the option was not pressed a second time.
+    expect(enter.defaultPrevented).toBe(true);
+    expect(picks).toEqual(["z-a"]);
+    // The game has the keyboard now.
+    expect(document.activeElement).toBe(field());
+  });
+
+  it("starts the next round on the result screen, with the order just chosen", async () => {
+    await mount();
+    await play();
+    expect(text()).toContain("Done: a-z");
+    waitOutTheGrace();
+
+    await mouseClick(option("z-a"));
+    expect(chosen()).toBe("z-a");
+    expect(text()).toContain("Done: a-z");
+
+    await pressEnter();
+    expect(round()).toBe("z-a");
+    expect(picks).toEqual(["z-a"]);
+  });
+
+  it("starts the round when the order that was clicked is the one already chosen", async () => {
+    await mount();
+    await mouseClick(option("a-z"));
+    await pressEnter();
+    expect(round()).toBe("a-z");
+  });
+
+  it("still waits a moment after a round, so a key meant for the round does not start the next", async () => {
+    await mount();
+    await play();
+    // Straight after the round, with the focus on the chosen order.
+    act(() => (option("a-z") as HTMLElement).focus());
+    const enter = await pressEnter();
+    expect(enter.defaultPrevented).toBe(false);
+    expect(round()).toBeUndefined();
+    expect(text()).toContain("Done: a-z");
+  });
+});
+
+describe("GameShell: Enter on other controls", () => {
+  it("chooses an order that is not chosen yet, and only the next Enter starts the round", async () => {
+    await mount();
+    // Reached with Tab, not clicked.
+    act(() => (option("z-a") as HTMLElement).focus());
+
+    const first = await pressEnter();
+    expect(first.defaultPrevented).toBe(false);
+    expect(chosen()).toBe("z-a");
+    expect(round()).toBeUndefined();
+    expect(button("Start")).toBeTruthy();
+
+    await pressEnter();
+    expect(round()).toBe("z-a");
+    expect(picks).toEqual(["z-a"]);
+  });
+
+  it("leaves the Start button and the links to do their own work", async () => {
+    await mount();
+    const back = host.querySelector('a[href="/games/"]') as HTMLElement;
+    act(() => back.focus());
+    const onLink = await pressEnter();
+    expect(onLink.defaultPrevented).toBe(false);
+    expect(round()).toBeUndefined();
+
+    act(() => (button("Start") as HTMLElement).focus());
+    const onStart = await pressEnter();
+    // Not taken by the page: the button's own press starts the round, once.
+    expect(onStart.defaultPrevented).toBe(false);
+    expect(round()).toBe("a-z");
+  });
+
+  it("does not take Enter from a chosen option that is not one of the game's own", async () => {
+    await mount();
+    const other = document.createElement("button");
+    other.setAttribute("role", "radio");
+    other.setAttribute("aria-checked", "true");
+    document.body.append(other);
+    other.focus();
+
+    const enter = await pressEnter();
+    expect(enter.defaultPrevented).toBe(false);
+    expect(round()).toBeUndefined();
+    expect(button("Start")).toBeTruthy();
+  });
+
+  it("starts the round from anywhere else on the page", async () => {
+    await mount();
+    const enter = await pressEnter();
+    expect(enter.defaultPrevented).toBe(true);
+    expect(round()).toBe("a-z");
   });
 });

@@ -26,7 +26,10 @@ export function FontPicker({ labelledBy }: { labelledBy: string }) {
   const set = useSettings((s) => s.set);
   const name = useId();
   return (
-    <div role="radiogroup" aria-labelledby={labelledBy} className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+    // `grid-cols-1`: with no column rule the one column on a phone is as wide as the longest sample (315 px
+    // for Atkinson Hyperlegible Mono), which is wider than a 320 px page. This column may shrink, and the
+    // sample is cut short instead.
+    <div role="radiogroup" aria-labelledby={labelledBy} className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-3">
       {FONTS.map((f) => (
         <label key={f.id} className={CARD}>
           <input
@@ -39,7 +42,8 @@ export function FontPicker({ labelledBy }: { labelledBy: string }) {
           />
           <Dot />
           <span className="min-w-0" style={{ fontFamily: `${f.css}, ui-monospace, monospace` }}>
-            <span className="block truncate text-text">{f.name}</span>
+            {/* The name is shown whole, on two lines if it must be. Only the sample is cut short. */}
+            <span className="block text-text">{f.name}</span>
             <span aria-hidden className="block truncate text-sm text-sub">
               the quick brown fox 0123
             </span>

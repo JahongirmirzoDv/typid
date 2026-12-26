@@ -9,6 +9,20 @@ import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CREDITS } from "@/content/credits";
+import {
+  FINGER_DAYS,
+  FLUENCY_DAYS,
+  FLUENCY_OFF_PERCENT,
+  FLUENCY_ON_PERCENT,
+  FLUENCY_WINDOW,
+  PLACE_DAYS,
+  PLACE_MAX_MS,
+  newKnowledge,
+  recordFinger,
+  recordPlace,
+  recordPress,
+  type KeyKnowledge,
+} from "@/engine/mastery";
 import { AboutPage } from "./AboutPage";
 import { CreditsPage } from "./CreditsPage";
 import { PrivacyPage } from "./PrivacyPage";
@@ -60,6 +74,95 @@ describe("AboutPage", () => {
 
   it("counts the icons and the software among the things that were not made for Typid", () => {
     expect(text).toMatch(/the icons and the software[^.]*come from openly licensed sources/);
+  });
+});
+
+describe("AboutPage, on the three lights", () => {
+  const text = textOf(<AboutPage />);
+  const items = itemsOf(<AboutPage />);
+  const item = (name: string) => items.find((i) => i.startsWith(`${name}.`));
+
+  /** One unhinted press of a key on a day: what the Fluency light is judged on. */
+  const press = (k: KeyKnowledge, correct: boolean, day: string) => recordPress(k, { correct, hinted: false }, day);
+  /** `right` correct presses and then `wrong` misses, all on one day. */
+  const presses = (k: KeyKnowledge, right: number, wrong: number, day: string) => {
+    for (let i = 0; i < right; i++) k = press(k, true, day);
+    for (let i = 0; i < wrong; i++) k = press(k, false, day);
+    return k;
+  };
+
+  it("writes the numbers the rules use", () => {
+    expect([PLACE_MAX_MS, PLACE_DAYS, FINGER_DAYS]).toEqual([3000, 3, 2]);
+    expect([FLUENCY_ON_PERCENT, FLUENCY_OFF_PERCENT, FLUENCY_WINDOW, FLUENCY_DAYS]).toEqual([95, 90, 30, 2]);
+  });
+
+  it("asks Place for three different days with no miss in between, not three days in a row", () => {
+    expect(text).not.toMatch(/days running|days in a row/);
+    expect(item("Place")).toBe(
+      "Place. You found the key on a blank keyboard in under three seconds, on three different days with no miss in between.",
+    );
+
+    // The rule the sentence describes: a Monday, the Thursday after and the Tuesday after that light Place.
+    const quick = { correct: true, ms: 2999 };
+    let k = newKnowledge("f", 0);
+    for (const day of ["2026-12-07", "2026-12-10"]) k = recordPlace(k, quick, day);
+    expect(k.place.lit).toBe(false);
+    expect(recordPlace(k, quick, "2026-12-15").place.lit).toBe(true);
+    // Exactly three seconds is not under three seconds, and a miss in between starts the count again: 1 day, not 3.
+    expect(recordPlace(k, { correct: true, ms: 3000 }, "2026-12-15").place.lit).toBe(false);
+    const missed = recordPlace(recordPlace(k, { correct: false, ms: 500 }, "2026-12-12"), quick, "2026-12-15");
+    expect(missed.place).toEqual({ streak: 1, lastDay: "2026-12-15", lit: false });
+  });
+
+  it("asks Finger for two different days with no miss in between", () => {
+    expect(item("Finger")).toBe("Finger. You picked the right finger for it on two different days with no miss in between.");
+
+    // Two Mondays a fortnight apart light Finger; twice on one day does not.
+    const once = recordFinger(newKnowledge("f", 0), true, "2026-12-07");
+    expect(recordFinger(once, true, "2026-12-07").finger.lit).toBe(false);
+    expect(recordFinger(once, true, "2026-12-21").finger.lit).toBe(true);
+    expect(recordFinger(recordFinger(once, false, "2026-12-14"), true, "2026-12-21").finger.lit).toBe(false);
+  });
+
+  it("asks Fluency for at least 95% of the last 30 presses without hints, on two different days", () => {
+    expect(item("Fluency")).toBe(
+      "Fluency. At least 95% of your last 30 presses without hints were right, on two different days.",
+    );
+
+    // 29 of 30 is 96.6%, which counts. 28 of 30 is 93.3%, which does not.
+    const monday = presses(newKnowledge("f", 0), 29, 1, "2026-12-07");
+    expect(monday.fluency.days).toEqual(["2026-12-07"]);
+    expect(presses(newKnowledge("f", 0), 28, 2, "2026-12-07").fluency.days).toEqual([]);
+    // The second day need not be the next one. Thirty more right presses on the Friday light it.
+    expect(monday.fluency.lit).toBe(false);
+    expect(presses(monday, 30, 0, "2026-12-11").fluency.lit).toBe(true);
+  });
+
+  it("says that the days need not follow each other and what puts a light out again", () => {
+    expect(text).toContain(
+      "The days do not have to follow each other. A light can go out again. " +
+        "A miss puts out Place or Finger, and the count of days starts again. " +
+        "Fluency goes out when fewer than 90% of your last 30 presses were right, and comes back at 95%.",
+    );
+
+    // A lit Place and a lit Finger go out on one miss.
+    let k = newKnowledge("f", 0);
+    for (const day of ["2026-12-07", "2026-12-08", "2026-12-09"]) {
+      k = recordFinger(recordPlace(k, { correct: true, ms: 1000 }, day), true, day);
+    }
+    expect([k.place.lit, k.finger.lit]).toEqual([true, true]);
+    expect(recordPlace(k, { correct: false, ms: 1000 }, "2026-12-10").place).toMatchObject({ streak: 0, lit: false });
+    expect(recordFinger(k, false, "2026-12-10").finger).toMatchObject({ streak: 0, lit: false });
+
+    // A lit Fluency stays on at 27 of 30 (exactly 90%), goes out at 26 of 30 (86.6%) and is back at 29 of 30.
+    let f = presses(presses(newKnowledge("f", 0), 30, 0, "2026-12-07"), 30, 0, "2026-12-08");
+    expect(f.fluency.lit).toBe(true);
+    f = presses(f, 0, 3, "2026-12-09");
+    expect(f.fluency.lit).toBe(true);
+    f = presses(f, 0, 1, "2026-12-09");
+    expect(f.fluency.lit).toBe(false);
+    // 29 more right presses push three of the four misses out of the last 30: 29 of 30 again.
+    expect(presses(f, 29, 0, "2026-12-09").fluency.lit).toBe(true);
   });
 });
 
@@ -164,5 +267,35 @@ describe("CreditsPage", () => {
 
   it("says the icons and the software are other people's work", () => {
     expect(text).toMatch(/the icons and the software[^.]*come from other people's work/);
+  });
+
+  /** Every cell of the table's body: its classes and the words a reader sees in it. */
+  const cells = [...html.slice(html.indexOf("<tbody")).matchAll(/<(td|th)\b([^>]*)>([\s\S]*?)<\/\1>/g)].map((m) => ({
+    className: /class="([^"]*)"/.exec(m[2])?.[1] ?? "",
+    // Words for screen readers only take no room in the cell.
+    text: wordsOf(m[3].replace(/<span class="sr-only">[\s\S]*?<\/span>/g, "")),
+  }));
+
+  it("reads all six cells of every row", () => {
+    // 26 rows of 6 cells.
+    expect(cells).toHaveLength(26 * 6);
+  });
+
+  it("holds on one line only what is short, so no column is as wide as a sentence", () => {
+    // Measured in Chromium at 1280 px while the licence could not wrap: "CC BY 3.0,
+    // https://creativecommons.org/licenses/by/3.0/" (55 characters) made its column 422 px and the table
+    // 1324 px in a 1088 px box. The names of the sites in the Link column may stay on one line:
+    // the longest, "fonts.google.com", is 16 characters.
+    for (const cell of cells) {
+      if (/\bwhitespace-nowrap\b/.test(cell.className)) expect(cell.text.length, cell.text).toBeLessThanOrEqual(24);
+    }
+  });
+
+  it("lets a word that is longer than its column break: the web address of a licence", () => {
+    // "https://creativecommons.org/licenses/by/3.0/" is 44 characters with no space in it, about 300 px
+    // at this size. A cell folds it only if it may break inside a word.
+    const long = cells.filter((cell) => cell.text.split(" ").some((word) => word.length > 24));
+    expect(long.map((cell) => cell.text)).toEqual(["CC BY 3.0, https://creativecommons.org/licenses/by/3.0/"]);
+    for (const cell of long) expect(cell.className, cell.text).toMatch(/\bwrap-anywhere\b/);
   });
 });

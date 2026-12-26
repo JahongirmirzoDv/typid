@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { VisualsGallery } from "@/features/learn/FingerLegend";
+import { VisualsGallery } from "@/features/learn/VisualsGallery";
 
 export const metadata: Metadata = {
   title: "Keyboard and hands pictures",

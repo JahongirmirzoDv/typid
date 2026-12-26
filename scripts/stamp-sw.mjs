@@ -8,6 +8,13 @@
 //   "build": "next build && node scripts/stamp-sw.mjs"
 //
 // What it does:
+//   0. Removes the dev/ folder of the export. The pages under /dev/ are for
+//      working on Typid; the build writes each of them out as a "Page not
+//      found" screen, and a plain static host would serve that as a real
+//      page. The scripts, styles and fonts that only those pages used go
+//      with them, so no learner's browser fetches a file made for a review
+//      page. This comes first, so the stamp and both lists below are taken
+//      from the folder that ships.
 //   1. Reads public/sw.js as the template. (It never reads the stamped copy,
 //      so running it twice gives the same file.)
 //   2. Works out the build stamp: the first 12 hex digits of a SHA-256 over
@@ -24,13 +31,15 @@
 //      Next fetches to move between pages, are not listed: they are stored as
 //      the learner uses them.
 //   5. Writes the template with all three filled in to <out-dir>/sw.js.
+//   6. Warns, without failing, when sitemap.xml or robots.txt still carries
+//      the placeholder address: the build was not told the site's real one.
 //
 // Skipping this step still leaves a working site: the worker keeps the
 // placeholder stamp "dev" and stores only "/". But its cache is then never
 // cleared out between deployments, so do not skip it for a real release.
 
 import { createHash } from "node:crypto";
-import { existsSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative, resolve, sep } from "node:path";
 import { pathToFileURL } from "node:url";
 
@@ -42,12 +51,26 @@ const ROOT = resolve(import.meta.dirname, "..");
  */
 const PAGES = ["/"];
 
+/** The folder of the export that holds the pages for development: src/app/dev/. */
+const DEV_DIR = "dev";
+
 /**
  * Folders of the export with no page for a learner in them: the two "not
  * found" screens, and the pages for development, which the shipped build
- * answers with "not found" as well.
+ * answers with "not found" as well. (`main` removes that last folder before
+ * anything is listed; it is named here too so that no list can ever hold it.)
  */
-const NOT_PAGES = /^(?:404|_not-found|dev)\//;
+const NOT_PAGES = new RegExp(`^(?:404|_not-found|${DEV_DIR})/`);
+
+/**
+ * The host of the address the sitemap and robots.txt carry until the build is
+ * told the real one: `PLACEHOLDER_SITE_URL` in src/features/guides/site.ts.
+ * A test keeps the two the same.
+ */
+export const PLACEHOLDER_HOST = "typid.example";
+
+/** The files of the export that the site's address is written into. */
+const ADDRESS_FILES = ["sitemap.xml", "robots.txt"];
 
 /**
  * The hashed scripts, styles and fonts a page of HTML refers to, in order,
@@ -64,7 +87,9 @@ export function assetsIn(html) {
 }
 
 /**
- * Fills the three placeholder lines of the worker.
+ * Fills the three placeholder lines of the worker. Neither list may name a
+ * file under /dev/: those pages do not ship, and one file the worker cannot
+ * fetch makes every install fail.
  * @param {string} source  public/sw.js, stamped or not
  * @param {string} build   the build stamp
  * @param {string[]} precache  site paths to store at install
@@ -73,6 +98,8 @@ export function assetsIn(html) {
  */
 export function stampWorker(source, build, precache, later = []) {
   if (!/^[\w.-]+$/.test(build)) throw new Error(`"${build}" cannot be a build stamp: use letters, digits, ".", "_" or "-".`);
+  const dev = [...precache, ...later].filter((path) => path.startsWith(`/${DEV_DIR}/`));
+  if (dev.length > 0) throw new Error(`The worker must not store the pages for development, which do not ship: ${dev.join(", ")}.`);
   const lines = [
     { name: "BUILD", pattern: /^const BUILD = .*;$/gm, line: `const BUILD = ${JSON.stringify(build)};` },
     { name: "PRECACHE", pattern: /^const PRECACHE = .*;$/gm, line: `const PRECACHE = ${JSON.stringify(precache)};` },
@@ -112,6 +139,127 @@ export function buildStamp(outDir) {
 }
 
 const isFile = (path) => existsSync(path) && statSync(path).isFile();
+
+/** The hashed scripts, styles and fonts of the export: the files `assetsIn` finds named. */
+const HASHED = /^_next\/static\/.+\.(?:js|css|woff2)$/;
+
+/** A file of the export as a site path, the way `assetsIn` gives it. */
+const sitePath = (file) => `/${file.split("/").map(encodeURIComponent).join("/")}`;
+
+/** The file of the export a site path stands for. A path that cannot be read as an address is taken as written. */
+function fileOf(path) {
+  try {
+    return decodeURIComponent(path).slice(1);
+  } catch {
+    return path.slice(1);
+  }
+}
+
+/**
+ * How another file would name `file`: by its name alone, as it is on disk and
+ * as an address writes it. A page names "/_next/static/chunks/a.js", a script
+ * "static/chunks/a.js" and a style sheet "../media/a.woff2"; the name is the
+ * part they share. (A longer name that ends the same way counts as well, which
+ * can only keep a file, never remove one.)
+ */
+function namesOf(file) {
+  const name = file.slice(file.lastIndexOf("/") + 1);
+  return [...new Set([name, encodeURIComponent(name)])];
+}
+
+/**
+ * Deletes the hashed files that only removed pages used, and gives their site
+ * paths. `named` is what those pages named. A file is kept when anything left
+ * in the export still leads to it: a page, its page data, or a script or style
+ * that is itself kept. The rest were there for the removed pages alone,
+ * including a file that only such a script loads, and files that name nothing
+ * but each other.
+ *
+ * It can only delete what the removed pages led to. Every other file stays,
+ * whether anything names it or not: Next fetches a few by an address it puts
+ * together itself.
+ * @param {string} outDir
+ * @param {string[]} named  site paths, as `assetsIn` gives them
+ * @returns {string[]}
+ */
+function removeUnused(outDir, named) {
+  const files = filesIn(outDir);
+  const hashed = files.filter((file) => HASHED.test(file));
+  const read = (file) => readFileSync(join(outDir, file));
+  const namedIn = (body, file) => namesOf(file).some((name) => body.includes(name));
+
+  // In doubt: what the removed pages named, and whatever those files name in turn.
+  const onDisk = new Set(hashed);
+  const doubt = new Set(named.map(fileOf).filter((file) => onDisk.has(file)));
+  for (const file of doubt) {
+    const body = read(file);
+    for (const other of hashed) if (!doubt.has(other) && namedIn(body, other)) doubt.add(other);
+  }
+  if (doubt.size === 0) return [];
+
+  // Kept: named by a file that was never in doubt. The old worker does not count; it is written anew.
+  const kept = [];
+  for (const file of files) {
+    if (doubt.size === 0) break;
+    if (file === "sw.js" || doubt.has(file) || kept.includes(file)) continue;
+    const body = read(file);
+    for (const other of doubt) {
+      if (!namedIn(body, other)) continue;
+      doubt.delete(other);
+      kept.push(other);
+    }
+  }
+  // Kept as well: named by a file that is kept.
+  for (const file of kept) {
+    if (doubt.size === 0) break;
+    const body = read(file);
+    for (const other of doubt) {
+      if (!namedIn(body, other)) continue;
+      doubt.delete(other);
+      kept.push(other);
+    }
+  }
+
+  const unused = [...doubt].sort();
+  for (const file of unused) rmSync(join(outDir, file));
+  return unused.map(sitePath);
+}
+
+/**
+ * Removes the pages for development from the export, with their page data and
+ * with the hashed files that only they used. An export that has none is left
+ * as it is.
+ * @param {string} outDir
+ * @returns {string[]}  site paths of the hashed files removed with the pages
+ */
+export function removeDevPages(outDir) {
+  const devDir = join(outDir, DEV_DIR);
+  // Before the folder goes: every hashed file its pages and their page data name.
+  const named = existsSync(devDir) ? filesIn(devDir).flatMap((file) => assetsIn(readFileSync(join(devDir, file), "utf8"))) : [];
+  rmSync(devDir, { recursive: true, force: true });
+  return removeUnused(outDir, [...new Set(named)]);
+}
+
+/**
+ * One line to print when the export's sitemap.xml or robots.txt still names
+ * the placeholder address, saying what to set; null when neither does.
+ * @param {string} outDir
+ * @returns {string | null}
+ */
+export function placeholderWarning(outDir) {
+  // The placeholder itself, not a real address that starts the same way ("typid.example.org").
+  const placeholder = new RegExp(`//${PLACEHOLDER_HOST.replace(/\./g, "\\.")}(?![\\w.-])`);
+  const named = ADDRESS_FILES.filter((file) => {
+    const path = join(outDir, file);
+    return isFile(path) && placeholder.test(readFileSync(path, "utf8"));
+  });
+  if (named.length === 0) return null;
+  return (
+    `stamp-sw: WARNING: ${named.join(" and ")} still ${named.length === 1 ? "names" : "name"} https://${PLACEHOLDER_HOST}, ` +
+    "a placeholder address where no site lives. Before you put the site online, set NEXT_PUBLIC_SITE_URL to the " +
+    'site\'s real address: add the line NEXT_PUBLIC_SITE_URL=https://your.address to .env.production, then run "npm run build" again.'
+  );
+}
 
 /**
  * What the worker stores at install, as site paths. Only files that really
@@ -155,7 +303,6 @@ function polyfillsIn(html) {
  * @returns {string[]}
  */
 export function laterList(outDir, precache = precacheList(outDir)) {
-  const sitePath = (file) => `/${file.split("/").map(encodeURIComponent).join("/")}`;
   const depth = (path) => path.split("/").length;
   const files = filesIn(outDir);
   const skip = new Set(precache);
@@ -170,7 +317,7 @@ export function laterList(outDir, precache = precacheList(outDir)) {
     else console.warn(`stamp-sw: ${page} refers to ${missing.join(", ")}, not in the export. The page is left out.`);
   }
   pages.sort((a, b) => depth(a) - depth(b));
-  const hashed = files.filter((file) => /^_next\/static\/.+\.(?:js|css|woff2)$/.test(file)).map(sitePath);
+  const hashed = files.filter((file) => HASHED.test(file)).map(sitePath);
   return [...pages, ...hashed].filter((path) => !skip.has(path));
 }
 
@@ -179,6 +326,14 @@ function main() {
   if (!isFile(join(outDir, "index.html"))) {
     console.error(`stamp-sw: no index.html in ${outDir}. Run "next build" first.`);
     process.exit(1);
+  }
+
+  // First of all: the stamp and both lists must describe the folder that ships.
+  const unused = removeDevPages(outDir);
+  if (unused.length > 0) {
+    console.log(
+      `stamp-sw: removed ${unused.length} ${unused.length === 1 ? "file" : "files"} that only the pages for development used: ${unused.join(", ")}.`,
+    );
   }
 
   const build = buildStamp(outDir);
@@ -198,6 +353,10 @@ function main() {
     `stamp-sw: build ${build}, ${precache.length} files to store at install (${kB(precache)}), ` +
       `${later.length} more afterwards (${kB(later)}).`,
   );
+
+  // Last, so it is the line left on screen. A warning only: a build for trying the site out needs no address.
+  const warning = placeholderWarning(outDir);
+  if (warning) console.warn(warning);
 }
 
 // Only when run as a script; the tests import the functions above.

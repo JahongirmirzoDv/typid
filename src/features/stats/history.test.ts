@@ -58,6 +58,60 @@ describe("sortResults", () => {
     expect(ids(sortResults(mixed, { key: "mode", dir: "desc" }))).toEqual(["rain", "time", "pairs", "shift", "dk"]);
   });
 
+  it("sorts the steps of one unit by their number, so step 3 comes before step 10", () => {
+    // Shown as "F and J, step 3" to "F and J, step 12". Read letter by letter, "step 10" would come before "step 3".
+    const steps = [10, 3, 12, 4, 11, 9, 6].map((n) => row(`step${n}`, { kind: "lesson", mode: `home-fj.${n}`, at: n }));
+    expect(ids(sortResults(steps, { key: "mode", dir: "asc" }))).toEqual([
+      "step3",
+      "step4",
+      "step6",
+      "step9",
+      "step10",
+      "step11",
+      "step12",
+    ]);
+    expect(ids(sortResults(steps, { key: "mode", dir: "desc" }))).toEqual([
+      "step12",
+      "step11",
+      "step10",
+      "step9",
+      "step6",
+      "step4",
+      "step3",
+    ]);
+  });
+
+  it("keeps the units themselves from A to Z, each with its steps in number order", () => {
+    const mixed = [
+      row("fj10", { kind: "lesson", mode: "home-fj.10" }), // "F and J, step 10"
+      row("dk2", { kind: "lesson", mode: "home-dk.2" }), // "D and K, step 2"
+      row("fj9", { kind: "lesson", mode: "home-fj.9" }), // "F and J, step 9"
+      row("dk12", { kind: "lesson", mode: "home-dk.12" }), // "D and K, step 12"
+    ];
+    expect(ids(sortResults(mixed, { key: "mode", dir: "asc" }))).toEqual(["dk2", "dk12", "fj9", "fj10"]);
+  });
+
+  it("sorts timed tests by how long they are", () => {
+    // Shown as "time 15", "time 30", "time 60" and "time 120". Letter by letter, "time 120" would come first.
+    const tests = [60, 120, 15, 30].map((n) => row(`t${n}`, { kind: "test", mode: `time-${n}`, at: n }));
+    expect(ids(sortResults(tests, { key: "mode", dir: "asc" }))).toEqual(["t15", "t30", "t60", "t120"]);
+  });
+
+  it("sorts recall rounds by the exercise name the table shows", () => {
+    const recall = [
+      row("dictation", { kind: "recall", mode: "recall-dictation" }), // shown as "Letter dictation"
+      row("name", { kind: "recall", mode: "recall-name" }), // "What key is this?"
+      row("find", { kind: "recall", mode: "recall-find" }), // "Find the key"
+      row("part", { kind: "recall", mode: "recall-fill-part" }), // "Fill the keyboard, in part"
+      row("fill", { kind: "recall", mode: "recall-fill" }), // "Fill the keyboard"
+      row("sweep", { kind: "recall", mode: "recall-sweep" }), // "Finger sweep"
+    ];
+    // By id the order would be dictation, fill, fill-part, find, name, sweep.
+    // By name: Fill the keyboard < Fill the keyboard, in part < Find the key < Finger sweep < Letter dictation < What key is this?
+    expect(ids(sortResults(recall, { key: "mode", dir: "asc" }))).toEqual(["fill", "part", "find", "sweep", "dictation", "name"]);
+    expect(ids(sortResults(recall, { key: "mode", dir: "desc" }))).toEqual(["name", "dictation", "sweep", "find", "part", "fill"]);
+  });
+
   it("keeps rows with no consistency at the end either way", () => {
     expect(ids(sortResults(rows, { key: "consistency", dir: "desc" }))).toEqual(["c", "a", "b"]);
     expect(ids(sortResults(rows, { key: "consistency", dir: "asc" }))).toEqual(["a", "c", "b"]);

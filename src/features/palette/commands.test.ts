@@ -38,6 +38,14 @@ describe("buildCommands", () => {
     expect(byId(all, "go:/stats/").title).toBe("Stats");
   });
 
+  it("answers \"today\" with the daily session, and the words on that page find it too", () => {
+    for (const query of ["today", "session", "daily", "review"]) {
+      const best = filterByQuery(all, query)[0];
+      expect(best?.action, query).toEqual({ type: "go", href: "/today/" });
+    }
+    expect(byId(all, "go:/today/").title).toBe("Today");
+  });
+
   it("offers every theme, previews it, and marks the one in use", () => {
     for (const theme of THEMES) {
       const c = byId(all, `theme:${theme.id}`);

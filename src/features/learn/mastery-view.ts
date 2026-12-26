@@ -5,8 +5,7 @@
  * sentence a learner can read here is checked by a test.
  */
 import { UNIT_LIST } from "@/content/curriculum";
-import { fingerLabel, instructionFor, locate } from "@/content/keyboard";
-import { SIX_KEY_ALTERNATE_FINGER } from "@/content/keys";
+import { fingerFor, fingerLabel, instructionFor, locate } from "@/content/keyboard";
 import { PRINTABLE, type KeyDef, type Layout } from "@/content/types";
 import {
   FINGER_DAYS,
@@ -22,7 +21,6 @@ import {
 } from "@/engine/mastery";
 import { dayDiff } from "@/engine/motivation";
 import { dayKey } from "@/engine/review";
-import { SIX_CODE, leftSix } from "./six-finger";
 
 /** Which characters the map shows: unshifted, shifted, or both on every key. */
 export type MapView = "lower" | "upper" | "all";
@@ -345,16 +343,14 @@ export function charDetails(
     sixFinger?: "left" | "right";
   },
 ): CharDetails {
-  const loc = locate(layout, ch);
-  const leftForSix = loc?.key.code === SIX_CODE && ctx.sixFinger === "left";
-  const finger = loc ? (leftForSix ? SIX_KEY_ALTERNATE_FINGER : loc.key.finger) : null;
+  // 6 and the ^ above it follow the learner's own finger: the finger named here is the one the sentence names.
+  const finger = fingerFor(layout, ch, ctx.sixFinger);
   const unit = ctx.taught ? undefined : UNIT_LIST.find((u) => u.newKeys.includes(ch));
   return {
     key: ch,
     name: charName(ch),
     finger: finger ? fingerLabel(finger) : "",
-    // The plain 6 is told from the finger in use; the character above it still follows the keyboard's own text.
-    instruction: leftForSix && !loc?.shift ? leftSix(layout).instruction : instructionFor(layout, ch),
+    instruction: instructionFor(layout, ch, ctx.sixFinger),
     taught: ctx.taught,
     learned: k !== undefined && isLearned(k),
     lights: LIGHTS.map((light) => ({ light, lit: isLit(k, light), words: lightWords(light, k, ctx.today) })),

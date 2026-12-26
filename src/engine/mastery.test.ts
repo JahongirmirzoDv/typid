@@ -89,7 +89,7 @@ describe("dayKey", () => {
 });
 
 describe("newKnowledge", () => {
-  it("starts with no lights, full hints, and a review due at once", () => {
+  it("starts with no lights, full hints, and a first review a day away", () => {
     expect(newKnowledge("e", T0)).toEqual({
       key: "e",
       introduced: T0,
@@ -99,7 +99,8 @@ describe("newKnowledge", () => {
       hint: 0,
       hintRight: 0,
       hintMisses: 0,
-      review: { box: 0, due: T0, last: null },
+      // One day after T0: 1 000 000 + 86 400 000. A key met today is not reviewed today.
+      review: { box: 0, due: 87_400_000, last: null },
     });
   });
 

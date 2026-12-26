@@ -23,12 +23,6 @@ export function consistencyFromVariation(variation: number): number {
   return 100 * (1 - Math.tanh(variation + variation ** 3 / 3 + variation ** 5 / 5));
 }
 
-/**
- * @deprecated The old name of `consistencyFromVariation`. Nothing in `src/engine` uses it;
- * delete it once `features/test/zen.ts` and `content/guides/guides.test.ts` import the new name.
- */
-export const kogasa = consistencyFromVariation;
-
 export function round2(x: number): number {
   return Math.round((x + Number.EPSILON) * 100) / 100;
 }

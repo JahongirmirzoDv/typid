@@ -3,6 +3,7 @@
  * this run meant for this mode. Pure, so the wording can be tested.
  */
 import type { SessionRecord, Stats } from "@/engine/types";
+import { shiftRule } from "@/features/learn/steps/shared";
 import { leftOutNote } from "./books";
 import type { DailyResult } from "./daily";
 import { bestPart } from "./merge";
@@ -22,6 +23,8 @@ export interface NoteInput {
   pace?: Pace;
   /** Keys typed with the wrong Shift key. */
   wrongShift?: number;
+  /** How many of them were capital letters; the rest were symbols such as ? and :. Left out when that is not known. */
+  wrongCapitals?: number;
   /** Number-pad keys typed on the number row instead. */
   offPad?: number;
   /** Missed words that were right every time in this run. */
@@ -164,9 +167,9 @@ export function resultNotes(input: NoteInput): string[] {
 
   const wrongShift = input.wrongShift ?? 0;
   if (wrongShift > 0) {
-    out.push(
-      `${wrongShift === 1 ? "One key was" : `${wrongShift} keys were`} typed with the wrong Shift key. Shift is held by the hand that is not typing the letter.`,
-    );
+    // "The letter" only when every slip was a capital. With a symbol among them, or unknown, it is "the key".
+    const letters = (input.wrongCapitals ?? 0) >= wrongShift;
+    out.push(`${wrongShift === 1 ? "One key was" : `${wrongShift} keys were`} typed with the wrong Shift key. ${shiftRule(letters)}`);
   }
   return out;
 }

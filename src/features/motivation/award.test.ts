@@ -262,6 +262,42 @@ describe("awardForRun: today's practice time", () => {
   });
 });
 
+describe("awardForRun: a run that was saved first", () => {
+  /** Saves the run the way completeRun does, then awards it with `saved: true`. */
+  async function savedThenAwarded(input: AwardInput) {
+    await saveRun({ kind: input.kind, mode: input.mode, stats: input.stats, at: input.at });
+    return awardForRun({ ...input, saved: true });
+  }
+
+  it("does not add its time to the day a second time", async () => {
+    await saveRun({ kind: "practice", mode: "bigrams", stats: stats({ durationMs: 90_000 }), at: NOON - 3_600_000 });
+    await savedThenAwarded(run());
+    // 90 s saved earlier + the 60 s of this run, which is saved too
+    expect(useToday.getState()).toMatchObject({ day: localDay(NOON), activeMs: 150_000 });
+  });
+
+  it("does not reach the daily goal one run early", async () => {
+    useSettings.getState().set("dailyGoalMinutes", 2);
+    // one minute typed and saved, goal two minutes
+    expect((await savedThenAwarded(run({}, { wpm: 10, accuracy: 90 }))).newBadges).not.toContain("goal-1");
+    // the second minute fills it
+    expect((await savedThenAwarded(run({ at: NOON + 90_000 }, { wpm: 10, accuracy: 90 }))).newBadges).toContain("goal-1");
+  });
+
+  it("is counted once when the totals are counted again from the saved results", async () => {
+    const award = await savedThenAwarded(run({}, { wpm: 62, accuracy: 99 }));
+    expect(await getValue<Totals>(TOTALS_KEY)).toMatchObject({ runs: { test: 1 }, bestTestWpm: 62 });
+    // the badges still come from totals that hold this run
+    expect(award.newBadges).toEqual(expect.arrayContaining(["speed-60", "accuracy-98"]));
+  });
+
+  it("is added to totals that are already kept", async () => {
+    await savedThenAwarded(run({ at: NOON - 1000 }));
+    await savedThenAwarded(run());
+    expect((await getValue<Totals>(TOTALS_KEY))?.runs.test).toBe(2);
+  });
+});
+
 describe("awardForRun: when something goes wrong", () => {
   it("does not throw, earns nothing and reports the learner's standing", async () => {
     useProgress.getState().addXp(350); // level 3

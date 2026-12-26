@@ -5,7 +5,7 @@ import type { KeyStat } from "@/engine/adaptive";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
 import type { WordSource } from "@/engine/types";
-import { completeRun } from "@/features/progress/complete";
+import { completeRun, inWordLists, isWrittenWord } from "@/features/progress/complete";
 import { LiveLine, type LiveLineHandle } from "@/features/test/LiveLine";
 import { TypingArea, useRun, type FinishedRun } from "@/features/typing";
 import { getKeyStats, getPairStats } from "@/store/db";
@@ -133,6 +133,8 @@ export function WeakPart({
             run,
             keepSeconds: true,
             info: { focus: focus.key ?? "" },
+            // With too few real words for the keys, the drill is filled up with letter groups: only the real words count.
+            missedWords: inWordLists([pool]),
           }).catch(() => {});
           onDone(run);
         }}
@@ -207,7 +209,15 @@ export function TextPart({
         label="Real text. Type what is shown for one minute."
         make={() => module.linesSource(lines, createRng(`text:${day}:${lines.length}`))}
         onFinish={(run) => {
-          void completeRun({ kind: "practice", mode: "today-text", run, keepSeconds: true, info: { source } }).catch(() => {});
+          void completeRun({
+            kind: "practice",
+            mode: "today-text",
+            run,
+            keepSeconds: true,
+            info: { source },
+            // A sentence may hold a number, a dash or a letter on its own: those are not words to learn.
+            missedWords: isWrittenWord,
+          }).catch(() => {});
           onDone(run);
         }}
       />

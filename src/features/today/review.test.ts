@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { qwerty } from "@/content/layouts";
 import { WORDS_200 } from "@/content/words";
 import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
-import { applyReview } from "@/engine/review";
+import { DAY_MS, applyReview } from "@/engine/review";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
 import type { ReviewProgress } from "./plan";
@@ -216,16 +216,26 @@ describe("which keys the session reviews", () => {
   });
 
   it("has nothing due after a first look at keys whose units come later", () => {
-    // Stage 0 has the learner find all eight home keys: every one is saved as due at once.
+    // Stage 0 has the learner find all eight home keys: every one is saved with its first review a day away.
     const list = [..."fjdksla;"].map(met);
-    expect(sessionDue(list, MET + 60_000, qwerty, new Set())).toEqual([]);
+    const NEXT_DAY = MET + DAY_MS + 60_000;
+    expect(sessionDue(list, NEXT_DAY, qwerty, new Set())).toEqual([]);
     // Once the F and J unit is learned, those two are reviewed and the other six still wait.
-    expect(sessionDue(list, MET + 60_000, qwerty, new Set(["f", "j"]))).toEqual(["f", "j"]);
+    expect(sessionDue(list, NEXT_DAY, qwerty, new Set(["f", "j"]))).toEqual(["f", "j"]);
+  });
+
+  it("reviews no key on the day it is first met, and reviews it the day after", () => {
+    // Met at 18:00. A key is first due a day later (`newReview`), so not by the end of that evening.
+    const list = [..."fj"].map(met);
+    expect(sessionDue(list, endOfDay(MET), qwerty, new Set(["f", "j"]))).toEqual([]);
+    // The next day's session has both, at any hour: it looks as far as the end of the day.
+    expect(sessionDue(list, endOfDay(MET + DAY_MS), qwerty, new Set(["f", "j"]))).toEqual(["f", "j"]);
   });
 
   it("puts the most overdue key first", () => {
+    // F was met first, then Left Shift a second later, then J: a day on, they are due in that order.
     const list = [newKnowledge("j", MET + 5_000), newKnowledge("f", MET), newKnowledge("ShiftLeft", MET + 1_000)];
-    expect(sessionDue(list, MET + 60_000, qwerty, new Set(["f", "j"]))).toEqual(["f", "ShiftLeft", "j"]);
+    expect(sessionDue(list, MET + DAY_MS + 60_000, qwerty, new Set(["f", "j"]))).toEqual(["f", "ShiftLeft", "j"]);
   });
 });
 

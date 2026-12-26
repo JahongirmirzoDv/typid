@@ -241,9 +241,14 @@ export const ROWS: readonly SettingRow[] = [
   }),
 
   // -------------------------------------------------------------- practice
-  toggle("showAllPractice", "practice", "Show every practice mode", "Practice modes open as you learn keys. Turn on to see them all now.", {
-    keywords: "unlock locked modes",
-  }),
+  // The rule is `showsEverything` in src/features/practice/hub.ts: four things until the alphabet checkpoint, then all.
+  toggle(
+    "showAllPractice",
+    "practice",
+    "Show every practice mode",
+    "The practice page shows every mode once you pass the alphabet checkpoint. Turn on to see them all now.",
+    { keywords: "unlock locked modes hub everything" },
+  ),
 
   // ------------------------------------------------------------------ data
   custom("storage", "data", "Where your data is kept", "In this browser, on this device. Nothing is sent anywhere.", {

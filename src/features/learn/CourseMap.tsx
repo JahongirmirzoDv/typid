@@ -21,6 +21,19 @@ function Stars({ earned }: { earned: number }) {
   );
 }
 
+/**
+ * The way on for anyone who has begun: the daily session. It runs the reviews
+ * that are due before the next unit, which a link straight to the unit would skip.
+ */
+function TodayLink() {
+  return (
+    <ButtonLink href="/today/" variant="primary" size="lg">
+      Continue today&apos;s session
+      <ArrowRight aria-hidden className="size-4" />
+    </ButtonLink>
+  );
+}
+
 /** The card at the top: where to go now, and how far along the learner is. */
 function ContinueCard({ course }: { course: Course }) {
   const { nextUnit: next, started, counts } = course;
@@ -42,13 +55,17 @@ function ContinueCard({ course }: { course: Course }) {
         <div className="min-w-0 flex-1">
           <p className="text-sm font-medium text-main">Course complete</p>
           <h2 className="mt-1 text-xl font-semibold tracking-tight text-text">You have learned every unit</h2>
-          <p className="mt-1 text-sub">Open any unit again to earn more stars, or keep your keys fresh with practice.</p>
+          <p className="mt-1 text-sub">
+            Keep your keys fresh with today&apos;s session, or open any unit again to earn more stars.
+          </p>
           {progress}
         </div>
-        <ButtonLink href="/practice/" variant="primary" size="lg" className="shrink-0">
-          Go to practice
-          <ArrowRight aria-hidden className="size-4" />
-        </ButtonLink>
+        <div className="flex shrink-0 flex-col gap-2">
+          <TodayLink />
+          <ButtonLink href="/practice/" variant="ghost" size="lg">
+            Go to practice
+          </ButtonLink>
+        </div>
       </Card>
     );
   }
@@ -62,12 +79,24 @@ function ContinueCard({ course }: { course: Course }) {
           {next.title}
         </h2>
         <p className="mt-1 text-sub">{next.summary}</p>
+        {started && (
+          <p className="mt-3 text-sm text-sub">Follow today&apos;s session: reviews first, then new keys and practice.</p>
+        )}
         {progress}
       </div>
-      <ButtonLink href={`/learn/${next.id}/`} variant="primary" size="lg" className="shrink-0">
-        {started ? "Continue" : "Start learning"}
-        <ArrowRight aria-hidden className="size-4" />
-      </ButtonLink>
+      {started ? (
+        <div className="flex shrink-0 flex-col gap-2">
+          <TodayLink />
+          <ButtonLink href={`/learn/${next.id}/`} variant="ghost" size="lg">
+            Open unit {next.number}
+          </ButtonLink>
+        </div>
+      ) : (
+        <ButtonLink href={`/learn/${next.id}/`} variant="primary" size="lg" className="shrink-0">
+          Start learning
+          <ArrowRight aria-hidden className="size-4" />
+        </ButtonLink>
+      )}
     </Card>
   );
 }
@@ -157,7 +186,8 @@ function StageSection({ stage, course }: { stage: Stage; course: Course }) {
 
 /**
  * The whole course on one page: every stage and unit, with the learner's
- * stars. Nothing is locked; "Continue" at the top always knows what is next.
+ * stars. Nothing is locked. The card at the top always knows what is next: the
+ * first unit for a newcomer, today's session (and the next unit) after that.
  */
 export function CourseMap() {
   const course = useCourse();

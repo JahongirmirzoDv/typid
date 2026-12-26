@@ -1,10 +1,11 @@
 /**
  * Timed reviews: when a key the learner has met must come back.
  *
- * Each key sits in a box. A correct review moves it up a box and schedules the
- * next one further away (1, 2, 4, 7, 14, then 30 days); a miss sends it back to
- * the first box and makes it due again at once, so it returns in the same
- * session. Pure: every time is epoch milliseconds passed in as `now`.
+ * Each key sits in a box. A key met today is first due tomorrow. A correct
+ * review moves it up a box and schedules the next one further away (1, 2, 4,
+ * 7, 14, then 30 days); a miss sends it back to the first box and makes it due
+ * again at once, so it returns in the same session. Pure: every time is epoch
+ * milliseconds passed in as `now`.
  */
 
 /** Milliseconds in one day, for turning review intervals into timestamps. */
@@ -41,9 +42,13 @@ export function dayKey(now: number, offsetMinutes = 0): string {
   return `${year}-${month}-${date}`;
 }
 
-/** The schedule for a key met at `now`: box 0 and due straight away. */
+/**
+ * The schedule for a key met at `now`: box 0, never answered, and first due
+ * one day later (the first interval). A key learned today is not reviewed
+ * today; only a miss makes a key due at once (see `applyReview`).
+ */
 export function newReview(now: number): ReviewItem {
-  return { box: 0, due: now, last: null };
+  return { box: 0, due: now + REVIEW_INTERVALS_DAYS[0] * DAY_MS, last: null };
 }
 
 /**

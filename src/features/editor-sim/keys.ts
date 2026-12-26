@@ -182,6 +182,84 @@ export function describeKeys(keys: readonly string[], isMac: boolean): string[] 
   });
 }
 
+/**
+ * What a shortcut does to the text or the clipboard. The browser reports each of
+ * these by name when it happens, whichever keys, menu or voice command asked for it.
+ * Moving the cursor and selecting are not here: the browser reports only where the
+ * cursor ended up, which is what a task's goal already checks.
+ */
+export type EditorAction = "undo" | "redo" | "copy" | "cut" | "paste" | "deleteWordBack" | "deleteWordForward";
+
+/** Keys that, held, turn a letter into a command. */
+const COMMAND_KEYS = new Set(["Mod", "Ctrl", "Cmd"]);
+
+function actionOf({ held, key }: Chord): EditorAction | null {
+  if (key === null || !held.some((h) => COMMAND_KEYS.has(h))) return null;
+  const shift = held.includes("Shift");
+  switch (key) {
+    case "Z":
+      return shift ? "redo" : "undo";
+    case "Y":
+      return "redo";
+    case "C":
+      return "copy";
+    case "X":
+      return "cut";
+    case "V":
+      return "paste";
+    case "Backspace":
+      return "deleteWordBack";
+    case "Delete":
+      return "deleteWordForward";
+    default:
+      return null;
+  }
+}
+
+/**
+ * The actions a task's shortcuts perform, each once, in the order the task lists
+ * them. A task that teaches one of these is solved only when it was really done:
+ * the result alone cannot show an undo, and can be typed by hand for the others.
+ */
+export function taughtActions(keys: readonly string[]): EditorAction[] {
+  const actions: EditorAction[] = [];
+  for (const chord of split(keys)) {
+    const action = actionOf(chord);
+    if (action && !actions.includes(action)) actions.push(action);
+  }
+  return actions;
+}
+
+/** The browser's name for a kind of change (`InputEvent.inputType`) and the action it is. */
+const INPUT_ACTIONS: Readonly<Record<string, EditorAction>> = {
+  historyUndo: "undo",
+  historyRedo: "redo",
+  deleteByCut: "cut",
+  insertFromPaste: "paste",
+  deleteWordBackward: "deleteWordBack",
+  deleteWordForward: "deleteWordForward",
+};
+
+/** The action a change to the text was, or null for typing and plain deleting. */
+export function actionOfInput(inputType: string): EditorAction | null {
+  return INPUT_ACTIONS[inputType] ?? null;
+}
+
+const ACTION_WORDS: Readonly<Record<EditorAction, string>> = {
+  undo: "undo",
+  redo: "redo",
+  copy: "copy",
+  cut: "cut",
+  paste: "paste",
+  deleteWordBack: "the keys that delete a whole word",
+  deleteWordForward: "the keys that delete a whole word",
+};
+
+/** Actions in words, for a hint: "undo and redo", "copy and paste". */
+export function describeActions(actions: readonly EditorAction[]): string {
+  return listOf([...new Set(actions.map((a) => ACTION_WORDS[a]))]);
+}
+
 /** True when the task teaches Tab, so Tab should type a tab inside the box. */
 export function tabIsTaught(keys: readonly string[]): boolean {
   return keys.some((k) => canon(k) === "Tab");

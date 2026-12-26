@@ -4,7 +4,7 @@ import { RotateCcw } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { RESTART_EVENT } from "@/features/palette";
 import { createRng } from "@/engine/rng";
-import { completeRun, type Completed } from "@/features/progress/complete";
+import { completeRun, isWrittenWord, type Completed } from "@/features/progress/complete";
 import { TypingArea, useRun, type FinishedRun, type TypingAreaHandle } from "@/features/typing";
 import { getValue, setValue } from "@/store/db";
 import { useSettings, type TestConfig } from "@/store/settings";
@@ -188,7 +188,8 @@ export function TestPage() {
       completed: null,
     });
     // The one place this run is recorded. Zen has no target text, so it teaches the key statistics nothing.
-    completeRun({ kind: "test", mode: modeId(test), run, info: runInfo(test, level, extra), learn: mode !== "zen" })
+    // Only words go to "My missed words": a number typed wrong is not a word to practise.
+    completeRun({ kind: "test", mode: modeId(test), run, info: runInfo(test, level, extra), learn: mode !== "zen", missedWords: isWrittenWord })
       .then((completed) => setResult((shown) => (shown && shown.run === run ? { ...shown, completed } : shown)))
       .catch(() => toast("This result could not be saved on this device.", "error"));
   };
@@ -270,6 +271,7 @@ export function TestPage() {
           onFinish={finish}
           onLive={(live) => liveRef.current?.update(live)}
           onKeystroke={testKeyboard === "off" ? undefined : (k) => keyboardRef.current?.key(k)}
+          onErase={testKeyboard === "off" ? undefined : (next) => keyboardRef.current?.next(next)}
           label="Typing test. Type the words shown. Press Tab, then Enter, for a new test."
         />
         {/* Straight after the text in the tab order: Tab, then Enter, starts a new test. */}

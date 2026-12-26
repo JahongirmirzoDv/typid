@@ -228,7 +228,10 @@ function selectCopyPaste(): DraftStep[] {
       task("[A very important note]", "A very important note", ["Backspace", "Mod", "Z"], "Undo takes back your last change, so a slip is never a disaster. Delete the selected note, then undo to bring it back."),
       // The box takes no more changes once the goal is reached, so the goal lies one word past the redo.
       task("Shopping: milk|", "Shopping: milk, eggs, tea", ["Mod", "Z", "Mod", "Y"], "Redo puts back what undo took away. Add eggs to the list, undo it, then redo it. Then add tea to finish the list."),
-      task("Draft one|", "Draft two|", ["Backspace", "Mod", "Z"], "If you delete too much, undo is quicker than typing it again. Change the last word, and use undo if you go too far."),
+      // The box asks for the undo, so the words ask for it too: delete too much on purpose, then take it back.
+      // Some browsers select what undo brings back, and the next Backspace would delete it all again. The right
+      // arrow lets go of the selection, and does nothing where the cursor is already at the end.
+      task("Draft one|", "Draft two|", ["Backspace", "Mod", "Z", "→"], "If you delete too much, undo is quicker than typing it again. Delete the whole line, then undo to bring it back. It may come back selected: press the right arrow, then change only the last word."),
     ),
   ];
 }

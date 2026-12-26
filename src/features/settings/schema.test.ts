@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { unitMeta } from "@/content/curriculum";
 import { LAYOUT_IDS } from "@/content/layouts";
+import { ALPHABET_CHECKPOINT, showsEverything } from "@/features/practice/hub";
 import { DEFAULT_SETTINGS, type Settings } from "@/store/settings";
 import { ROWS, SECTIONS, rowById, rowsIn, visibleRows } from "./schema";
 
@@ -48,6 +50,21 @@ describe("ROWS", () => {
     const { hint } = rowById("voice");
     expect(hint).not.toMatch(/\b(each|every|all)\b/i);
     expect(hint).toMatch(/new key/i);
+  });
+
+  it("says when the practice page shows every mode: after the alphabet checkpoint, not key by key", () => {
+    const { hint } = rowById("showAllPractice");
+    expect(hint).toBe("The practice page shows every mode once you pass the alphabet checkpoint. Turn on to see them all now.");
+    expect(hint).not.toMatch(/as you learn keys/);
+    expect(hint).not.toMatch(/lock/i);
+
+    // The rule the sentence describes (src/features/practice/hub.ts): learning keys opens nothing by
+    // itself, the unit named "Alphabet checkpoint" opens everything at once, and so does the switch.
+    expect(unitMeta(ALPHABET_CHECKPOINT)?.title).toBe("Alphabet checkpoint");
+    const learner = { profile: null, showAll: false };
+    expect(showsEverything({ ...learner, completed: ["home-fj", "home-dk", "top-checkpoint"] })).toBe(false);
+    expect(showsEverything({ ...learner, completed: [ALPHABET_CHECKPOINT] })).toBe(true);
+    expect(showsEverything({ ...learner, completed: [], showAll: true })).toBe(true);
   });
 
   it("lists the default among each choice's options, with no option twice", () => {

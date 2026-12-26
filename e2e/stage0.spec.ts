@@ -65,14 +65,16 @@ test.describe("Stage 0: Know your keyboard", () => {
     expect(rounds.place).toBeGreaterThanOrEqual(2);
     expect(rounds.finger).toBeGreaterThanOrEqual(2);
 
-    // The course page shows the whole stage as learned, and "Continue" has moved on to the first keys.
+    // The course page shows the whole stage as learned. Its main button leads to today's session, and the
+    // next unit, the first keys, is beside it.
     await unitResult(page).getByRole("link", { name: "Back to the course" }).click();
     await expect(page).toHaveURL(/\/learn\/$/);
     await expect(page.getByText(/^5 of 81\s+units learned$/)).toBeVisible();
     const stage = page.locator("section[aria-labelledby='stage-keyboard']");
     await expect(stage.getByText("5/5")).toBeVisible();
     for (const unit of STAGE_0) await expect(unitCard(page, unit.slug).getByText("Learned")).toBeAttached();
-    await expect(page.getByRole("link", { name: "Continue", exact: true })).toHaveAttribute("href", "/learn/home-fj/");
+    await expect(page.getByRole("link", { name: "Continue today's session" })).toHaveAttribute("href", "/today/");
+    await expect(page.getByRole("link", { name: "Open unit 6" })).toHaveAttribute("href", "/learn/home-fj/");
 
     // It is still learned after a reload.
     await page.reload();

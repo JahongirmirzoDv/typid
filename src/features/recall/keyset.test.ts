@@ -208,6 +208,19 @@ describe("words about a key", () => {
     expect(whereIs(qwerty, "é")).toBe("");
   });
 
+  it("says where 6 is from the home key of the finger that presses it", () => {
+    // The right index finger reaches it from J; the left one from F: up to R, up to 4, right to 5, right to 6.
+    expect(whereIs(qwerty, "6")).toBe("6 is two rows up and left from J.");
+    expect(whereIs(qwerty, "6", "right")).toBe("6 is two rows up and left from J.");
+    expect(whereIs(qwerty, "6", "left")).toBe("6 is two rows up and two keys right from F.");
+    // The two sentences shown together name the same hand.
+    expect(`${whereIs(qwerty, "6", "left")} ${whoPresses(qwerty, "6", "left")}`).toBe(
+      "6 is two rows up and two keys right from F. The left index finger presses 6.",
+    );
+    // No other key follows the setting.
+    for (const key of ["5", "7", "e", "f", "b"]) expect(whereIs(qwerty, key, "left"), key).toBe(whereIs(qwerty, key));
+  });
+
   it("says which finger presses a key", () => {
     expect(whoPresses(qwerty, "e")).toBe("The left middle finger presses E.");
     expect(whoPresses(qwerty, "p")).toBe("The right pinky presses P.");

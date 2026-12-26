@@ -32,6 +32,12 @@ export interface AwardInput {
   failed: boolean;
   /** Epoch ms when the run ended. */
   at: number;
+  /**
+   * True when the run is already stored: its row is among the saved results
+   * and its time is in the day's row. `completeRun` saves first and passes
+   * true. Left out, the run counts as not saved yet.
+   */
+  saved?: boolean;
 }
 
 /** Where the running totals are kept in the key-value table. */
@@ -52,8 +58,9 @@ function inTurn<T>(job: () => Promise<T>): Promise<T> {
 
 /**
  * Works out and records what a finished run earned: XP, level, streak, badges.
- * Called once per run by `completeRun`, before the run itself is saved;
- * features never call it directly.
+ * Called once per run by `completeRun`, after the run itself is saved
+ * (`saved: true`), so a run that could not be stored earns nothing; features
+ * never call it directly.
  *
  * It never throws. If anything fails (the database cannot be read, say) the
  * run earns nothing and the learner's standing is returned unchanged.
@@ -103,7 +110,8 @@ async function award(input: AwardInput): Promise<Award> {
 
   // Everything that can fail comes first; nothing is earned until it has all worked.
   const stored = await readStored();
-  const totals = foldRun(stored.totals, run);
+  // Totals counted afresh from the saved results already hold a run that was saved first.
+  const totals = stored.recounted && input.saved ? stored.totals : foldRun(stored.totals, run);
   await setValue(TOTALS_KEY, totals, input.at);
 
   // From here on nothing waits, so the learner's progress cannot change under us.
@@ -113,8 +121,8 @@ async function award(input: AwardInput): Promise<Award> {
   const levelBefore = levelFor(before.xp).level;
   const level = levelFor(before.xp + xp).level;
 
-  // The run is saved after this returns, so its time is added to the day by hand.
-  const today = (stored.days.find((d) => d.day === day)?.activeMs ?? 0) + Math.max(0, stats.durationMs);
+  // A saved run's time is in the day's row already; one that is not saved yet is added by hand.
+  const today = (stored.days.find((d) => d.day === day)?.activeMs ?? 0) + (input.saved ? 0 : Math.max(0, stats.durationMs));
   const days = [...stored.days.filter((d) => d.day !== day), { day, activeMs: today }];
   const fresh = newBadges(contextFor(stored, totals, days, streak.best), before.badges);
 

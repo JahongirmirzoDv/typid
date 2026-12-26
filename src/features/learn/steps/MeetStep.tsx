@@ -18,7 +18,10 @@ import {
   isElsewhere,
   isPressOf,
   pressedName,
+  shiftReminder,
+  shiftSideOfTarget,
   targetOf,
+  trackShift,
   unmeasured,
   useLatest,
   type PressFlash,
@@ -38,7 +41,8 @@ function speak(text: string): void {
 /**
  * Meet a new key: it is lit on the keyboard, its finger is coloured on the
  * hands, and one sentence says how to reach it. Then the learner presses it a
- * few times, and each press fills a dot. Unscored.
+ * few times, and each press fills a dot. A character that needs Shift counts
+ * only with the Shift key of the other hand. Unscored.
  */
 export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
   const voice = useSettings((s) => s.voice);
@@ -69,7 +73,11 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
 
   useEffect(() => {
     if (!listening) return;
+    // A key press says that Shift is held, not which one: that is heard as the Shift keys go down and up.
+    const shift = trackShift();
+    const onKeyUp = (e: KeyboardEvent) => shift.see(e);
     const onKeyDown = (e: KeyboardEvent) => {
+      shift.see(e);
       const { ctx: now, target: wanted } = latest.current;
       if (!wanted || isElsewhere(e)) return;
       if (isPressOf(wanted, e, now)) {
@@ -77,6 +85,15 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
         e.preventDefault();
         e.stopPropagation();
         if (e.repeat) return;
+        // The character is right, but Shift was held by the hand that pressed the key: it does not count.
+        // Where the page cannot tell which Shift it was (an on-screen keyboard), the character is enough.
+        const wantedShift = shiftSideOfTarget(wanted);
+        const held = shift.held(e);
+        if (wantedShift !== null && held !== null && held !== wantedShift) {
+          setFlash({ code: held === "left" ? "ShiftLeft" : "ShiftRight", correct: false, at: performance.now() });
+          setNudge(shiftReminder(wantedShift, wanted.key));
+          return;
+        }
         setFlash({ code: wanted.code, correct: true, at: performance.now() });
         latest.current.press();
         return;
@@ -93,7 +110,14 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
     };
     // Heard first (capture), so a site shortcut on the same key does not fire as well.
     window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
+    window.addEventListener("keyup", onKeyUp, true);
+    // A Shift key let go while the page was not listening is not held any more.
+    window.addEventListener("blur", shift.reset);
+    return () => {
+      window.removeEventListener("keydown", onKeyDown, true);
+      window.removeEventListener("keyup", onKeyUp, true);
+      window.removeEventListener("blur", shift.reset);
+    };
   }, [listening, latest]);
 
   if (!target) {

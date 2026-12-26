@@ -52,10 +52,11 @@ function StorageNote() {
   return (
     <div className="max-w-2xl space-y-3 text-sm text-sub">
       <p>
-        Your settings, your progress and your history are saved in this browser and nowhere else. Nobody else can see
-        them, and they do not follow you to another browser or device. Browsers can clear saved data: when the device
-        runs low on space, when you clear your browsing data, and in Safari after about a week without a visit. A
-        backup file is the sure way to keep it.
+        Your settings, your progress and your history are saved in this browser and nowhere else. Other websites
+        cannot read them, but anyone who uses this browser on this device can open Typid and see them. They do not
+        follow you to another browser or device. Browsers can clear saved data: when the device runs low on space,
+        when you clear your browsing data, and in Safari after about a week without a visit. A backup file is the
+        sure way to keep it.
       </p>
       {ready && (
         <p>

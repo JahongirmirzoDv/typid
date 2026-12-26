@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { UNIT_LIST } from "@/content/curriculum";
 import { GAMES } from "@/features/games/catalog";
+import { EXERCISES } from "@/features/recall/exercises";
+import { runMode } from "@/features/recall/score";
 import {
   formatDate,
   formatDateTime,
@@ -78,11 +80,47 @@ describe("labels", () => {
     for (const game of GAMES) expect(modeLabel("game", game.slug)).toBe(game.title);
   });
 
+  it("names a recall round by its exercise", () => {
+    // A recall round is saved under "recall-<exercise id>".
+    expect(modeLabel("recall", "recall-find")).toBe("Find the key");
+    expect(modeLabel("recall", "recall-name")).toBe("What key is this?");
+    expect(modeLabel("recall", "recall-dictation")).toBe("Letter dictation");
+    // The bare id of an exercise reads the same.
+    expect(modeLabel("recall", "find")).toBe("Find the key");
+  });
+
+  it("has a name for every recall exercise, under the id its rounds are really saved with", () => {
+    const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+    for (const exercise of EXERCISES) expect(modeLabel("recall", runMode(exercise.id, letters, letters))).toBe(exercise.name);
+  });
+
+  it("says so when Fill the keyboard was played with only some of the letters", () => {
+    const letters = "abcdefghijklmnopqrstuvwxyz".split("");
+    // Such a round is saved apart, as "recall-fill-part".
+    expect(modeLabel("recall", runMode("fill", letters, ["f", "j", "d", "k"]))).toBe("Fill the keyboard, in part");
+    expect(modeLabel("recall", "recall-fill")).toBe("Fill the keyboard");
+  });
+
+  it("keeps every recall name short enough to be read whole in the History table", () => {
+    // The Mode column cuts a name after about 28 characters and hides the rest behind "…".
+    const ids = [...EXERCISES.map((exercise) => `recall-${exercise.id}`), "recall-fill-part"];
+    for (const id of ids) expect(modeLabel("recall", id).length, id).toBeLessThanOrEqual(26);
+  });
+
   it("leaves ids it does not know alone", () => {
     expect(modeLabel("lesson", "home-fj-type-2")).toBe("home-fj-type-2");
     expect(modeLabel("lesson", "no-such-unit.3")).toBe("no-such-unit.3");
     expect(modeLabel("game", "old-game")).toBe("old-game");
-    expect(modeLabel("recall", "recall-find")).toBe("recall-find");
+    expect(modeLabel("recall", "recall-old-exercise")).toBe("recall-old-exercise");
+    expect(modeLabel("recall", "recall-find-part")).toBe("recall-find-part");
+    expect(modeLabel("recall", "recall-")).toBe("recall-");
+    expect(modeLabel("recall", "")).toBe("");
+  });
+
+  it("names an exercise only for a recall round", () => {
+    // "find" inside another kind's id is not the exercise.
+    expect(modeLabel("game", "recall-find")).toBe("recall-find");
+    expect(modeLabel("lesson", "recall-find")).toBe("recall-find");
   });
 
   it("names the kinds of run", () => {

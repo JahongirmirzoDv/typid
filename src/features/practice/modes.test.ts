@@ -257,7 +257,7 @@ describe("speed", () => {
     const big = build("top-words", { tier: "10k" });
     const seen = texts(big);
     for (const w of seen) expect(words10k).toContain(w);
-    // 120 random words out of 9,864: some are bound to be outside the top 200.
+    // 120 random words out of 9,854: some are bound to be outside the top 200.
     expect(seen.some((w) => !WORDS_200.includes(w))).toBe(true);
     expect(big.info).toMatchObject({ tier: "10k" });
   });

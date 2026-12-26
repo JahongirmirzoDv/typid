@@ -27,7 +27,7 @@ export function Header() {
       </Link>
       <nav
         aria-label="Main"
-        className="fade-while-typing order-last flex w-full items-center justify-between gap-0.5 sm:order-none sm:w-auto sm:flex-1 sm:justify-start sm:gap-1"
+        className="fade-while-typing order-last flex w-full items-center gap-0.5 sm:order-none sm:w-auto sm:flex-1 xl:gap-1"
       >
         {NAV.map(({ href, label, icon: Icon }) => {
           const active = isActive(pathname, href);
@@ -36,12 +36,17 @@ export function Header() {
               key={href}
               href={href}
               aria-current={active ? "page" : undefined}
-              className={`flex shrink-0 items-center gap-1.5 rounded-md px-2.5 py-1.5 text-sm transition-colors hover:text-text ${
+              // On a phone the links share the row evenly, so one more of them can never push it off the screen.
+              className={`flex flex-1 items-center justify-center gap-1.5 rounded-md px-1 py-1.5 text-sm transition-colors hover:text-text sm:flex-none sm:px-2 xl:px-2.5 ${
                 active ? "text-main" : "text-sub"
               }`}
             >
               <Icon aria-hidden size={17} strokeWidth={2} />
-              {/* Icons alone until `lg`: with labels the row is about 950px wide, more than a tablet held upright has. */}
+              {/*
+                Icons alone until `lg`: a tablet held upright has no room for eight labels. From `lg` they fit, with
+                the spacing kept tight until `xl`: at 1024px the row needs about 925px of the 960px there is, even
+                with the longest streak and level showing.
+              */}
               <span className="hidden lg:inline">{label}</span>
               <span className="sr-only lg:hidden">{label}</span>
             </Link>

@@ -1,6 +1,7 @@
+// What the lessons import. The review page for /dev/editor/ (EditorDevPage.tsx, with its sample
+// tasks in samples.ts) is left out on purpose: a script holds every file its imports reach, so
+// naming it here would send the review page's text to every learner. That page imports it directly.
 export { EditorExercise, type EditorExerciseProps, type EditorExerciseResult } from "./EditorExercise";
-export { EditorDevPage } from "./EditorDevPage";
-export { SAMPLE_EDITOR_TASKS } from "./samples";
 export {
   describeMarked,
   matchesGoal,
