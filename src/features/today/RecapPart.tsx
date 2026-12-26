@@ -12,7 +12,7 @@ import { useSettings } from "@/store/settings";
 import { Button, ButtonLink } from "@/ui";
 import type { PlanUnit, ReviewProgress } from "./plan";
 import { dueByTomorrow, recapLines } from "./recap";
-import { reviewable } from "./review";
+import { inReviews } from "./review";
 
 function Line({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
   return (
@@ -34,6 +34,7 @@ export function Recap({
   reviewSkipped,
   list,
   layout,
+  taught,
   nextUnit,
   finished,
   onDone,
@@ -46,6 +47,8 @@ export function Recap({
   /** The learner's key knowledge, as it stands now. */
   list: readonly KeyKnowledge[];
   layout: Layout;
+  /** The new keys of the units learned so far: the characters that come up for review. */
+  taught: ReadonlySet<string>;
   /** What the course offers next; null when it is finished. */
   nextUnit: PlanUnit | null;
   /** True once the learner has closed the session for today. */
@@ -77,13 +80,13 @@ export function Recap({
         lightsGained: lightsGainedOn(list, day),
         streakDays: status?.streakDays ?? 0,
         dueTomorrow: dueByTomorrow(
-          list.filter((k) => reviewable(layout, k.key)),
+          list.filter((k) => inReviews(layout, taught, k.key)),
           clock.now,
           clock.offsetMinutes,
         ),
         nextUnit,
       }),
-    [activeDay, activeMs, day, goalMinutes, review, reviewSkipped, list, layout, status, clock, nextUnit],
+    [activeDay, activeMs, day, goalMinutes, review, reviewSkipped, list, layout, taught, status, clock, nextUnit],
   );
 
   return (

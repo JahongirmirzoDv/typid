@@ -86,13 +86,13 @@ export const UNIT_DEFS: readonly UnitDef[] = [
   def("bottom-checkpoint", "bottom", "checkpoint", "Alphabet checkpoint", "Show that you know all 26 letters by place, finger and touch.", "", 11),
 
   // -------------------------------------------- 4 Capitals and punctuation
-  def("caps-left-shift", "capitals", "skill", "Left Shift", "Hold left Shift to type capitals with your right hand.", RIGHT_HAND_CAPITALS, 9),
-  def("caps-right-shift", "capitals", "skill", "Right Shift", "Hold right Shift to type capitals with your left hand.", LEFT_HAND_CAPITALS, 10),
-  def("caps-sentences", "capitals", "skill", "Capitals in sentences", "Switch between the two Shift keys in names and whole sentences.", "", 10),
+  def("caps-left-shift", "capitals", "skill", "Left Shift", "Hold left Shift to type capitals with your right hand.", RIGHT_HAND_CAPITALS, 14),
+  def("caps-right-shift", "capitals", "skill", "Right Shift", "Hold right Shift to type capitals with your left hand.", LEFT_HAND_CAPITALS, 17),
+  def("caps-sentences", "capitals", "skill", "Capitals in sentences", "Switch between the two Shift keys in names and whole sentences.", "", 13),
   def("caps-question-colon", "capitals", "keys", "? and :", "Add the question mark and the colon, both typed with left Shift.", "?:", 10),
   def("caps-apostrophe-quote", "capitals", "keys", "' and \"", "Add the apostrophe and the quotation mark.", "'\"", 10),
   def("caps-hyphen-exclamation", "capitals", "keys", "- and !", "Add the hyphen and the exclamation mark.", "-!", 10),
-  def("caps-review", "capitals", "review", "Punctuation review", "Practise capitals and every punctuation mark in real sentences.", "", 8),
+  def("caps-review", "capitals", "review", "Punctuation review", "Practise capitals and every punctuation mark in real sentences.", "", 10),
   def("caps-checkpoint", "capitals", "checkpoint", "Paragraph checkpoint", "Type a whole paragraph with capitals and punctuation.", "", 10),
 
   // -------------------------------------------------------- 5 Editing keys

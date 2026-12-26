@@ -4,14 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import { createRng } from "@/engine/rng";
 import type { KeyTone } from "@/features/learn/visual.types";
 import { ProgressBar } from "@/ui";
-import { FILL_SECONDS, fillAnswer, fillClock, fillCurrent, fillDone, fillSummary, startFill, type Fill } from "../fill";
+import { fillAnswer, fillClock, fillCurrent, fillDone, fillSeconds, fillSummary, startFill, type Fill } from "../fill";
 import { codeOf, keyLabel, rowsFor } from "../keyset";
 import { BigKey, Prompt } from "../parts";
 import type { ViewProps } from "../useQuestions";
 import { KeyboardVisual } from "../visuals";
 import { Reveal } from "./PlaceLetter";
 
-const TOTAL_MS = FILL_SECONDS * 1000;
 /** How often the clock on screen is brought up to date. */
 const CLOCK_EVERY_MS = 200;
 
@@ -23,11 +22,13 @@ const CLOCK_EVERY_MS = 200;
 export function FillKeyboard(p: ViewProps) {
   const { layout } = p;
   const [fill, setFill] = useState<Fill>(() => startFill(p.asked, createRng(p.seed)));
+  // The clock is set for the letters of this round: 80 seconds for all 26, less for fewer.
+  const totalMs = fillSeconds(fill.order.length) * 1000;
   // Clicks can arrive faster than React renders: handlers read the board from here.
   const live = useRef(fill);
   const lastAt = useRef(p.startedAt);
   const ended = useRef(false);
-  const [msLeft, setMsLeft] = useState(TOTAL_MS);
+  const [msLeft, setMsLeft] = useState(totalMs);
   const [pressed, setPressed] = useState<{ code: string; correct: boolean; at: number } | null>(null);
 
   const end = () => {
@@ -43,7 +44,7 @@ export function FillKeyboard(p: ViewProps) {
   });
   const { startedAt } = p;
   useEffect(() => {
-    const deadline = startedAt + TOTAL_MS;
+    const deadline = startedAt + totalMs;
     const timer = window.setInterval(() => {
       const left = deadline - performance.now();
       setMsLeft(Math.max(0, left));
@@ -53,7 +54,7 @@ export function FillKeyboard(p: ViewProps) {
       }
     }, CLOCK_EVERY_MS);
     return () => window.clearInterval(timer);
-  }, [startedAt]);
+  }, [startedAt, totalMs]);
 
   const choose = (code: string) => {
     const now = live.current;
@@ -99,7 +100,7 @@ export function FillKeyboard(p: ViewProps) {
         <span role="timer" aria-label="Time left" className="shrink-0 font-mono text-2xl tabular-nums text-main">
           {fillClock(msLeft)}
         </span>
-        <ProgressBar value={msLeft / TOTAL_MS} label="Time left" className="flex-1" />
+        <ProgressBar value={msLeft / totalMs} label="Time left" className="flex-1" />
         <span className="shrink-0 font-mono text-sm tabular-nums text-sub">
           {rightSoFar} of {fill.order.length} placed
         </span>

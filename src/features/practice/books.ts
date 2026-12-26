@@ -1,6 +1,7 @@
 /**
  * Finding your page in a book: the bookmark, the pages that are skipped
- * (`FLAGGED_PAGES`), and checking a fetched book file before it is trusted.
+ * (`FLAGGED_PAGES`) and the line that says so, and checking a fetched book
+ * file before it is trusted.
  */
 import { FLAGGED_PAGES, type Book } from "@/content/books";
 
@@ -31,6 +32,30 @@ export function pageBefore(bookId: string, page: number): number | null {
     if (!isFlagged(bookId, p)) return p;
   }
   return null;
+}
+
+/**
+ * The skipped pages right before `page`, in order: the part of the story a
+ * reader does not get on the way there. Ask with the page count for the pages
+ * left out at the end of the book.
+ */
+export function leftOutBefore(bookId: string, page: number): number[] {
+  const out: number[] = [];
+  for (let p = Math.floor(page) - 1; p >= 0 && isFlagged(bookId, p); p--) out.unshift(p);
+  return out;
+}
+
+/**
+ * One line that tells the reader the story jumps, and why. `pages` count from
+ * 0 and follow one another; the line counts from 1, as the page counter does.
+ * Empty when no page is left out.
+ */
+export function leftOutNote(pages: readonly number[]): string {
+  if (pages.length === 0) return "";
+  const first = pages[0] + 1;
+  if (pages.length === 1) return `Page ${first} is left out: it has words that are offensive today.`;
+  const last = pages[pages.length - 1] + 1;
+  return `Pages ${first} ${pages.length === 2 ? "and" : "to"} ${last} are left out: they have words that are offensive today.`;
 }
 
 /** A fetched book file, if it has the shape of one. */

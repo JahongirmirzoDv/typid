@@ -87,7 +87,9 @@ export const BLOCKED = {
   ],
   /** Subjects too heavy for a child's typing drill. */
   upsetting: [
-    "abortion", "cocaine", "heroin", "marijuana", "nazi", "nazis", "suicidal", "suicide",
+    "abortion", "cocaine", "corpse", "genocide", "heroin", "holocaust", "marijuana", "murderer",
+    "nazi", "nazis", "slaughter", "suicidal", "suicide", "terrorism", "terrorist", "terrorists",
+    "torture", "trafficking",
   ],
   /** Names of people and of religious figures: a lower-cased name is not a word. */
   names: [

@@ -160,10 +160,28 @@ describe("recordPlace: the Place light", () => {
     expect(k.place).toEqual({ streak: 0, lastDay: WED, lit: false });
   });
 
-  it("resets the streak and turns the light off on a slow placement", () => {
+  it("keeps the streak and the light when the key is found, but slowly", () => {
     let k = fresh();
     for (const day of [MON, TUE, WED]) k = recordPlace(k, FAST, day);
     k = recordPlace(k, { correct: true, ms: 4000 }, THU);
+    // Found is not forgotten: Thursday does not count, and nothing is taken away.
+    expect(k.place).toEqual({ streak: 3, lastDay: WED, lit: true });
+  });
+
+  it("does not let a slow find break a streak that is still being built", () => {
+    let k = recordPlace(fresh(), FAST, MON); // 1
+    k = recordPlace(k, { correct: true, ms: 3300 }, TUE); // still 1: Tuesday has not counted
+    expect(k.place).toEqual({ streak: 1, lastDay: MON, lit: false });
+    k = recordPlace(k, FAST, TUE); // 2: a quick find later the same day counts
+    expect(k.place).toEqual({ streak: 2, lastDay: TUE, lit: false });
+    k = recordPlace(k, FAST, WED); // 3
+    expect(k.place).toEqual({ streak: 3, lastDay: WED, lit: true });
+  });
+
+  it("still resets on a wrong click, however slow", () => {
+    let k = fresh();
+    for (const day of [MON, TUE, WED]) k = recordPlace(k, FAST, day);
+    k = recordPlace(k, { correct: false, ms: 4000 }, THU);
     expect(k.place).toEqual({ streak: 0, lastDay: WED, lit: false });
   });
 
@@ -435,6 +453,57 @@ describe("recordPress: hint fading", () => {
     const k = press(press(fresh(), 5, true, MON), 3, true, TUE);
     expect(k).toMatchObject({ hint: 1, hintRight: 0 });
   });
+
+  describe("in a drill that sets its own hints (`fade: false`)", () => {
+    const LIT = { correct: true, hinted: true, fade: false };
+    const HIDDEN = { correct: true, hinted: false, fade: false };
+
+    it("does not move a new key up, however many presses are right", () => {
+      // "Press F": 20 presses with the key lit. Then the hints-off drill: 10 with it hidden.
+      // 30 right in a row would be three moves (8 + 8 + 8), but none was typed at the key's own level.
+      let k = fresh();
+      for (let i = 0; i < 20; i++) k = recordPress(k, LIT, MON);
+      expect(k).toMatchObject({ hint: 0, hintRight: 0, hintMisses: 0 });
+      for (let i = 0; i < 10; i++) k = recordPress(k, HIDDEN, MON);
+      expect(k).toMatchObject({ hint: 0, hintRight: 0, hintMisses: 0 });
+    });
+
+    it("still counts the presses made without hints towards Fluency", () => {
+      let k = fresh();
+      for (let i = 0; i < 20; i++) k = recordPress(k, LIT, MON);
+      for (let i = 0; i < 10; i++) k = recordPress(k, HIDDEN, MON);
+      // Only the 10 hidden ones are unhinted.
+      expect(k.fluency.recent).toEqual(new Array(10).fill(true));
+    });
+
+    it("does not move a key down on two misses, or break the run it had", () => {
+      let k = press(at(2), 5, true, MON); // five right in a row at level 2
+      k = recordPress(k, { correct: false, hinted: false, fade: false }, MON);
+      k = recordPress(k, { correct: false, hinted: false, fade: false }, MON);
+      expect(k).toMatchObject({ hint: 2, hintRight: 5, hintMisses: 0 });
+    });
+
+    it("lets practice at the key's own level show every level in turn afterwards", () => {
+      let k = fresh();
+      for (let i = 0; i < 20; i++) k = recordPress(k, LIT, MON);
+      for (let i = 0; i < 10; i++) k = recordPress(k, HIDDEN, MON);
+      const seen: HintLevel[] = [];
+      // 24 right presses at the key's own level: 8 at each of levels 0, 1 and 2, ending on 3.
+      for (let i = 0; i < 24; i++) {
+        seen.push(k.hint);
+        k = recordPress(k, { correct: true, hinted: !isUnhinted(k.hint) }, MON);
+      }
+      expect(seen).toEqual([...new Array(8).fill(0), ...new Array(8).fill(1), ...new Array(8).fill(2)]);
+      expect(k.hint).toBe(3);
+    });
+
+    it("fades as before when `fade` is left out or true", () => {
+      expect(press(fresh(), 8, true, MON, true).hint).toBe(1);
+      let k = fresh();
+      for (let i = 0; i < 8; i++) k = recordPress(k, { correct: true, hinted: true, fade: true }, MON);
+      expect(k.hint).toBe(1);
+    });
+  });
 });
 
 describe("isUnhinted", () => {
@@ -484,6 +553,7 @@ describe("immutability", () => {
       recordPlace(k, FAST, TUE),
       recordPlace(k, FAST, MON), // same day: no count, still a new object
       recordPlace(k, WRONG, TUE),
+      recordPlace(k, { correct: true, ms: 4000 }, TUE), // slow: no change, still a new object
       recordFinger(k, true, TUE),
       recordFinger(k, true, MON),
       recordFinger(k, false, TUE),

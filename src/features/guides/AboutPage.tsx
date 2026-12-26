@@ -105,8 +105,8 @@ export function AboutPage() {
       <ProseSection title="What it cannot do">
         <ProseList>
           <li>
-            A web page cannot see your hands. Typid checks what it can: which Shift key you pressed, whether you can
-            pick the right finger in a quiz, and mistakes that suggest a hand has drifted. The rest is up to you.
+            A web page cannot see your hands. Typid checks what it can: which Shift key you pressed, and whether you
+            can pick the right finger in a quiz. The rest is up to you.
           </li>
           <li>The certificate is one you give yourself. Nobody else has checked it.</li>
           <li>
@@ -140,8 +140,8 @@ export function AboutPage() {
       <ProseSection title="What it is made from">
         <p>
           All the lesson text, guides, code snippets, themes and drawings were made for Typid. The word lists, the book
-          passages and the typefaces come from openly licensed sources. They are all listed on the{" "}
-          <TextLink href="/credits/">credits page</TextLink>.
+          passages, the typefaces, the icons and the software underneath come from openly licensed sources. They are
+          listed on the <TextLink href="/credits/">credits page</TextLink>.
         </p>
       </ProseSection>
 

@@ -35,7 +35,8 @@ export type OnError = "continue" | "stopLetter" | "stopWord";
 /**
  * - `free`: backspace works, and can re-enter the previous word if it was wrong.
  * - `currentWord`: backspace works only inside the current word.
- * - `off`: backspace does nothing.
+ * - `off`: backspace does nothing. With `stopWord` a session runs as `currentWord`
+ *   instead, because a word that must be right has to be fixable.
  */
 export type BackspaceRule = "free" | "currentWord" | "off";
 
@@ -188,7 +189,7 @@ export interface WordResult {
   correct: boolean;
   /** Time from the first keystroke of the word to its submission; `null` if unknown. */
   ms: number | null;
-  /** Speed of this word alone, in WPM; `null` if unknown. */
+  /** Speed of this word alone, in WPM: the characters typed after its first, over `ms`. `null` if unknown. */
   wpm: number | null;
 }
 

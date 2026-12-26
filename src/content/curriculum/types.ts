@@ -109,7 +109,10 @@ export interface TypeStep extends StepBase {
   lines: number;
   /** For timed checkpoints: stop after this many seconds instead of at the end of the text. */
   seconds?: number;
-  /** Check that capitals are typed with the Shift key of the opposite hand. */
+  /**
+   * Check that capitals and symbols are typed with the Shift key of the opposite hand.
+   * `build.ts` turns it on for every step with a character that needs Shift.
+   */
   shiftCheck?: boolean;
   /** The characters this step is mainly about. */
   focus: string[];

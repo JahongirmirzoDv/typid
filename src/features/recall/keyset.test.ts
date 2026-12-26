@@ -89,6 +89,31 @@ describe("chooseKeys", () => {
     expect(chosen.source).toBe("letters");
     expect(chosen.keys).toHaveLength(26);
   });
+
+  it("leaves out digits and punctuation when only letters are wanted", () => {
+    // Taught: F J ; 4 E and capital E. The letters are f, j and e; ";" and "4" are not letters.
+    expect(chooseKeys(qwerty, ["f", "j", ";", "4", "e", "E"], false, true)).toEqual({
+      keys: ["f", "j", "e"],
+      source: "taught",
+    });
+    // Without the flag the same learner gets all five keys.
+    expect(chooseKeys(qwerty, ["f", "j", ";", "4", "e", "E"], false).keys).toEqual(["f", "j", "e", ";", "4"]);
+  });
+
+  it("never goes past the 26 letters when only letters are wanted, however much was taught", () => {
+    // Every character key of the board, taught in keyboard order: 47 keys, 26 of them letters.
+    const everything = "`1234567890-=qwertyuiop[]\\asdfghjkl;'zxcvbnm,./".split("");
+    expect(chooseKeys(qwerty, everything, false).keys).toHaveLength(47);
+    const chosen = chooseKeys(qwerty, everything, false, true);
+    expect(chosen.source).toBe("taught");
+    expect([...chosen.keys].sort().join("")).toBe("abcdefghijklmnopqrstuvwxyz");
+  });
+
+  it("falls back to every letter when no letter was taught", () => {
+    const chosen = chooseKeys(qwerty, [";", "4"], false, true);
+    expect(chosen.source).toBe("letters");
+    expect(chosen.keys).toHaveLength(26);
+  });
 });
 
 describe("roundSize", () => {

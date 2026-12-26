@@ -39,7 +39,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCourse } from "@/features/learn/useCourse";
 import { canSpeak } from "@/features/recall/speech";
 import { useSettingsReady } from "@/features/test/useTestData";
@@ -137,6 +137,9 @@ export function PracticeHub() {
   const showAll = useSettings((s) => s.showAllPractice);
   const setSetting = useSettings((s) => s.set);
   const [bests, setBests] = useState<Record<string, number>>({});
+  const switchBox = useRef<HTMLDivElement>(null);
+  /** Set when the switch is used while it has the focus: how to give the focus to the switch in its new place. */
+  const handOver = useRef<FocusOptions | null>(null);
 
   // Until saved progress is read the page shows the beginner's view, as the prerendered page does.
   const known = hydrated && settingsReady && course.ready;
@@ -162,13 +165,28 @@ export function PracticeHub() {
     };
   }, [hydrated]);
 
-  const showEverything = (
-    <Switch
-      checked={showAll}
-      onChange={(on) => setSetting("showAllPractice", on)}
-      label="Show everything"
-      hint={everything ? undefined : "Every practice mode, including ones that use keys you have not learned yet."}
-    />
+  // The switch sits under the four cards, and in the page header once everything shows. It is a
+  // new element in each place, so the focus is handed on: a keyboard user keeps their place.
+  useEffect(() => {
+    const how = handOver.current;
+    handOver.current = null;
+    if (how) switchBox.current?.querySelector<HTMLElement>('[role="switch"]')?.focus(how);
+  }, [everything]);
+
+  const showEverything = (className: string) => (
+    <div ref={switchBox} className={className}>
+      <Switch
+        checked={showAll}
+        onChange={(on) => {
+          const used = document.activeElement;
+          // Only someone using the keyboard needs the page moved to where the switch now is.
+          handOver.current = used && switchBox.current?.contains(used) ? { preventScroll: !used.matches(":focus-visible") } : null;
+          setSetting("showAllPractice", on);
+        }}
+        label="Show everything"
+        hint={everything ? undefined : "Every practice mode, including ones that use keys you have not learned yet."}
+      />
+    </div>
   );
 
   return (
@@ -181,7 +199,7 @@ export function PracticeHub() {
             : "A few good ways to practise the keys you know so far."
         }
       >
-        {everything && canChoose && <div className="w-full max-w-xs">{showEverything}</div>}
+        {everything && canChoose && showEverything("w-full max-w-xs")}
       </PageHeader>
 
       {!everything && (
@@ -193,8 +211,10 @@ export function PracticeHub() {
               </li>
             ))}
           </ul>
-          <p className="mb-4 mt-8 text-text">More practice unlocks after the alphabet checkpoint.</p>
-          <div className="max-w-md">{showEverything}</div>
+          <p className="mb-4 mt-8 text-text">
+            The rest of the practice modes appear after the alphabet checkpoint. Turn on Show everything to see them now.
+          </p>
+          {showEverything("max-w-md")}
         </>
       )}
 

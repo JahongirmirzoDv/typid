@@ -43,6 +43,13 @@ describe("ROWS", () => {
     }
   });
 
+  it("promises only what the voice does: it reads the line for a new key", () => {
+    // Only the "Meet the key" step speaks (src/features/learn/steps/MeetStep.tsx).
+    const { hint } = rowById("voice");
+    expect(hint).not.toMatch(/\b(each|every|all)\b/i);
+    expect(hint).toMatch(/new key/i);
+  });
+
   it("lists the default among each choice's options, with no option twice", () => {
     for (const row of ROWS) {
       if (row.kind !== "choice") continue;

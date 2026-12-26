@@ -111,6 +111,43 @@ describe("stop on word", () => {
     type(s, "<<at ", 1000);
     expect(s.wordIndex).toBe(1);
   });
+
+  describe("with backspace off", () => {
+    it("still lets the current word be fixed, so the run can be finished", () => {
+      const s = session("have a", { onError: "stopWord", backspace: "off" });
+      type(s, "xave"); // x@0 for h, then a@100 v@200 e@300
+      expect(s.input(" ", 400)).toMatchObject({ blocked: true });
+      expect(s.wordIndex).toBe(0);
+      // Deleting the whole word, then one letter at a time.
+      expect(s.backspace(500, true).accepted).toBe(true);
+      expect(s.words[0].typed).toBe("");
+      type(s, "hx", 600); // h@600, x@700
+      expect(s.backspace(800).accepted).toBe(true);
+      expect(s.words[0].typed).toBe("h");
+      type(s, "ave a", 900);
+      expect(s.status).toBe("finished");
+    });
+
+    it("runs under the current-word rule, and says so in its options", () => {
+      const s = session("cat dog", { onError: "stopWord", backspace: "off" });
+      expect(s.options).toMatchObject({ onError: "stopWord", backspace: "currentWord" });
+      type(s, "cat ");
+      // Nothing to delete in "dog" yet, and "cat" is behind: backspace does nothing.
+      expect(s.backspace(400).accepted).toBe(false);
+      expect(s.wordIndex).toBe(1);
+    });
+
+    it("leaves backspace off under the other mistake rules, where no word can trap the typist", () => {
+      for (const onError of ["continue", "stopLetter"] as const) {
+        const s = session("cat dog", { onError, backspace: "off" });
+        expect(s.options.backspace).toBe("off");
+        type(s, "cx<at dog");
+        // continue: "cxat" is sent wrong and typing goes on. stopLetter: the x was never added.
+        expect(s.log.some((e) => e.type === "delete")).toBe(false);
+        expect(s.wordIndex).toBe(1);
+      }
+    });
+  });
 });
 
 describe("backspace", () => {
@@ -231,6 +268,48 @@ describe("word sources", () => {
     expect(appended).toBeGreaterThan(0);
     expect(s.words.length).toBe(before + appended);
     expect(s.expected()).not.toBeNull();
+  });
+
+  /** Hands out `words` at most `perCall` at a time, then empty batches for ever. */
+  function finite(words: string[], perCall: number): WordSource {
+    let at = 0;
+    return {
+      next: (count) => {
+        const batch = words.slice(at, at + Math.min(count, perCall));
+        at += batch.length;
+        return batch.map((text): Token => ({ text, sep: " " }));
+      },
+    };
+  }
+
+  it("ends on its only word when the source gives one word and then runs dry", () => {
+    const s = new TypingSession(finite(["hello"], 1), { end: { kind: "text" } });
+    type(s, "hello"); // 0..400: the session cannot know yet that nothing follows
+    expect(s.status).toBe("running");
+    const u = s.input(" ", 500);
+    // Nothing came after "hello", so it was the last word and the run is over.
+    expect(u).toMatchObject({ accepted: true, appended: 0, ended: "finished" });
+    expect(s.status).toBe("finished");
+    expect(s.endedAt).toBe(500);
+    expect(s.wordIndex).toBe(0);
+    expect(s.words).toHaveLength(1);
+  });
+
+  it("never points past the last word, whatever is pressed after a source runs dry", () => {
+    const s = new TypingSession(finite(["hello"], 1), { end: { kind: "time", seconds: 60 } });
+    type(s, "hello ");
+    expect(s.words[s.wordIndex]).toBeDefined();
+    expect(() => s.backspace(700)).not.toThrow();
+    expect(() => s.backspace(800, true)).not.toThrow();
+    expect(s.input("x", 900).accepted).toBe(false);
+  });
+
+  it("ends on the last word of a source that hands out one word at a time", () => {
+    const s = new TypingSession(finite(["one", "two", "three"], 1), { end: { kind: "text" } });
+    type(s, "one two three ");
+    expect(s.status).toBe("finished");
+    expect(s.wordIndex).toBe(2);
+    expect(s.words.map((w) => w.typed)).toEqual(["one", "two", "three"]);
   });
 });
 

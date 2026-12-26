@@ -43,7 +43,10 @@ export class TypingSession {
   private attempted = new Set<string>();
 
   constructor(input: Token[] | WordSource, options: Partial<SessionOptions> = {}) {
-    this.options = { ...DEFAULT_OPTIONS, ...options };
+    const merged = { ...DEFAULT_OPTIONS, ...options };
+    // A word that cannot be left until it is right must be fixable, so stop-on-word never runs with backspace off.
+    if (merged.onError === "stopWord" && merged.backspace === "off") merged.backspace = "currentWord";
+    this.options = merged;
     const end = this.options.end;
 
     if (Array.isArray(input)) {
@@ -176,7 +179,8 @@ export class TypingSession {
     if (onError === "stopLetter" && !complete) return this.block(ch, w.target[pos], t, first, meta);
     // The final word has no separator: either key submits it.
     if (w.sep !== "" && ch !== w.sep) return this.block(ch, w.sep, t, first, meta);
-    if (onError === "stopWord" && !wordCorrect) return this.block(ch, complete ? w.sep || " " : w.target[pos], t, first, meta);
+    // Refused for the word's typo, not for the key: at the end of a word the separator pressed is the one wanted.
+    if (onError === "stopWord" && !wordCorrect) return this.block(ch, complete ? w.sep || ch : w.target[pos], t, first, meta);
 
     w.committed = true;
     w.sepTyped = true;
@@ -196,8 +200,13 @@ export class TypingSession {
     if (this.isLastWord()) return this.end(t, "finished", update);
 
     this.wordIndex += 1;
-    update.dirty.push(this.wordIndex);
     update.appended = this.topUp();
+    if (this.wordIndex >= this.words.length) {
+      // The source had nothing more to give, so the word just submitted was the last one.
+      this.wordIndex -= 1;
+      return this.end(t, "finished", update);
+    }
+    update.dirty.push(this.wordIndex);
     return update;
   }
 

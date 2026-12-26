@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { UNIT_LIST } from "@/content/curriculum";
+import { GAMES } from "@/features/games/catalog";
 import {
   formatDate,
   formatDateTime,
@@ -59,9 +61,28 @@ describe("labels", () => {
     expect(modeLabel("practice", "trainer")).toBe("trainer");
   });
 
-  it("leaves other ids alone", () => {
+  it("names a lesson by its unit and step", () => {
+    // A lesson run is saved under "<unit id>.<step number>".
+    expect(modeLabel("lesson", "home-fj.10")).toBe("F and J, step 10");
+    expect(modeLabel("lesson", "home-dk.12")).toBe("D and K, step 12");
+    expect(modeLabel("lesson", "home-fj")).toBe("F and J");
+  });
+
+  it("has a name for every unit of the course", () => {
+    for (const unit of UNIT_LIST) expect(modeLabel("lesson", `${unit.id}.3`)).toBe(`${unit.title}, step 3`);
+  });
+
+  it("names a game by its title", () => {
+    expect(modeLabel("game", "word-rain")).toBe("Word Rain");
+    expect(modeLabel("game", "bot-race")).toBe("Bot Race");
+    for (const game of GAMES) expect(modeLabel("game", game.slug)).toBe(game.title);
+  });
+
+  it("leaves ids it does not know alone", () => {
     expect(modeLabel("lesson", "home-fj-type-2")).toBe("home-fj-type-2");
-    expect(modeLabel("game", "word-rain")).toBe("word-rain");
+    expect(modeLabel("lesson", "no-such-unit.3")).toBe("no-such-unit.3");
+    expect(modeLabel("game", "old-game")).toBe("old-game");
+    expect(modeLabel("recall", "recall-find")).toBe("recall-find");
   });
 
   it("names the kinds of run", () => {

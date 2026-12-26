@@ -534,4 +534,69 @@ describe("chooseWords", () => {
       expect(chooseWords(opts({ allowed: new Set("xz"), count: 10 }))).toEqual([]);
     });
   });
+
+  describe("with a focus key that no pool word contains", () => {
+    /** 29 real words fit a s d f j k l e, far more than 15, but not one of them has a j. */
+    const allowed = new Set("asdfjkle");
+    const noJ = HOME.filter((w) => !w.includes("j"));
+    const withJ = ["jej", "fja", "jak", "ljl", "sej", "dja"];
+
+    it("asks the fallback for words, so the drill can practise the key it names", () => {
+      const asked: number[] = [];
+      const fallback = (n: number) => {
+        asked.push(n);
+        return withJ;
+      };
+      const words = chooseWords(opts({ pool: noJ, allowed, count: 30, focus: "j", fallback }));
+      expect(noJ).toHaveLength(29);
+      expect(asked).toEqual([30]);
+      expect(words).toHaveLength(30);
+      // 60% of 30 = 18 words with the focus key, and the share holds at every point along the list.
+      expect(countWith(words, "j")).toBeGreaterThanOrEqual(18);
+      for (let n = 1; n <= words.length; n++) {
+        expect(countWith(words.slice(0, n), "j")).toBeGreaterThanOrEqual(Math.ceil((n * 3) / 5));
+      }
+      // The real words are still in the mix.
+      expect(words.some((w) => noJ.includes(w))).toBe(true);
+      expect(hasRepeat(words)).toBe(false);
+    });
+
+    it("takes only the fallback's words with the focus key, so the rest stay real words", () => {
+      // Enough real words fit; all that is missing is the j. "fkfk" and "dsds" would only water them down.
+      const fallback = () => [...withJ, "fkfk", "dsds"];
+      for (let seed = 1; seed <= 10; seed++) {
+        const words = chooseWords(opts({ pool: noJ, allowed, count: 60, focus: "j", fallback, rng: createRng(seed) }));
+        expect(countWith(words, "j")).toBeGreaterThanOrEqual(36); // 60% of 60
+        for (const w of words) expect([...noJ, ...withJ]).toContain(w);
+      }
+    });
+
+    it("leaves the fallback alone when some pool word has the focus key", () => {
+      let calls = 0;
+      const fallback = () => {
+        calls++;
+        return withJ;
+      };
+      // HOME has "jade", and 30 words fit: nothing is missing.
+      const words = chooseWords(opts({ allowed, count: 30, focus: "j", fallback }));
+      expect(calls).toBe(0);
+      for (const w of words) expect(HOME).toContain(w);
+    });
+
+    it("leaves the fallback alone when there is no focus key", () => {
+      let calls = 0;
+      const fallback = () => {
+        calls++;
+        return withJ;
+      };
+      chooseWords(opts({ pool: noJ, allowed, count: 30, focus: null, fallback }));
+      expect(calls).toBe(0);
+    });
+
+    it("makes do with the pool when the fallback has no word with the key either", () => {
+      const words = chooseWords(opts({ pool: noJ, allowed, count: 30, focus: "j", fallback: () => ["fkfk", "dsds"] }));
+      expect(words).toHaveLength(30);
+      expect(countWith(words, "j")).toBe(0);
+    });
+  });
 });

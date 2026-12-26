@@ -17,11 +17,17 @@ export function stdDev(xs: readonly number[]): number {
 /**
  * Maps a coefficient of variation (st-dev / mean) to a 0–100 consistency score.
  * 0 variation gives 100; the score falls smoothly towards 0 as variation grows.
- * Same curve as Monkeytype, so consistency numbers are comparable.
+ * The curve matches Monkeytype's published formula, so consistency numbers are comparable.
  */
-export function kogasa(cov: number): number {
-  return 100 * (1 - Math.tanh(cov + cov ** 3 / 3 + cov ** 5 / 5));
+export function consistencyFromVariation(variation: number): number {
+  return 100 * (1 - Math.tanh(variation + variation ** 3 / 3 + variation ** 5 / 5));
 }
+
+/**
+ * @deprecated The old name of `consistencyFromVariation`. Nothing in `src/engine` uses it;
+ * delete it once `features/test/zen.ts` and `content/guides/guides.test.ts` import the new name.
+ */
+export const kogasa = consistencyFromVariation;
 
 export function round2(x: number): number {
   return Math.round((x + Number.EPSILON) * 100) / 100;

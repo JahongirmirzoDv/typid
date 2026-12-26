@@ -8,6 +8,14 @@ import { MIN_SENTENCE_WORDS, linesSource, stageFor, textLines } from "./text";
 
 const LETTERS = [..."abcdefghijklmnopqrstuvwxyz"];
 
+/** The words of a line in lower case with the marks at their ends taken off: "Hello, world." gives hello, world. */
+const wordsOf = (line: string): string[] =>
+  line
+    .toLowerCase()
+    .split(" ")
+    .map((w) => w.replace(/^[^a-z0-9]+|[^a-z0-9]+$/g, ""))
+    .filter((w) => w.length > 0);
+
 describe("stageFor", () => {
   it("starts where the plan says phrases start: with the home keys", () => {
     expect([...STAGE_PHRASES[0].keys].sort()).toEqual([...HOME_KEYS].sort());
@@ -35,7 +43,7 @@ describe("textLines", () => {
     expect(textLines("sentences", [...PRINTABLE])).toEqual(SENTENCES);
   });
 
-  it("lower-cases sentences and drops words with unknown marks until capitals are known", () => {
+  it("lower-cases sentences until capitals are known, and uses no mark the learner has not met", () => {
     const allowed = new Set([...LETTERS, ",", "."]);
     const lines = textLines("sentences", [...allowed]);
     expect(lines.length).toBeGreaterThan(100);
@@ -45,6 +53,33 @@ describe("textLines", () => {
     }
     // "The river bends twice before it reaches the quiet village." has no mark but the full stop.
     expect(lines).toContain("the river bends twice before it reaches the quiet village.");
+  });
+
+  it("keeps every word of a sentence for someone who knows only the letters", () => {
+    // "I already touch type" with no unit learned: the 26 letters and nothing else.
+    const lines = textLines("sentences", LETTERS);
+    expect(lines.length).toBeGreaterThan(SENTENCES.length * 0.8);
+    expect(lines).toContain("the river bends twice before it reaches the quiet village");
+    const letters = new Set(LETTERS);
+    for (const line of lines) expect([...line].every((ch) => ch === " " || letters.has(ch))).toBe(true);
+    // A mark at the end of a word goes, the word stays: no sentence loses its last word.
+    const whole = new Set(SENTENCES.map((s) => wordsOf(s).join(" ")));
+    for (const line of lines) expect(whole.has(line)).toBe(true);
+  });
+
+  it("never shows a sentence with a word missing", () => {
+    // Just past the alphabet checkpoint: the letters, and the marks of the bottom row.
+    const allowed = [...LETTERS, ";", ",", ".", "/"];
+    const lines = textLines("sentences", allowed);
+    expect(lines.length).toBeGreaterThan(SENTENCES.length * 0.8);
+    const whole = new Map(SENTENCES.map((s) => [wordsOf(s).join(" "), s]));
+    for (const line of lines) {
+      const sentence = whole.get(wordsOf(line).join(" "));
+      // Each line is one of the sentences, word for word, give or take its marks.
+      expect(sentence, line).toBeDefined();
+    }
+    // "A zebra's stripes…" cannot be typed whole without the apostrophe, so it is not offered in pieces.
+    expect(lines.some((line) => line.startsWith("a stripes"))).toBe(false);
   });
 
   it("gives nothing when no phrase stage has been reached", () => {

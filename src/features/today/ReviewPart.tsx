@@ -6,6 +6,7 @@ import { getLayout } from "@/content/layouts";
 import type { KeyKnowledge } from "@/engine/mastery";
 import { createRng } from "@/engine/rng";
 import { KnowledgeRecorder } from "@/features/learn/knowledge";
+import { charName } from "@/features/learn/mastery-view";
 import { KeyQuiz, type FirstTry, type Question } from "@/features/learn/steps/KeyQuiz";
 import { TypingRun } from "@/features/learn/steps/TypeStep";
 import { Notice, isApple, targetOf, type StepContext } from "@/features/learn/steps/shared";
@@ -14,7 +15,7 @@ import type { FinishedRun } from "@/features/typing";
 import { useSettings } from "@/store/settings";
 import { ProgressBar } from "@/ui";
 import type { ReviewProgress } from "./plan";
-import { answerReview, canDrill, drillMissed, drillTokens, isSecondGo, remembered, reviewQueue } from "./review";
+import { answerReview, canDrill, drillPassed, drillTokens, isSecondGo, remembered, reviewAsks, reviewQueue } from "./review";
 
 /**
  * The lesson pictures ask which unit they belong to, to tell the number pad
@@ -38,7 +39,9 @@ const SESSION_UNIT: Unit = {
 /**
  * The review round: every key that is due, one at a time. For each key the
  * learner finds it on a blank keyboard, picks its finger, then types a short
- * drill with no hints. A key with any miss comes back once at the end.
+ * drill with no hints. A capital sits on its letter's key, so it is only
+ * typed, with the Shift key checked (`reviewAsks`). A key with any miss comes
+ * back once at the end.
  */
 export function ReviewPart({
   progress,
@@ -116,7 +119,11 @@ export function ReviewPart({
   );
 
   if (key === undefined) return null;
-  const name = targetOf(ctx, key)?.name ?? key;
+  // A character goes by the name the mastery map gives it, so a capital is told apart from its letter.
+  const name = key.length === 1 ? charName(key) : (targetOf(ctx, key)?.name ?? key);
+  const asks = reviewAsks(ctx.layout, key);
+  // With nothing to type, the place and the finger are all there is to ask.
+  const drillOnly = !asks.quiz && tokens.length > 0;
 
   const answered = Object.keys(progress.first).length + progress.again.length;
   const total = answered + queue.length;
@@ -158,8 +165,10 @@ export function ReviewPart({
     }
   };
 
-  const onDrillDone = (run: FinishedRun) => {
-    settle(quiz ?? { place: false, finger: false }, !drillMissed(run.record.log, key), run);
+  const onDrillDone = (run: FinishedRun, extra: { wrongShift: number }) => {
+    // A key that is only typed was not asked for its place or finger: the drill alone decides.
+    const answers = quiz ?? { place: drillOnly, finger: drillOnly };
+    settle(answers, drillPassed(run.record.log, key, extra.wrongShift), run);
   };
 
   // The last key's outcome stays up while the next one is found; a missed key is announced when it returns.
@@ -184,11 +193,13 @@ export function ReviewPart({
       </div>
       <Notice tone={note ? (note.good ? "good" : "main") : "sub"}>{line}</Notice>
 
-      {phase === "quiz" ? (
+      {phase === "quiz" && !drillOnly ? (
         <KeyQuiz key={`${key}#${turn}`} ctx={ctx} questions={questions} repeatMisses={false} onFinish={onQuizDone} />
       ) : (
         <div className="flex flex-col gap-4">
-          <p className="text-center text-xl text-text">Now type it. No hints this time.</p>
+          <p className="text-center text-xl text-text">
+            {drillOnly ? `Type a capital ${key}. Hold Shift with your other hand.` : "Now type it. No hints this time."}
+          </p>
           <TypingRun
             key={`${key}#${turn}`}
             ctx={ctx}
@@ -197,7 +208,8 @@ export function ReviewPart({
             onError={lessonOnError}
             lines={2}
             mode="hidden"
-            label={`Type the words shown. Each one has ${name} in it. There are no hints.`}
+            shiftCheck={asks.shiftCheck}
+            label={`Type the words shown. Each one has ${drillOnly ? `a capital ${key}` : name} in it. There are no hints.`}
             onFinish={onDrillDone}
           />
         </div>

@@ -9,7 +9,7 @@ import { Button } from "@/ui";
 import { checkPassed, reviewAnswers, typingPassed } from "../scoring";
 import { KeyQuiz, type FirstTry, type Question } from "./KeyQuiz";
 import { TypingRun } from "./TypeStep";
-import { targetOf, useFocusSoon, type StepProps } from "./shared";
+import { storedAs, targetOf, useFocusSoon, type StepProps } from "./shared";
 
 type Phase = "keys" | "keysMissed" | "typing" | "typingMissed" | "done";
 
@@ -92,7 +92,7 @@ export function CheckStep({ step, ctx, onDone }: StepProps<CheckStepDef>) {
     const typing = hasTyping ? (keystrokes(typed) ?? { correct: 0, total: 0 }) : null;
     const typingOk = typing === null || typingPassed(typing.correct, typing.total);
     for (const answer of reviewAnswers(keys, new Set(missedBefore), new Set(missedNow), typingOk)) {
-      ctx.review(answer.key, answer.correct);
+      ctx.review(storedAs(ctx, answer.key), answer.correct);
     }
     setPhase("done");
     onDone({
@@ -105,6 +105,7 @@ export function CheckStep({ step, ctx, onDone }: StepProps<CheckStepDef>) {
         wpm: typed ? typed.stats.wpm : null,
         passed: checkPassed({ missed: missedNow, typing }),
       },
+      run: typed ?? undefined,
     });
   };
 

@@ -11,11 +11,11 @@
 /** The 120 most common pairs of neighbouring letters inside words ("th", "he", "in"). */
 export const BIGRAMS: readonly string[] = [
   "th", "he", "in", "an", "er", "re", "on", "at", "nd", "en", "ti", "or", "es", "ed", "to", "it",
-  "of", "te", "is", "ou", "al", "ha", "ng", "nt", "st", "ar", "se", "as", "ve", "me", "hi", "io",
+  "of", "te", "ou", "is", "al", "ha", "ng", "nt", "st", "ar", "se", "as", "ve", "me", "hi", "io",
   "le", "ea", "co", "ro", "de", "ne", "ce", "ri", "ic", "be", "li", "ra", "ll", "om", "ur", "no",
   "si", "fo", "ch", "ca", "ot", "el", "ma", "ho", "ta", "wa", "ec", "di", "ac", "ct", "ns", "pe",
   "ut", "pr", "la", "us", "ee", "wi", "wh", "et", "ly", "il", "so", "we", "lo", "ow", "ad", "tr",
-  "nc", "ss", "ge", "sh", "rs", "em", "un", "ie", "ul", "im", "ai", "id", "po", "mo", "rt", "ol",
+  "nc", "ss", "sh", "ge", "rs", "em", "un", "ie", "ul", "im", "ai", "id", "po", "mo", "rt", "ol",
   "ts", "ir", "na", "pa", "ld", "ni", "su", "fi", "iv", "ev", "gh", "pl", "yo", "mi", "ig", "wo",
   "ke", "oo", "os", "ay", "vi", "fe", "ci", "am",
 ];
@@ -26,7 +26,7 @@ export const TRIGRAMS: readonly string[] = [
   "not", "ate", "thi", "ith", "ver", "all", "wit", "con", "you", "res", "was", "are", "nce", "ons",
   "pro", "men", "eve", "ers", "rea", "ted", "ive", "ect", "com", "ess", "int", "ear", "cti", "our",
   "sta", "out", "ome", "one", "per", "she", "ica", "ght", "est", "ain", "ave", "igh", "oul", "rom",
-  "ide", "ove", "iti", "uld", "hin", "fro", "nte", "oth", "act", "der", "ure", "oun", "ore", "tin",
+  "ove", "iti", "ide", "uld", "hin", "fro", "nte", "oth", "act", "der", "ure", "oun", "ore", "tin",
   "but", "cal", "hav", "man", "tra", "ill", "rat", "ity", "tur", "ist", "use", "und", "str", "pre",
   "hou", "art", "han", "ine", "hen", "nal", "wer", "had", "enc", "red", "tic", "can", "par", "cou",
   "whe", "ant", "ble", "whi", "ugh", "een", "sti", "nti", "tho", "ind", "ort", "ies", "ste", "wor",

@@ -45,6 +45,19 @@ describe("sortResults", () => {
     expect(ids(sortResults(rows, { key: "kind", dir: "desc" }))).toEqual(["c", "a", "b"]);
   });
 
+  it("sorts the mode column by the words it shows, not by the stored id", () => {
+    const mixed = [
+      row("shift", { kind: "lesson", mode: "caps-left-shift.2" }), // shown as "Left Shift, step 2"
+      row("dk", { kind: "lesson", mode: "home-dk.12" }), // "D and K, step 12"
+      row("pairs", { kind: "practice", mode: "practice-slow-pairs" }), // "slow pairs"
+      row("rain", { kind: "game", mode: "word-rain" }), // "Word Rain"
+      row("time", { kind: "test", mode: "time-30" }), // "time 30"
+    ];
+    // By id the order would start "caps-…", "home-…": Left Shift before D and K.
+    expect(ids(sortResults(mixed, { key: "mode", dir: "asc" }))).toEqual(["dk", "shift", "pairs", "time", "rain"]);
+    expect(ids(sortResults(mixed, { key: "mode", dir: "desc" }))).toEqual(["rain", "time", "pairs", "shift", "dk"]);
+  });
+
   it("keeps rows with no consistency at the end either way", () => {
     expect(ids(sortResults(rows, { key: "consistency", dir: "desc" }))).toEqual(["c", "a", "b"]);
     expect(ids(sortResults(rows, { key: "consistency", dir: "asc" }))).toEqual(["a", "c", "b"]);

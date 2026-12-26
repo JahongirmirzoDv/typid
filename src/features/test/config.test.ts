@@ -113,9 +113,19 @@ describe("failReason", () => {
     type(s, "tx");
     expect(s.status).toBe("failed");
     expect(failReason(s.record())).toEqual({
-      rule: "Master mode ends the test at the first wrong key.",
+      rule: "This run ends at the first wrong key.",
       detail: 'You pressed "x" where "h" was needed.',
     });
+  });
+
+  it("names no difficulty: the same rules end practice runs the learner never set to Master or Expert", () => {
+    const anyError = session("the cat", { fail: "anyError" });
+    type(anyError, "tx");
+    const wordError = session("the cat", { fail: "wordError" });
+    type(wordError, "teh ");
+    for (const s of [anyError, wordError]) {
+      expect(failReason(s.record())?.rule).not.toMatch(/master|expert/i);
+    }
   });
 
   it("explains a master run that ended on an extra letter", () => {
@@ -129,7 +139,7 @@ describe("failReason", () => {
     type(s, "teh ");
     expect(s.status).toBe("failed");
     expect(failReason(s.record())).toEqual({
-      rule: "Expert mode ends the test when a word is sent with a mistake in it.",
+      rule: "This run ends when a word is sent with a mistake in it.",
       detail: 'You typed "teh" for "the".',
     });
   });

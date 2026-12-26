@@ -7,11 +7,10 @@
  */
 import { STAGE_PHRASES, type StagePhrases } from "@/content/phrases";
 import { SENTENCES } from "@/content/sentences";
-import { restrictTo } from "@/engine/generate";
 import type { Rng } from "@/engine/rng";
 import type { Token, WordSource } from "@/engine/types";
 
-/** A sentence cut down to known keys must still have this many words to be worth typing. */
+/** A sentence that had to be changed for the learner's keys must have this many words to be worth typing. */
 export const MIN_SENTENCE_WORDS = 4;
 
 const CAPITALS: readonly string[] = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
@@ -26,12 +25,32 @@ export function stageFor(allowed: readonly string[]): StagePhrases | null {
   return found;
 }
 
+/** A mark, as opposed to a letter or a digit: a full stop, a comma, a quotation mark. */
+const MARK = /[^\p{L}\p{N}]/u;
+
+/**
+ * The word without the marks at its two ends that the learner has not met:
+ * "daffodils." becomes "daffodils" for someone who does not know the full
+ * stop. A mark inside a word ("zebra's") stays where it is.
+ */
+function trimUnknownMarks(word: string, has: ReadonlySet<string>): string {
+  const chars = [...word];
+  const unknownMark = (ch: string) => MARK.test(ch) && !has.has(ch);
+  let from = 0;
+  let to = chars.length;
+  while (from < to && unknownMark(chars[from])) from++;
+  while (to > from && unknownMark(chars[to - 1])) to--;
+  return chars.slice(from, to).join("");
+}
+
 /**
  * The lines of the real-text part.
  * - `phrases`: the phrases written for the learner's stage of the alphabet.
- * - `sentences`: whole sentences cut down to known characters. Until every
- *   capital is known they are typed in lower case; a word with a mark the
- *   learner has not met is left out, and a sentence left too short is dropped.
+ * - `sentences`: whole sentences in known characters. Until every capital is
+ *   known they are typed in lower case. A mark the learner has not met is
+ *   taken off the end of its word, and the word stays. A sentence that still
+ *   holds a word they cannot type (a mark inside it, as in "zebra's") is left
+ *   out, so no sentence is shown with a word missing.
  */
 export function textLines(source: "phrases" | "sentences", allowed: readonly string[]): string[] {
   if (source === "phrases") return [...(stageFor(allowed)?.phrases ?? [])];
@@ -39,8 +58,14 @@ export function textLines(source: "phrases" | "sentences", allowed: readonly str
   const lowercase = !CAPITALS.every((ch) => has.has(ch));
   const out: string[] = [];
   for (const sentence of SENTENCES) {
-    const line = restrictTo(sentence, has, { lowercase });
-    if (line === sentence || line.split(" ").length >= MIN_SENTENCE_WORDS) out.push(line);
+    const words = (lowercase ? sentence.toLowerCase() : sentence)
+      .split(/\s+/)
+      .map((word) => trimUnknownMarks(word, has))
+      .filter((word) => word.length > 0);
+    // Whole or not at all: a word that still cannot be typed takes its sentence with it.
+    if (!words.every((word) => [...word].every((ch) => has.has(ch)))) continue;
+    const line = words.join(" ");
+    if (line === sentence || words.length >= MIN_SENTENCE_WORDS) out.push(line);
   }
   return out;
 }

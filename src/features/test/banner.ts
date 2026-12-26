@@ -32,10 +32,15 @@ export function firstUnitAhead(
   return units.slice(Math.max(0, start)).find((u) => !completed.has(u.id))?.id ?? null;
 }
 
+/** The daily session: reviews of the keys that are due, then the next unit, a weak-key drill and real text. */
+const TODAY = "/today/";
+
 /**
  * - A visitor with no course progress is invited to start learning.
- * - A learner mid-course is pointed at their next unit. If that unit cannot be
- *   found (the course list is empty or out of date) the link goes to the course page.
+ * - A learner mid-course is sent to today's session, which runs the reviews
+ *   that are due before it offers their next unit. A link straight to the unit
+ *   would skip those reviews. If the next unit cannot be found (the course
+ *   list is empty or out of date) the link goes to the course page.
  * - A learner who has finished the course sees nothing.
  */
 export function learnBanner(input: {
@@ -48,7 +53,7 @@ export function learnBanner(input: {
     return { kind: "start", text: "New to touch typing? Start learning — it is free.", href: "/learn/" };
   }
   const next = input.nextId === null ? undefined : input.units.find((u) => u.id === input.nextId);
-  if (next) return { kind: "continue", text: `Continue: ${next.title}`, href: `/learn/${next.id}/` };
+  if (next) return { kind: "continue", text: "Continue today's session", href: TODAY };
   // No list to look in, or an id it does not know: we cannot tell where they are, so offer the course.
   if (input.units.length === 0 || input.nextId !== null) {
     return { kind: "continue", text: "Continue learning", href: "/learn/" };

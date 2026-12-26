@@ -1,4 +1,4 @@
-import { charsToWpm, kogasa, mean, round2, stdDev } from "./math";
+import { charsToWpm, consistencyFromVariation, mean, round2, stdDev } from "./math";
 import type {
   CharCounts,
   LogEvent,
@@ -144,14 +144,15 @@ function wordResults(rec: SessionRecord): WordResult[] {
     const from = firstKey.get(index);
     const to = submitted.get(index);
     const ms = from !== undefined && to !== undefined && to > from ? to - from : null;
-    const chars = w.typed.length + (w.sepTyped ? 1 : 0);
+    // The clock starts on the word's first key, so `ms` holds every press but that one.
+    const timed = w.typed.length + (w.sepTyped ? 1 : 0) - 1;
     out.push({
       index,
       target: w.target,
       typed: w.typed,
       correct: w.typed === w.target,
       ms,
-      wpm: ms === null ? null : round2(charsToWpm(chars, ms)),
+      wpm: ms === null || timed <= 0 ? null : round2(charsToWpm(timed, ms)),
     });
   });
   return out;
@@ -192,7 +193,7 @@ export function computeStats(rec: SessionRecord): Stats {
   if (durationMs >= MIN_CONSISTENCY_MS) {
     const bursts = seconds.map((s) => s.burst);
     const m = mean(bursts);
-    consistency = m === 0 ? 0 : round2(kogasa(stdDev(bursts) / m));
+    consistency = m === 0 ? 0 : round2(consistencyFromVariation(stdDev(bursts) / m));
   }
 
   return {

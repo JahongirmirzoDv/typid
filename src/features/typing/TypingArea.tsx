@@ -8,8 +8,11 @@ import { computeStats } from "@/engine/stats";
 import type { KeyMeta, SessionRecord, Stats, Update } from "@/engine/types";
 import { getSettings, useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
+import { liveOf, type Live } from "./live";
 import { playKey } from "./sound";
 import { TypingSurface } from "./surface";
+
+export type { Live } from "./live";
 
 /** One keystroke, as the on-screen keyboard and lesson logic need to see it. */
 export interface Keystroke {
@@ -22,20 +25,6 @@ export interface Keystroke {
   /** What should be pressed next, or null when the session is over. */
   next: string | null;
   meta: KeyMeta;
-}
-
-/** A few-times-a-second summary for live counters. */
-export interface Live {
-  elapsedMs: number;
-  /** Time left in a timed session, otherwise null. */
-  remainingMs: number | null;
-  wpm: number;
-  accuracy: number;
-  wordsDone: number;
-  /** Total words in a fixed text, otherwise null. */
-  wordsTotal: number | null;
-  /** 0 to 1 where the session has a known length, otherwise 0. */
-  progress: number;
 }
 
 export interface FinishedRun {
@@ -55,6 +44,8 @@ export interface TypingAreaProps {
   onStart?(): void;
   onLive?(live: Live): void;
   onKeystroke?(k: Keystroke): void;
+  /** Backspace took something away. `next` is what should be pressed now. */
+  onErase?(next: string | null): void;
   /** Visible lines of text. Default 3. */
   lines?: number;
   /** Hide mistakes. Defaults to the learner's setting. */
@@ -74,30 +65,16 @@ const TICK_MS = 100;
 /** The textarea always holds this, so a backspace always has something to delete. */
 const SENTINEL = " ";
 
-function liveOf(session: TypingSession, t: number): Live {
-  const stats = computeStats(session.record(t));
-  const end = session.options.end;
-  const elapsedMs = session.elapsed(t);
-  const fixed = end.kind === "text" || end.kind === "words";
-  const total = fixed ? session.words.length : null;
-  let progress = 0;
-  if (end.kind === "time") progress = Math.min(1, elapsedMs / (end.seconds * 1000));
-  else if (total) progress = Math.min(1, session.wordIndex / total);
-  return {
-    elapsedMs,
-    remainingMs: end.kind === "time" ? Math.max(0, end.seconds * 1000 - elapsedMs) : null,
-    wpm: stats.wpm,
-    accuracy: stats.accuracy,
-    wordsDone: session.wordIndex,
-    wordsTotal: total,
-    progress,
-  };
-}
-
+/** A field that takes typing of its own. */
 function isEditable(el: Element | null): boolean {
   if (!el || el === document.body) return false;
   const tag = el.tagName;
-  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || tag === "BUTTON" || tag === "A" || (el as HTMLElement).isContentEditable;
+  return tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || (el as HTMLElement).isContentEditable;
+}
+
+/** A button or link: Enter and Space press it, and it has no use for any other key. */
+function isPressable(el: Element | null): boolean {
+  return el !== null && (el.tagName === "BUTTON" || el.tagName === "A");
 }
 
 /**
@@ -110,6 +87,7 @@ export function TypingArea({
   onStart,
   onLive,
   onKeystroke,
+  onErase,
   lines = 3,
   blind,
   focusMode,
@@ -123,15 +101,18 @@ export function TypingArea({
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const surfaceRef = useRef<TypingSurface | null>(null);
   const [focused, setFocused] = useState(true);
+  const [capsNote, setCapsNote] = useState(false);
+  /** Mirrors `capsNote` for the key handlers, so the state is set only when it changes. */
+  const capsShown = useRef(false);
 
   const caret = useSettings((s) => s.caret);
   const blindSetting = useSettings((s) => s.blind);
   const isBlind = blind ?? blindSetting;
 
   // Latest callbacks, so the input handlers never need to be re-attached.
-  const cb = useRef({ onFinish, onStart, onLive, onKeystroke, focusMode });
+  const cb = useRef({ onFinish, onStart, onLive, onKeystroke, onErase, focusMode });
   useEffect(() => {
-    cb.current = { onFinish, onStart, onLive, onKeystroke, focusMode };
+    cb.current = { onFinish, onStart, onLive, onKeystroke, onErase, focusMode };
   });
 
   useImperativeHandle(ref, () => ({ focus: () => inputRef.current?.focus({ preventScroll: true }) }), []);
@@ -156,8 +137,22 @@ export function TypingArea({
     let lastCode: string | undefined;
     let shift: "left" | "right" | undefined;
     const held = { left: false, right: false };
+    /** True between compositionstart and compositionend. */
+    let composing = false;
     /** What the IME composition held after the last input event. */
     let composed = "";
+    /** Caps Lock, as the last key event reported it. */
+    let capsLock = false;
+
+    const showCapsNote = (on: boolean) => {
+      if (capsShown.current === on) return;
+      capsShown.current = on;
+      setCapsNote(on);
+    };
+    const readCapsLock = (e: KeyboardEvent) => {
+      capsLock = e.getModifierState?.("CapsLock") ?? false;
+      if (!capsLock) showCapsNote(false);
+    };
 
     const now = () => performance.now();
     const meta = (): KeyMeta => ({ code: lastCode, shift });
@@ -200,6 +195,9 @@ export function TypingArea({
       const last = session.log.at(-1);
       const wrong = u.blocked || (last !== undefined && (last.type === "char" || last.type === "sep") && !last.correct);
       playKey(getSettings(), wrong);
+      // The right key, but Caps Lock gave the capital for a small letter (or the other way round).
+      const caseOnly = expectedBefore !== null && typed !== expectedBefore && typed.toLowerCase() === expectedBefore.toLowerCase();
+      if (wrong && capsLock && caseOnly) showCapsNote(true);
       cb.current.onKeystroke?.({
         typed,
         expected: expectedBefore,
@@ -224,9 +222,11 @@ export function TypingArea({
       const u = session.backspace(now(), word);
       if (!u.accepted) return;
       surface.update(u);
+      cb.current.onErase?.(session.expected());
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      readCapsLock(e);
       if (e.code === "ShiftLeft") held.left = true;
       if (e.code === "ShiftRight") held.right = true;
       if (e.code === "ShiftLeft" || e.code === "ShiftRight") {
@@ -260,6 +260,7 @@ export function TypingArea({
     };
 
     const onKeyUp = (e: KeyboardEvent) => {
+      readCapsLock(e);
       if (e.code === "ShiftLeft") held.left = false;
       if (e.code === "ShiftRight") held.right = false;
       if (!held.left && !held.right) shift = undefined;
@@ -310,15 +311,22 @@ export function TypingArea({
 
     const onInput = (e: Event) => {
       const ev = e as InputEvent;
-      if (ev.inputType === "insertCompositionText" || ev.isComposing) {
+      // Only while a composition is open. Firefox sends the committed text once more after
+      // compositionend, and typing that would type the word twice.
+      if (composing || ev.isComposing) {
         syncComposition(ev.data ?? "");
         return;
       }
       input.value = SENTINEL;
     };
 
+    const onCompositionStart = () => {
+      composing = true;
+    };
+
     const onCompositionEnd = (e: CompositionEvent) => {
       syncComposition(e.data ?? "");
+      composing = false;
       composed = "";
       input.value = SENTINEL;
     };
@@ -342,12 +350,14 @@ export function TypingArea({
       input.focus({ preventScroll: true });
     };
 
-    /** "Press any key to continue": a key pressed while nothing is focused returns to the text. */
+    /** "Press any key to continue": a key pressed away from the text returns to it, unless something else wants that key. */
     const onWindowKeyDown = (e: KeyboardEvent) => {
-      if (done || document.activeElement === input) return;
+      const active = document.activeElement;
+      if (done || active === input) return;
       if (e.ctrlKey || e.metaKey || e.altKey) return;
-      if (isEditable(document.activeElement)) return;
-      if (useUi.getState().paletteOpen) return;
+      if (isEditable(active)) return;
+      if (isPressable(active) && (e.key === "Enter" || e.key === " ")) return;
+      if (useUi.getState().paletteOpen || document.querySelector("dialog[open]")) return;
       if (e.key.length === 1 || e.key === "Enter") {
         e.preventDefault();
         input.focus({ preventScroll: true });
@@ -358,6 +368,7 @@ export function TypingArea({
     input.addEventListener("keyup", onKeyUp);
     input.addEventListener("beforeinput", onBeforeInput);
     input.addEventListener("input", onInput);
+    input.addEventListener("compositionstart", onCompositionStart);
     input.addEventListener("compositionend", onCompositionEnd);
     input.addEventListener("focus", onFocus);
     input.addEventListener("blur", onBlur);
@@ -373,6 +384,7 @@ export function TypingArea({
       input.removeEventListener("keyup", onKeyUp);
       input.removeEventListener("beforeinput", onBeforeInput);
       input.removeEventListener("input", onInput);
+      input.removeEventListener("compositionstart", onCompositionStart);
       input.removeEventListener("compositionend", onCompositionEnd);
       input.removeEventListener("focus", onFocus);
       input.removeEventListener("blur", onBlur);
@@ -407,6 +419,9 @@ export function TypingArea({
         rows={1}
       />
       <div ref={mountRef} aria-hidden />
+      <div role="status" className="text-center font-sans text-base text-main">
+        {capsNote && <p className="mt-2">Caps Lock is on. Press Caps Lock once to turn it off.</p>}
+      </div>
       {!focused && (
         <div className="pointer-events-none absolute inset-0 grid place-items-center text-center font-sans text-base text-text">
           Click here or press any key to continue

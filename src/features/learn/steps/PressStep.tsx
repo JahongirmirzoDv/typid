@@ -14,6 +14,7 @@ import {
   inFunctionRow,
   isBystander,
   isElsewhere,
+  isOtherShift,
   pressedName,
   targetOf,
   unmeasured,
@@ -58,7 +59,9 @@ export function PressStep({ step, ctx, onDone }: StepProps<PressStepDef>) {
         latest.current.moveOn();
         return;
       }
-      if (e.repeat || isBystander(e)) return;
+      // A Shift key is normally left alone, but not when the lesson is about telling the two apart.
+      const otherShift = isOtherShift(code, e.code) && !e.ctrlKey && !e.metaKey && !e.altKey;
+      if (e.repeat || (isBystander(e) && !otherShift)) return;
       e.preventDefault();
       if (e.code) setFlash({ code: e.code, correct: false, at: performance.now() });
       const pressed = pressedName(latest.current.ctx, e);

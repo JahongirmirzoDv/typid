@@ -137,8 +137,33 @@ describe("resultNotes", () => {
       "Page 12 of 142 is done. Your bookmark is saved.",
     ]);
     expect(notes("books", run("ab cd", "ab cd"), { book: { page: 141, pages: 142, last: true } })).toEqual([
-      "That was the last page. You have typed the whole book.",
+      "That was the last page. You have reached the end of the book.",
     ]);
+  });
+
+  it("says which pages of a book the story jumps over next", () => {
+    // Page 60 (index 59) is done and index 60 is left out: the next page to type is 62.
+    expect(notes("books", run("ab cd", "ab cd"), { book: { page: 59, pages: 142, last: false, leftOut: [60] } })).toEqual([
+      "Page 60 of 142 is done. Your bookmark is saved.",
+      "Page 61 is left out: it has words that are offensive today.",
+    ]);
+    expect(notes("books", run("ab cd", "ab cd"), { book: { page: 59, pages: 142, last: false, leftOut: [] } })).toEqual([
+      "Page 60 of 142 is done. Your bookmark is saved.",
+    ]);
+  });
+
+  it("does not call a page the last one when the pages after it are left out", () => {
+    expect(notes("books", run("ab cd", "ab cd"), { book: { page: 353, pages: 355, last: true, leftOut: [354] } })).toEqual([
+      "Page 355 is left out: it has words that are offensive today.",
+      "You have reached the end of the book.",
+    ]);
+  });
+
+  it("never claims that a whole book was typed: some pages are left out", () => {
+    for (const last of [true, false]) {
+      const lines = notes("books", run("ab cd", "ab cd"), { book: { page: 141, pages: 142, last } });
+      expect(lines.join(" ")).not.toMatch(/whole book|every page/i);
+    }
   });
 
   it("counts the words right by ear and from memory", () => {

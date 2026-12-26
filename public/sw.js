@@ -3,7 +3,7 @@
  * and it is built so that a learner never gets a stale or a broken page.
  *
  * Written by hand and served as it stands. The only build step is
- * scripts/stamp-sw.mjs, which fills in the two lines marked "stamp" below
+ * scripts/stamp-sw.mjs, which fills in the three lines marked "stamp" below
  * after `next build`. The page's side lives in src/features/shell/Offline.tsx.
  *
  * WHAT HAPPENS TO A REQUEST
@@ -14,13 +14,29 @@
  *   our other files (books, icons)     stale-while-revalidate
  *   another site, or anything but GET  not touched, never cached
  *
- *   A page asked for offline that was never stored: go to the stored home page.
+ *   A page asked for offline that is not stored: a short note that says so,
+ *   with a link to the home page. Never another page in its place.
+ *
+ * WHAT IS STORED, AND WHEN
+ *
+ *   at install             the home page and the files it needs (PRECACHE).
+ *                          All of them or none, so the list is kept short.
+ *   after the first visit  what that page loaded before there was a worker.
+ *                          The page hands over the list (WARM).
+ *   in the background      every other page, and every hashed script, style
+ *                          and font (LATER). This starts once the first page
+ *                          has handed over its list, and again at each page
+ *                          load the network answers, until nothing is missing.
+ *                          From then on the whole site opens offline.
+ *   as the learner goes    whatever a page asks for: page data, books.
  *
  * WHY A STORED PAGE CANNOT BREAK
  *
  *   1. A page and the hashed files it loads are stored in the same cache, and
  *      a cache is only ever deleted whole. So a stored page always finds the
- *      scripts and styles it was built with.
+ *      scripts and styles it was built with. When the worker fetches a page
+ *      by itself, with no browser loading it, it stores the files the page
+ *      names first, and the page only when it holds them all.
  *   2. Only complete, successful answers are stored (status 200, not a
  *      redirect), and never a page of HTML in the place of a script or style.
  *   3. There is one cache per build stamp. A new build never reads an old
@@ -59,7 +75,8 @@
  *      agrees if that tab is the one open tab, and the page only asks if it
  *      is online and nobody is typing.) B activates, deletes typid-A, claims
  *      the tab, and the page reloads itself once. That load is answered by B
- *      from the network and stored in typid-B. Everything is B from here on.
+ *      from the network and stored in typid-B, and B starts to fetch the rest
+ *      of the site into typid-B. Everything is B from here on.
  *
  *   If the learner does neither, B takes over when the last tab closes: the
  *   browser's own rule.
@@ -73,11 +90,13 @@
  *   only the home page.
  */
 
-// The next two lines are rewritten by scripts/stamp-sw.mjs. Keep each on one line.
+// The next three "const" lines are rewritten by scripts/stamp-sw.mjs. Keep each on one line.
 // stamp: a fingerprint of the build. A new one means a new worker and a new cache.
 const BUILD = "dev";
 // stamp: site paths stored at install: the home page and the files it needs.
 const PRECACHE = ["/"];
+// stamp: site paths stored afterwards, in the background: every other page and hashed file.
+const LATER = [];
 
 const PREFIX = "typid-";
 const CACHE = PREFIX + BUILD;
@@ -119,6 +138,16 @@ function cacheKeyFor(url, mode) {
   return key.href;
 }
 
+// The hashed scripts, styles and fonts a page of HTML names, once each. This
+// one is a copy of assetsIn in scripts/stamp-sw.mjs, and offline.test.ts holds
+// the two to the same answer. Scripts marked "nomodule" are for browsers too
+// old to run a service worker.
+function filesIn(html) {
+  const modern = html.replace(/<script\b[^>]*\snomodule\b[^>]*>/gi, "");
+  const found = modern.match(/\/_next\/static\/[^"'\\\s<>?#&)]+/g) || [];
+  return [...new Set(found.filter((path) => /\.(?:js|css|woff2)$/.test(path)))];
+}
+
 // ---------------------------------------------------------------------------
 // Storing
 // ---------------------------------------------------------------------------
@@ -136,6 +165,52 @@ function storable(response, hashed) {
 // the learner should see, so a failed write is dropped.
 function store(event, cache, key, response, hashed) {
   if (storable(response, hashed)) event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+}
+
+// The rest of this part is for what the worker fetches by itself, with no
+// page waiting for the answer: the list a first page hands over (warm) and
+// the rest of the site (fill).
+
+// This build's cache, and what it holds: a stored address maps to true, one
+// being fetched right now to the promise of its outcome.
+async function openShelf() {
+  const cache = await caches.open(CACHE);
+  const held = new Map();
+  for (const request of await cache.keys()) held.set(request.url, true);
+  return { cache, held };
+}
+
+// Fetches one of our files into the cache unless it is there, and says
+// whether the cache holds it in the end. Asked twice for the same file, it
+// fetches once. `how` is the request's cache mode: "reload" goes past the
+// browser's own cache. When the request fails outright (no connection, or a
+// full disk) the returned promise fails, and the file can be tried again.
+function keep(shelf, url, mode, how) {
+  const strategy = strategyFor({ method: "GET", url, origin: ORIGIN, mode });
+  if (strategy === "bypass") return false;
+  const key = cacheKeyFor(url, mode);
+  if (!shelf.held.has(key)) {
+    const outcome = fetchAndKeep(shelf, url, key, strategy === "cache-first", how).catch((failure) => {
+      shelf.held.delete(key);
+      throw failure;
+    });
+    shelf.held.set(key, outcome);
+  }
+  return shelf.held.get(key);
+}
+
+async function fetchAndKeep(shelf, url, key, hashed, how) {
+  const response = await fetch(new Request(url, { cache: how }));
+  if (!storable(response, hashed)) return false;
+  if ((response.headers.get("content-type") || "").includes("text/html")) {
+    // A page. No browser is loading it, so nothing else will fetch its files:
+    // store those first, and the page only when all of them are here.
+    const files = filesIn(await response.clone().text());
+    const kept = await Promise.all(files.map((path) => keep(shelf, ORIGIN + path, "cors", "default")));
+    if (!kept.every(Boolean)) return false;
+  }
+  await shelf.cache.put(key, response);
+  return true;
 }
 
 // ---------------------------------------------------------------------------
@@ -171,7 +246,7 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("message", (event) => {
   const message = event.data || {};
   if (message.type === "SKIP_WAITING") event.waitUntil(takeOver(message.ifAlone));
-  if (message.type === "WARM") event.waitUntil(warm(message.page, message.urls));
+  if (message.type === "WARM") event.waitUntil(warm(message.page, message.urls).then(fill));
 });
 
 // The only place skipWaiting is called. Without ifAlone the learner pressed
@@ -188,24 +263,66 @@ async function takeOver(ifAlone) {
 // A first-time visitor's page loaded before this worker existed, so nothing
 // it fetched went past us. The page sends its address and the list of what it
 // loaded; store whatever is not here yet, so that page works offline at once.
+// The list also has the pages behind the links on screen, which Next's router
+// asked about. Those are stored like any page the worker fetches by itself:
+// with their files or not at all.
 async function warm(page, urls) {
-  const cache = await caches.open(CACHE);
+  const shelf = await openShelf();
   const wanted = [[page, "navigate"]].concat((Array.isArray(urls) ? urls : []).map((url) => [url, "cors"]));
   await Promise.all(
     wanted.map(async ([url, mode]) => {
       if (typeof url !== "string") return;
-      const strategy = strategyFor({ method: "GET", url, origin: ORIGIN, mode });
-      if (strategy === "bypass") return;
-      const key = cacheKeyFor(url, mode);
-      if (await cache.match(key, BY_URL)) return;
       try {
-        const response = await fetch(url);
-        if (storable(response, strategy === "cache-first")) await cache.put(key, response);
+        await keep(shelf, url, mode, "default");
       } catch {
         // Offline already, or the disk is full: there is nothing to add.
       }
     }),
   );
+}
+
+// Stores the rest of the site: whatever is in LATER and not in the cache yet,
+// a few requests at a time so a page that is loading is not held up. Pages
+// are fetched past the browser's own cache, like the home page at install.
+// It gives up at the first request that fails outright, since that means the
+// connection has gone, and after a few answers that cannot be stored, since
+// then the host is serving something other than this build. What is left is
+// fetched at a later page load. (The browser may also stop the worker before
+// a long list is done. The same holds then: nothing stored is lost, and the
+// next run fetches the rest.)
+const AT_A_TIME = 4;
+const GIVE_UP_AFTER = 5;
+let filling = null;
+
+function fill() {
+  if (!filling && LATER.length) {
+    filling = fetchTheRest()
+      .catch(() => {})
+      .then(() => {
+        filling = null;
+      });
+  }
+  return filling || Promise.resolve();
+}
+
+async function fetchTheRest() {
+  const shelf = await openShelf();
+  const queue = LATER.map((path) => new URL(path, ORIGIN).href).filter((url) => !shelf.held.has(url));
+  let refused = 0;
+  let going = true;
+  const fetchInTurn = async () => {
+    while (going && queue.length) {
+      const url = queue.shift();
+      const hashed = strategyFor({ method: "GET", url, origin: ORIGIN, mode: "cors" }) === "cache-first";
+      try {
+        const kept = await (hashed ? keep(shelf, url, "cors", "default") : keep(shelf, url, "navigate", "reload"));
+        if (!kept && ++refused >= GIVE_UP_AFTER) going = false;
+      } catch {
+        going = false;
+      }
+    }
+  };
+  await Promise.all(Array.from({ length: AT_A_TIME }, fetchInTurn));
 }
 
 // ---------------------------------------------------------------------------
@@ -230,19 +347,56 @@ async function networkFirst(event, key) {
   try {
     const response = await fetch(event.request);
     store(event, cache, key, response, false);
+    // A page has come from the network, so there is a connection: the moment
+    // to fetch whatever the cache still lacks.
+    if (event.request.mode === "navigate") event.waitUntil(fill());
     return response;
   } catch (offline) {
     const stored = await cache.match(key, BY_URL);
     if (stored) return stored;
-    // A page never opened before. Send the learner to the stored home page
-    // rather than answering with its HTML here: Next would then show the
-    // home page under this page's address and remember that pairing.
+    // A page that is not stored. Say so, as long as the home page the note
+    // links to is here. Not the home page's HTML in its place: Next would
+    // show the typing test under this page's address and remember that
+    // pairing. And not a redirect to it: the learner would get the typing
+    // test with no word about the page they asked for.
     if (event.request.mode === "navigate" && key !== HOME && (await cache.match(HOME, BY_URL))) {
-      return Response.redirect(HOME, 302);
+      return notSaved();
     }
     // Page data never fetched before: fail, and Next does a full page load.
     throw offline;
   }
+}
+
+// The note for a page that is not stored. It is whole in itself: no script,
+// style or font to fetch, and nothing of Next's. The address stays the one
+// the learner asked for, so a reload with a connection brings the real page.
+const NOT_SAVED = `<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Not saved yet &middot; Typid</title>
+<style>
+:root { color-scheme: light dark; }
+body { max-width: 32rem; margin: 0 auto; padding: 20vh 1.5rem 0; font: 1.125rem/1.6 system-ui, sans-serif; }
+h1 { font-size: 1.5rem; }
+</style>
+</head>
+<body>
+<main>
+<h1>You are offline</h1>
+<p>This page is not saved on this device yet. Connect to the internet and open it once.</p>
+<p><a href="/">Go to the typing test</a></p>
+</main>
+</body>
+</html>
+`;
+
+function notSaved() {
+  return new Response(NOT_SAVED, {
+    status: 503,
+    headers: { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" },
+  });
 }
 
 // Hashed build files. The name is a hash of the contents, so a stored copy

@@ -43,6 +43,20 @@ describe("themes", () => {
     expect(contrast(c.text, c.sub)).toBeGreaterThanOrEqual(1.8);
   });
 
+  // The accent is small text too: the chosen option of a segmented control sits on
+  // surface-2, and links and labels sit on cards (surface), at 12 to 14 px. Small
+  // text needs WCAG AA (4.5); the 3 above is only enough for the caret and big marks.
+  // The light themes are the tight ones. By hand, (lighter + 0.05) / (darker + 0.05)
+  // with the luminance of surface-2 over the luminance of the accent:
+  //   Paper  #e0dac9 0.7021, #8f4a0c 0.1076 -> 0.7521 / 0.1576 = 4.77
+  //   Sand   #d9ccb1 0.6111, #854312 0.0904 -> 0.6611 / 0.1404 = 4.71
+  //   Chalk  #dbe1e7 0.7468, #235dbc 0.1182 -> 0.7968 / 0.1682 = 4.74
+  it.each(THEMES.map((t) => [t.id, t] as const))("%s accent reads as small text on panels", (_id, t) => {
+    const c = t.colors;
+    expect(contrast(c.main, c.surface)).toBeGreaterThanOrEqual(4.5);
+    expect(contrast(c.main, c.surface2)).toBeGreaterThanOrEqual(4.5);
+  });
+
   it.each(THEMES.map((t) => [t.id, t] as const))("%s finger colours stand out from the background", (_id, t) => {
     for (const f of Object.values(t.fingers)) expect(contrast(f, t.colors.bg)).toBeGreaterThanOrEqual(3);
   });

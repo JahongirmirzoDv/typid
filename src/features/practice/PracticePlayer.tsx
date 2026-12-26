@@ -21,8 +21,8 @@ import { useHydrated } from "@/lib/useHydrated";
 import { forgiveMissedWord, getBookmark, getValue, localDay, setBookmark, setValue } from "@/store/db";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink, EmptyState, toast } from "@/ui";
-import { pageAfter, pageBefore, pageToType, parseBook } from "./books";
-import { defaultOptions, resultModeId, sanitizeOptions } from "./catalog";
+import { leftOutBefore, leftOutNote, pageAfter, pageBefore, pageToType, parseBook } from "./books";
+import { SLOW_MISSED_RESULT, defaultOptions, resultModeId, sanitizeOptions } from "./catalog";
 import { DAILY_KEY, dailyStreak, recordDaily, sanitizeDaily, type DailyLog, type DailyResult } from "./daily";
 import { splitParts } from "./merge";
 import { getMode } from "./modes";
@@ -47,7 +47,7 @@ interface Shown {
   pace?: Pace;
   forgiven?: number;
   daily?: { counted: boolean; streak: number; today: DailyResult | null };
-  book?: { page: number; pages: number; last: boolean };
+  book?: { page: number; pages: number; last: boolean; leftOut: number[] };
 }
 
 /** The book that is open: its pages and the page being typed (`null` once every page is done). */
@@ -102,7 +102,8 @@ function typeLabel(mode: PracticeMode, options: Readonly<Record<string, string>>
 /**
  * Runs one practice mode: its options above the text, the text itself, and
  * the shared result screen when the run is over. Every finished run is saved
- * once, as kind "practice" and mode "practice-<id>".
+ * once, as kind "practice" and mode "practice-<id>"; a run of slow and missed
+ * words started from a result screen is saved under an id of its own.
  */
 export function PracticePlayer({ id }: { id: string }) {
   const mode = getMode(id);
@@ -353,7 +354,12 @@ function Player({ mode }: { mode: PracticeMode }) {
     if (normal && mode.id === "books" && openBook && openBook.page !== null && !run.failed) {
       // The bookmark moves on as soon as the page is done, whatever is pressed next.
       const after = pageAfter(openBook.id, openBook.page, openBook.pages.length);
-      shown.book = { page: openBook.page, pages: openBook.pages.length, last: after === null };
+      shown.book = {
+        page: openBook.page,
+        pages: openBook.pages.length,
+        last: after === null,
+        leftOut: leftOutBefore(openBook.id, after ?? openBook.pages.length),
+      };
       jobs.push(
         setBookmark(openBook.id, after ?? openBook.pages.length, at).catch(() =>
           toast("Your bookmark could not be saved on this device.", "error"),
@@ -386,7 +392,7 @@ function Player({ mode }: { mode: PracticeMode }) {
     jobs.push(
       completeRun({
         kind: "practice",
-        mode: resultModeId(normal ? mode.id : "own-text"),
+        mode: normal ? resultModeId(mode.id) : SLOW_MISSED_RESULT,
         run,
         info: normal ? built.info : { source: "slow and missed words" },
         at,
@@ -445,8 +451,10 @@ function Player({ mode }: { mode: PracticeMode }) {
     stage = null;
   } else if (!plan.parts && !plan.stream) {
     const finishedBook = openBook !== null && openBook.page === null;
+    const leftOutAtEnd = openBook ? leftOutNote(leftOutBefore(openBook.id, openBook.pages.length)) : "";
     stage = finishedBook ? (
-      <EmptyState title="You have typed every page of this book">
+      <EmptyState title="You have reached the end of this book">
+        {leftOutAtEnd && <p className="mb-2">{leftOutAtEnd}</p>}
         <p className="mb-4">Pick another book above, or start this one again.</p>
         <Button variant="primary" onClick={() => goToPage(pageToType(openBook.id, 0, openBook.pages.length))}>
           Start again from page 1
@@ -491,8 +499,17 @@ function Player({ mode }: { mode: PracticeMode }) {
     );
   }
 
+  const page = openBook?.page ?? null;
+  const before = openBook && page !== null ? pageBefore(openBook.id, page) : null;
+  const after = openBook && page !== null ? pageAfter(openBook.id, page, openBook.pages.length) : null;
+
   let note = !result && plan && !extra ? (plan.built.note ?? "") : "";
   if (extra && !result) note = "Your slow and missed words, three times each.";
+  if (openBook && page !== null && !extra && !result) {
+    // Where the story jumps, say so: the pages left out before this one, and after it at the end of the book.
+    const gaps = [leftOutBefore(openBook.id, page), after === null ? leftOutBefore(openBook.id, openBook.pages.length) : []];
+    note = gaps.map(leftOutNote).filter(Boolean).join(" ");
+  }
   if (isDaily && dailyLog && !result) {
     const today = dailyLog[localDay(seed.now)];
     const streak = dailyStreak(dailyLog, localDay(seed.now));
@@ -501,10 +518,6 @@ function Player({ mode }: { mode: PracticeMode }) {
       ? `Today's counted result: ${Math.round(today.wpm)} wpm at ${Math.floor(today.accuracy)}%. You have played ${days}. Type it again for practice.`
       : `${note}${streak > 0 ? ` You have played ${days}.` : ""}`;
   }
-
-  const page = openBook?.page ?? null;
-  const before = openBook && page !== null ? pageBefore(openBook.id, page) : null;
-  const after = openBook && page !== null ? pageAfter(openBook.id, page, openBook.pages.length) : null;
 
   return (
     <div className="flex flex-1 flex-col pb-12">

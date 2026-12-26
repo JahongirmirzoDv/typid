@@ -1,5 +1,5 @@
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { newKnowledge, recordFinger } from "@/engine/mastery";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
@@ -13,9 +13,11 @@ import {
   getPairStats,
   importData,
   learnFromRun,
+  listTexts,
   recentResults,
   saveRun,
   saveScore,
+  saveText,
   topScores,
   updateKnowledge,
   wipeData,
@@ -32,6 +34,10 @@ function finishedRun(text: string, keys: string) {
 
 beforeEach(async () => {
   await wipeData();
+});
+
+afterEach(() => {
+  vi.unstubAllGlobals();
 });
 
 describe("saveRun", () => {
@@ -76,6 +82,38 @@ describe("saveRun", () => {
   });
 });
 
+// A page opened over plain http (a phone on the home network, say) has no crypto.randomUUID:
+// browsers offer it only on https and localhost. crypto.getRandomValues is there everywhere.
+describe("on a plain http page, without crypto.randomUUID", () => {
+  const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+  beforeEach(() => {
+    const real = globalThis.crypto;
+    vi.stubGlobal("crypto", { getRandomValues: <T extends ArrayBufferView>(a: T) => real.getRandomValues(a as never) as T });
+  });
+
+  it("still saves results, each under its own id", async () => {
+    expect(typeof (globalThis.crypto as Partial<Crypto>).randomUUID).toBe("undefined");
+    const a = finishedRun("cat dog", "cat dog");
+    const first = await saveRun({ kind: "test", mode: "words-10", stats: a.stats, at: NOON, day: "2026-12-26" });
+    const second = await saveRun({ kind: "test", mode: "words-10", stats: a.stats, at: NOON + 1000, day: "2026-12-26" });
+    expect(first.id).toMatch(UUID);
+    expect(second.id).toMatch(UUID);
+    expect(second.id).not.toBe(first.id);
+    expect(await recentResults({})).toHaveLength(2);
+    expect((await getDays())[0].runs).toBe(2);
+  });
+
+  it("still saves game scores and the learner's own texts", async () => {
+    const score = await saveScore("word-rain", 120, NOON);
+    const text = await saveText({ title: "Mine", text: "my own words" }, NOON);
+    expect(score.id).toMatch(UUID);
+    expect(text.id).toMatch(UUID);
+    expect(await topScores("word-rain", 5)).toHaveLength(1);
+    expect((await listTexts()).map((t) => t.title)).toEqual(["Mine"]);
+  });
+});
+
 describe("learnFromRun", () => {
   it("updates per-key and per-pair statistics for the layout", async () => {
     const run = finishedRun("cat", "cat");
@@ -100,6 +138,17 @@ describe("learnFromRun", () => {
     await learnFromRun(run.record, run.stats, "qwerty", NOON);
     await learnFromRun(run.record, run.stats, "qwerty", NOON + 1);
     expect(await getMissedWords()).toEqual([{ word: "cat", count: 2, lastAt: NOON + 1 }]);
+  });
+
+  // Finger drills, number drills and code are not words: "My missed words" must not fill up with them.
+  it("leaves the missed words alone when the run's text was not real words", async () => {
+    const real = finishedRun("cat dog", "cxt dog");
+    await learnFromRun(real.record, real.stats, "qwerty", NOON);
+    const drill = finishedRun("aqq 718*45 zaq", "aqx 718*4x zaq");
+    await learnFromRun(drill.record, drill.stats, "qwerty", NOON + 1, { missedWords: false });
+    expect(await getMissedWords()).toEqual([{ word: "cat", count: 1, lastAt: NOON }]);
+    // The keystrokes still count. "z" came up in the drill only: one press, right the first time.
+    expect((await getKeyStats("qwerty")).z).toMatchObject({ n: 1, emaErr: 0 });
   });
 });
 

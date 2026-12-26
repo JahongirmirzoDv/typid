@@ -153,7 +153,9 @@ export function Result({
           <span className="font-sans text-base">{meta.typeLabel}</span>
         </Small>
         <Small label="raw">
-          <Tip text="Raw speed counts every key you pressed, right or wrong.">{Math.round(stats.raw)}</Tip>
+          <Tip text="Raw speed counts every character left on the line, right or wrong. Letters you deleted are not counted.">
+            {Math.round(stats.raw)}
+          </Tip>
         </Small>
         <Small label="characters">
           <Tip text="Correct, incorrect, extra and missed characters, in that order.">

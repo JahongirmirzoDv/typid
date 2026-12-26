@@ -4,7 +4,7 @@
  * in a unit. Pure functions only, so every rule here is tested without a browser.
  */
 import { STAR_ACCURACY, type StageId, type Step } from "@/content/curriculum/types";
-import type { LogEvent, SessionRecord, Stats } from "@/engine/types";
+import { DEFAULT_OPTIONS, type LogEvent, type SessionRecord, type Stats } from "@/engine/types";
 
 export type Stars = 0 | 1 | 2 | 3;
 export type StepKind = Step["kind"];
@@ -93,6 +93,21 @@ export interface StepResult {
   wpm: number | null;
   /** False only for a key check that was not passed. */
   passed: boolean;
+  /** Time spent on the step, in milliseconds. The lesson player adds it when the learner moves on. */
+  ms?: number;
+}
+
+/**
+ * The keystrokes of a typed step as its score counts them. A capital made with
+ * the wrong Shift key printed the right character, but which hand holds Shift
+ * is what is being taught, so each one counts as a slip.
+ */
+export function typedScore(
+  keystrokes: { correct: number; incorrect: number },
+  wrongShift = 0,
+): { correct: number; total: number } {
+  const slips = Math.min(keystrokes.correct, Math.max(0, wrongShift));
+  return { correct: keystrokes.correct - slips, total: keystrokes.correct + keystrokes.incorrect };
 }
 
 /** Right answers as a percentage with two decimals; null when nothing was measured. */
@@ -199,6 +214,15 @@ export function reviewAnswers(
   return out;
 }
 
+/**
+ * The keys a round of place or finger questions got wrong on the first try,
+ * each once, in the order they were asked. A forgotten key goes back to the
+ * start of its timed reviews.
+ */
+export function missedFirstTime(first: readonly { key: string; correct: boolean }[]): string[] {
+  return [...new Set(first.filter((f) => !f.correct).map((f) => f.key))];
+}
+
 // ------------------------------------------------------------ quiz order
 
 /**
@@ -255,13 +279,58 @@ export interface SavedRun {
   failed: boolean;
 }
 
+/** The most one step adds to the time of a unit with no typing: a page left open is not practice. */
+export const STEP_MAX_MS = 180_000;
+
+/**
+ * A unit that had no typing to save (the keyboard tour, the editing keys),
+ * written as a finished run so `completeRun` can count it towards the day's
+ * practice, XP and the streak. It is not a speed test: WPM is 0, the accuracy
+ * is the share of answers that were right first time (100 when nothing was
+ * asked), and the time is the time spent on the steps, each one capped at
+ * `STEP_MAX_MS`. There is no keystroke log for the per-key statistics.
+ */
+export function unitRun(results: readonly StepResult[]): SavedRun {
+  let durationMs = 0;
+  let correct = 0;
+  let total = 0;
+  for (const r of results) {
+    const ms = typeof r.ms === "number" && Number.isFinite(r.ms) ? r.ms : 0;
+    durationMs += Math.min(STEP_MAX_MS, Math.max(0, Math.round(ms)));
+    correct += r.correct;
+    total += r.total;
+  }
+  const wrong = Math.max(0, total - correct);
+  const stats: Stats = {
+    wpm: 0,
+    raw: 0,
+    accuracy: accuracyOf(correct, total) ?? 100,
+    consistency: null,
+    durationMs,
+    chars: { correct, incorrect: wrong, extra: 0, missed: 0 },
+    keystrokes: { correct, incorrect: wrong },
+    perSecond: [],
+    words: [],
+  };
+  const record: SessionRecord = {
+    words: [],
+    wordIndex: 0,
+    log: [],
+    options: DEFAULT_OPTIONS,
+    status: "finished",
+    startedAt: 0,
+    endedAt: durationMs,
+  };
+  return { record, stats, failed: false };
+}
+
 /** Where the learner is in a unit, and what they have done in it so far. */
 export interface Place {
   /** Index of the current step. */
   index: number;
   /** By step id. */
   results: Record<string, StepResult>;
-  /** Finished scored typing, by step id. */
+  /** Finished typing, by step id. */
   runs: Record<string, SavedRun>;
 }
 

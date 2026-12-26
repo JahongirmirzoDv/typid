@@ -1,5 +1,5 @@
 import { DATA_VERSION, exportData, importData, localDay, wipeData, type DataBackup } from "./db";
-import { DEFAULT_PROGRESS, PROGRESS_VERSION, useProgress } from "./progress";
+import { DEFAULT_PROGRESS, PROGRESS_VERSION, sanitizeProgress, useProgress } from "./progress";
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, useSettings } from "./settings";
 
 /** Bump when the backup file's own shape changes. */
@@ -88,11 +88,20 @@ export async function downloadBackup(now: number): Promise<void> {
   useProgress.getState().patch({ lastBackupAt: now });
 }
 
-/** Replaces everything stored with the contents of a backup. */
+/**
+ * Replaces everything stored with the contents of a backup. The data goes in
+ * first: if it cannot be imported, nothing has changed at all.
+ */
 export async function restoreBackup(backup: Backup): Promise<void> {
-  useSettings.getState().replace((backup.settings ?? {}) as never);
-  useProgress.getState().replace(backup.progress ?? {});
   await importData(backup.data ?? { version: DATA_VERSION, tables: {} });
+  useSettings.getState().replace((backup.settings ?? {}) as never);
+  const progress = sanitizeProgress(backup.progress);
+  // The file is a backup itself, and it was put together before its own
+  // "last backup" could be written into it.
+  if (typeof backup.exportedAt === "number" && Number.isFinite(backup.exportedAt)) {
+    progress.lastBackupAt = backup.exportedAt;
+  }
+  useProgress.getState().replace(progress);
 }
 
 /** Erases all saved progress, history and settings. */

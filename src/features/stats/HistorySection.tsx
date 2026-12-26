@@ -225,6 +225,7 @@ export function HistorySection({ data }: { data: StatsData }) {
                   </tr>
                 )}
                 {shown.rows.map((r) => {
+                  const mode = modeLabel(r.kind, r.mode);
                   const chart = r.seconds && r.seconds.wpm.length > 0 ? r.seconds : null;
                   const expanded = open === r.id && chart !== null;
                   return (
@@ -232,8 +233,8 @@ export function HistorySection({ data }: { data: StatsData }) {
                       <tr className="border-t border-line">
                         <td className="whitespace-nowrap py-1.5 pr-4 font-mono tabular-nums text-sub">{formatDateTime(r.at)}</td>
                         <td className="py-1.5 pr-4 text-text">{kindLabel(r.kind)}</td>
-                        <td className="max-w-[14rem] truncate py-1.5 pr-4 font-mono text-text" title={r.mode}>
-                          {modeLabel(r.kind, r.mode)}
+                        <td className="max-w-[14rem] truncate py-1.5 pr-4 font-mono text-text" title={mode}>
+                          {mode}
                           {r.failed && <span className="ml-2 font-sans text-xs text-sub">ended early</span>}
                         </td>
                         <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-text">{Math.round(r.wpm)}</td>

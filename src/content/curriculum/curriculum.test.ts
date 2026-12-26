@@ -5,6 +5,7 @@ import { qwerty } from "@/content/layouts";
 import { STAGE_WORDS } from "@/content/phrases";
 import { FINGERS, PRINTABLE } from "@/content/types";
 import type { Token } from "@/engine/types";
+import { matchesGoal, parseMarked } from "@/features/editor-sim/marked";
 import { buildAllUnits, buildUnit, estimateMinutes } from "./build";
 import { UNIT_LIST } from "./meta";
 import { HAND_WRITTEN } from "./texts";
@@ -620,10 +621,71 @@ describe("capitals", () => {
     }
   });
 
+  it("types every new capital at least 25 times in its unit, 21 of them with the keyboard picture hidden", () => {
+    for (const u of [left, right]) {
+      const drills = typeSteps(u).filter((s) => s.purpose === "hintsOff");
+      expect(drills, u.id).toHaveLength(3);
+      for (const ch of u.newKeys) {
+        const count = (steps: TypeStep[]) => steps.reduce((n, s) => n + s.tokens.reduce((m, t) => m + t.text.split(ch).length - 1, 0), 0);
+        // Only presses made without the picture count towards the Fluency light: 3 drills of 7 are 21.
+        expect(count(drills), `${u.id} ${ch} in the drills`).toBe(21);
+        // With at least 2 in "Small and capital" and 2 names: 21 + 2 + 2 = 25.
+        expect(count(typeSteps(u)), `${u.id} ${ch}`).toBeGreaterThanOrEqual(25);
+      }
+    }
+  });
+
+  it("brings every capital back three times in a drill of its own, in two later units", () => {
+    for (const id of ["caps-sentences", "caps-review"]) {
+      const [drill] = typeSteps(unit(id)).filter((s) => s.title === "Every capital letter");
+      const typed = drill.tokens.map((t) => t.text);
+      // 26 capitals, 3 times each: 78 prompts.
+      expect(typed, id).toHaveLength(78);
+      for (const ch of "ABCDEFGHIJKLMNOPQRSTUVWXYZ") expect(typed.filter((t) => t === ch), `${id} ${ch}`).toHaveLength(3);
+      // Names for every capital follow in "Switching sides".
+      if (id === "caps-sentences") {
+        const [names] = typeSteps(unit(id)).filter((s) => s.title === "Switching sides");
+        const initials = new Set(names.tokens.map((t) => t.text[0]));
+        expect(initials.size).toBe(26);
+      }
+    }
+  });
+
   it("checks the Shift key wherever capitals are the point", () => {
     for (const id of ["caps-sentences", "caps-review", "caps-checkpoint"]) {
       expect(typeSteps(unit(id)).some((s) => s.shiftCheck === true), id).toBe(true);
     }
+  });
+});
+
+describe("the Shift check", () => {
+  /** True when typing the step takes a Shift key: it has a capital, or the upper character of a key. */
+  const hasShifted = (step: TypeStep) => step.tokens.some((t) => [...t.text].some((ch) => locate(qwerty, ch)?.shift === true));
+  const offThePad = units.filter((u) => u.stage !== "numpad");
+
+  it("is on in every typing step with a character that needs Shift", () => {
+    const shifted = offThePad.flatMap(typeSteps).filter(hasShifted);
+    // Capitals, punctuation, symbols and code: most of the course from stage 4 on.
+    expect(shifted.length).toBeGreaterThan(150);
+    for (const step of shifted) expect(step.shiftCheck, `${step.id} ${step.title}`).toBe(true);
+  });
+
+  it("is on wherever a punctuation or symbol unit practises a new key that needs Shift", () => {
+    const shiftedKey = (ch: string) => locate(qwerty, ch)?.shift === true;
+    const taught = offThePad.filter((u) => u.kind === "keys" && u.newKeys.some(shiftedKey));
+    // ? : " ! and the seven symbol units.
+    expect(taught.map((u) => u.id)).toHaveLength(10);
+    for (const u of taught) {
+      const about = typeSteps(u).filter((s) => s.focus.some(shiftedKey) && hasShifted(s));
+      expect(about.length, u.id).toBeGreaterThanOrEqual(5);
+      for (const step of about) expect(step.shiftCheck, `${step.id} ${step.title}`).toBe(true);
+    }
+  });
+
+  it("is left off on the number pad, where + and * are keys of their own", () => {
+    const pad = units.filter((u) => u.stage === "numpad").flatMap(typeSteps);
+    expect(pad.some(hasShifted)).toBe(true);
+    for (const step of pad) expect(step.shiftCheck, step.id).toBeUndefined();
   });
 });
 
@@ -681,6 +743,43 @@ describe("editing keys", () => {
     expect(chord("Mod", "Delete")).toBe(true);
     // Ctrl and Cmd are never written out: "Mod" stands for whichever the device has.
     for (const task of allTasks) for (const key of task.keys) expect(key).not.toMatch(/^(ctrl|cmd|control|command)$/i);
+  });
+
+  /** True when the task lists the shortcut `held` + `key`, such as Mod + Z. */
+  const hasChord = (task: EditorStep["tasks"][number], held: string, key: string) =>
+    task.keys.some((k, i) => k === held && task.keys[i + 1] === key);
+  const cursorAtEnd = (text: string) => ({ text, selectionStart: text.length, selectionEnd: text.length });
+
+  it("finishes a task that ends with undo wherever undo leaves the cursor", () => {
+    // Delete, then undo: the text is back as it started, so only the text can be judged.
+    const undone = allTasks.filter((t) => hasChord(t, "Mod", "Z") && parseMarked(t.start).text === parseMarked(t.goal).text);
+    expect(undone.length).toBeGreaterThanOrEqual(1);
+    for (const task of undone) {
+      const { text } = parseMarked(task.goal);
+      // Chromium selects the text that undo brings back; other browsers put the cursor after it.
+      expect(matchesGoal({ text, selectionStart: 0, selectionEnd: text.length }, task.goal), task.goal).toBe(true);
+      expect(matchesGoal(cursorAtEnd(text), task.goal), task.goal).toBe(true);
+      // The start matches the goal as well, so the practice box counts it only after the text has changed:
+      // moving the cursor is not enough.
+      expect(matchesGoal(parseMarked(task.start), task.goal), task.goal).toBe(true);
+      expect(task.explain, task.goal).not.toMatch(/cursor/i);
+    }
+  });
+
+  it("leaves the redo task unfinished until undo and redo have had their turn", () => {
+    const redo = allTasks.filter((t) => hasChord(t, "Mod", "Y"));
+    expect(redo).toHaveLength(1);
+    const [task] = redo;
+    // What the task asks for, in order: add eggs, undo, redo, then add tea.
+    expect(task.explain).toMatch(/eggs.*undo.*redo.*tea/i);
+    expect(parseMarked(task.start).text).toBe("Shopping: milk");
+    // With eggs typed the box is not at the goal yet, so it still takes undo and redo.
+    expect(matchesGoal(cursorAtEnd("Shopping: milk, eggs"), task.goal)).toBe(false);
+    // Undone, then redone: still not there.
+    expect(matchesGoal(cursorAtEnd("Shopping: milk"), task.goal)).toBe(false);
+    expect(matchesGoal(cursorAtEnd("Shopping: milk, eggs"), task.goal)).toBe(false);
+    // The last word finishes it.
+    expect(matchesGoal(cursorAtEnd("Shopping: milk, eggs, tea"), task.goal)).toBe(true);
   });
 
   it("explains why Shift is usually better than Caps Lock", () => {

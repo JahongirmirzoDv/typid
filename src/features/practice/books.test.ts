@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { BOOKS, FLAGGED_PAGES } from "@/content/books";
-import { isFlagged, pageAfter, pageBefore, pageToType, parseBook } from "./books";
+import { isFlagged, leftOutBefore, leftOutNote, pageAfter, pageBefore, pageToType, parseBook } from "./books";
 
 describe("book pages", () => {
   // Alice has pages 60 and 87 flagged.
@@ -45,6 +45,48 @@ describe("book pages", () => {
       expect(book, id).toBeDefined();
       for (const p of pages) expect(p).toBeLessThan(book!.pages);
     }
+  });
+});
+
+describe("pages that are left out", () => {
+  const alice = "alice-in-wonderland";
+
+  it("lists the skipped pages right before a page", () => {
+    // Alice: 60 is flagged, so the page after 59 is 61 and the story jumps over 60.
+    expect(leftOutBefore(alice, 61)).toEqual([60]);
+    expect(leftOutBefore(alice, 62)).toEqual([]);
+    expect(leftOutBefore(alice, 59)).toEqual([]);
+    expect(leftOutBefore(alice, 0)).toEqual([]);
+    // Frankenstein: 214 and 216 to 221 are flagged, 215 is not.
+    expect(leftOutBefore("frankenstein", 215)).toEqual([214]);
+    expect(leftOutBefore("frankenstein", 222)).toEqual([216, 217, 218, 219, 220, 221]);
+  });
+
+  it("lists the pages left out at the end of a book, asked with the page count", () => {
+    // Treasure Island has 355 pages (0 to 354). 354 is flagged, 353 is not.
+    expect(BOOKS.find((b) => b.id === "treasure-island")?.pages).toBe(355);
+    expect(leftOutBefore("treasure-island", 355)).toEqual([354]);
+    expect(leftOutBefore(alice, 142)).toEqual([]);
+  });
+
+  it("agrees with the step to the next page", () => {
+    for (const book of BOOKS) {
+      for (let page = 0; page < book.pages; page++) {
+        if (isFlagged(book.id, page)) continue;
+        const next = pageAfter(book.id, page, book.pages) ?? book.pages;
+        // Every page between two typed pages is a left-out one: next - page - 1 of them.
+        expect(leftOutBefore(book.id, next)).toHaveLength(next - page - 1);
+      }
+    }
+  });
+
+  it("says so in one plain line, with page numbers as the reader sees them", () => {
+    expect(leftOutNote([60])).toBe("Page 61 is left out: it has words that are offensive today.");
+    expect(leftOutNote([314, 315])).toBe("Pages 315 and 316 are left out: they have words that are offensive today.");
+    expect(leftOutNote([241, 242, 243, 244, 245, 246, 247])).toBe(
+      "Pages 242 to 248 are left out: they have words that are offensive today.",
+    );
+    expect(leftOutNote([])).toBe("");
   });
 });
 

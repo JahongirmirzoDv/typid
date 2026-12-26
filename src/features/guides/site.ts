@@ -3,20 +3,51 @@
  * and anything else that needs a full URL. Pure: no DOM, no clock.
  */
 import { GUIDES } from "@/content/guides";
+import { GAME_SLUGS } from "@/features/games/catalog";
+import { MODE_IDS } from "@/features/practice/catalog";
+import { EXERCISE_IDS } from "@/features/recall/exercises";
+
+/** The address the sitemap and robots.txt carry until the build is told the real one. No site lives there. */
+export const PLACEHOLDER_SITE_URL = "https://typid.example";
+
+/**
+ * The site's address as the build was given it, with no slash at the end, or
+ * the placeholder when it was given none. An address that is not a full web
+ * address stops the build: a sitemap with a broken address is worse than none.
+ */
+export function siteUrl(given: string | undefined): string {
+  const text = given?.trim() ?? "";
+  if (text === "") return PLACEHOLDER_SITE_URL;
+  let url: URL | null = null;
+  try {
+    url = new URL(text);
+  } catch {
+    // Not an address at all: refused below.
+  }
+  if (!url || !/^https?:$/.test(url.protocol) || url.search !== "" || url.hash !== "") {
+    throw new Error(`NEXT_PUBLIC_SITE_URL must be the site's full address, such as https://typid.app, not "${text}".`);
+  }
+  return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
+}
 
 /**
  * The public address of the site, with no slash at the end.
  *
- * OWNER: this is a placeholder. Change it to the real address (for example
- * "https://typid.app") when the site goes online. The sitemap and robots.txt
- * are built from it, so search engines are told the wrong address until you do.
+ * OWNER: give the real address when you build the site for going online:
+ *
+ *   NEXT_PUBLIC_SITE_URL=https://typid.app npm run build
+ *
+ * (or put that line, without the command, in a file named `.env.production`).
+ * The sitemap and robots.txt are built from it. Without it they carry the
+ * placeholder above, and search engines are told an address that does not exist.
  */
-export const SITE_URL = "https://typid.example";
+export const SITE_URL = siteUrl(process.env.NEXT_PUBLIC_SITE_URL);
 
 /**
- * Every page that is not made from a list (guides and course units are added
- * by `sitemapEntries`). Pages under /dev/ are for development and stay out.
- * Add a route here when a new page is added to `src/app`.
+ * Every page that is not made from a list (guides, course units, practice
+ * modes, recall exercises and games are added by `sitemapEntries`). Pages
+ * under /dev/ are for development and stay out. Add a route here when a new
+ * page is added to `src/app`; a test checks that none is forgotten.
  */
 export const STATIC_ROUTES: readonly string[] = [
   "/",
@@ -56,6 +87,21 @@ export function unitPath(id: string): string {
   return `/learn/${id}/`;
 }
 
+/** The page of one practice mode. */
+export function practicePath(id: string): string {
+  return `/practice/${id}/`;
+}
+
+/** The page of one recall exercise. */
+export function recallPath(id: string): string {
+  return `/recall/${id}/`;
+}
+
+/** The page of one game. */
+export function gamePath(slug: string): string {
+  return `/games/${slug}/`;
+}
+
 export interface SitemapEntry {
   url: string;
   changeFrequency: "weekly" | "monthly" | "yearly";
@@ -72,8 +118,10 @@ function staticPriority(route: string): number {
 }
 
 /**
- * Everything the sitemap lists: the static routes, then every guide, then
- * every course unit, each once. `unitIds` comes from the course's `UNIT_LIST`.
+ * Everything the sitemap lists: the static routes, then every guide, every
+ * course unit, every practice mode, every recall exercise and every game, each
+ * once. `unitIds` comes from the course's `UNIT_LIST`; the other lists are the
+ * ones the pages themselves are built from.
  */
 export function sitemapEntries(unitIds: readonly string[]): SitemapEntry[] {
   const entries: SitemapEntry[] = [];
@@ -87,6 +135,9 @@ export function sitemapEntries(unitIds: readonly string[]): SitemapEntry[] {
   for (const route of STATIC_ROUTES) add(route, PERSONAL.has(route) ? "yearly" : "monthly", staticPriority(route));
   for (const guide of GUIDES) add(guidePath(guide.slug), "monthly", 0.7);
   for (const id of unitIds) add(unitPath(id), "monthly", 0.6);
+  for (const id of MODE_IDS) add(practicePath(id), "monthly", 0.6);
+  for (const id of EXERCISE_IDS) add(recallPath(id), "monthly", 0.6);
+  for (const slug of GAME_SLUGS) add(gamePath(slug), "monthly", 0.6);
   return entries;
 }
 

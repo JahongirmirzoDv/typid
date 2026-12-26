@@ -23,6 +23,7 @@ import {
   storePlace,
   summarizeUnit,
   unitPassed,
+  unitRun,
   type Place,
   type SavedRun,
   type Stars,
@@ -38,6 +39,7 @@ import { ReadStep } from "./steps/ReadStep";
 import { TypeStep } from "./steps/TypeStep";
 import {
   CALM,
+  instructionOf,
   isApple,
   isControl,
   isElsewhere,
@@ -222,6 +224,8 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
   const [hardwareSeen, setHardwareSeen] = useState(false);
 
   const readyAt = useRef(0);
+  /** When the step on screen was first shown, for the time spent on it. */
+  const shownAt = useRef(0);
   const saving = useRef(false);
   const lastReview = useRef(new Map<string, boolean>());
   const primary = useRef<HTMLButtonElement>(null);
@@ -232,6 +236,8 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
 
   const legends = legendSetting === "auto" ? (live && isApple() ? "mac" : "pc") : legendSetting;
   const speed = showsSpeed(unit.stage);
+  /** What the wording of a step depends on: the 6 key is taught for the finger the learner uses. */
+  const look = useMemo(() => ({ unit, layout: getLayout(layoutId), sixFinger }), [unit, layoutId, sixFinger]);
   const ctx: StepContext = useMemo(
     () => ({
       unit,
@@ -267,6 +273,11 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
       // The browser would not store it. The lesson carries on.
     }
   }, [recorder, reload]);
+
+  // The first step is on screen from the moment the lesson starts.
+  useEffect(() => {
+    shownAt.current = performance.now();
+  }, []);
 
   // Leaving the page part-way still keeps what was learned.
   useEffect(
@@ -329,14 +340,29 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
 
     let xp = 0;
     let order = 0;
+    // Per-key statistics are kept by character, and the number pad shares its characters with the number row.
+    const learn = unit.stage !== "numpad";
     for (const s of unit.steps) {
       const run = runs[s.id];
-      if (s.kind !== "type" || !run) continue;
+      if ((s.kind !== "type" && s.kind !== "check") || !run) continue;
       try {
-        const completed = await completeRun({ kind: "lesson", mode: s.id, run, info: { unit: unit.id }, at: now + order++ });
+        const completed = await completeRun({ kind: "lesson", mode: s.id, run, info: { unit: unit.id }, learn, at: now + order++ });
         xp += completed.award.xp;
       } catch {
         // One result could not be stored; the rest still are.
+      }
+    }
+    // A unit with no typing to save (the keyboard tour, the editing keys) is still practice: it counts
+    // towards the day as one run. Not a checkpoint: its saved runs are read as tests for the certificate.
+    if (order === 0 && unit.kind !== "checkpoint") {
+      const run = unitRun(done);
+      if (run.stats.durationMs > 0) {
+        try {
+          const completed = await completeRun({ kind: "lesson", mode: unit.id, run, info: { unit: unit.id }, learn: false, at: now });
+          xp += completed.award.xp;
+        } catch {
+          // The unit still counts as learned; only its time is not added to the day.
+        }
       }
     }
 
@@ -359,12 +385,16 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     setOutcome(null);
     setAttempt(0);
     readyAt.current = performance.now();
+    shownAt.current = readyAt.current;
     window.scrollTo(0, 0);
   };
 
   const advance = () => {
     if (!step || !current || phase !== "steps") return;
-    const results = { ...place.results, [step.id]: current.result };
+    // A step with something to do ends when it is done; reading ends when the learner moves on.
+    const endedAt = outcome ? readyAt.current : performance.now();
+    const ms = Math.max(0, Math.round(endedAt - shownAt.current));
+    const results = { ...place.results, [step.id]: { ...current.result, ms } };
     const runs = current.run ? { ...place.runs, [step.id]: toSaved(current.run) } : place.runs;
     goTo(index + 1, results, runs);
   };
@@ -393,6 +423,7 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     setFinal(null);
     setPhase("steps");
     readyAt.current = performance.now();
+    shownAt.current = readyAt.current;
     window.scrollTo(0, 0);
   };
 
@@ -446,7 +477,7 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
               <ArrowLeft aria-hidden className="size-4" />
               Course
             </Link>
-            <h1 className="min-w-0 truncate text-base font-medium text-text">
+            <h1 className="min-w-0 text-base font-medium text-text">
               <span className="font-mono text-sub">Unit {unit.number}</span>
               <span aria-hidden className="px-2 text-sub">
                 ·
@@ -483,7 +514,7 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
         <>
           <div aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2 text-center">
             <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">{step.title}</h2>
-            <p className="text-lg text-sub">{step.instruction}</p>
+            <p className="text-lg text-sub">{live ? instructionOf(step, look) : step.instruction}</p>
           </div>
 
           {live && touch && !hardwareSeen && needsKeyboard(step) && (

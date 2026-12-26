@@ -162,7 +162,7 @@ export const ROWS: readonly SettingRow[] = [
   ], { keywords: "audio click noise" }),
   range("volume", "sound", "Volume", "How loud the key sounds are.", 0, 1, 0.05, { keywords: "loud quiet audio" }),
   toggle("errorSound", "sound", "Error sound", "A low beep when you press the wrong key.", { keywords: "mistake beep audio" }),
-  toggle("voice", "sound", "Read instructions aloud", "Lessons say each instruction as well as showing it.", {
+  toggle("voice", "sound", "Read instructions aloud", "When you meet a new key, the lesson says how to reach it as well as showing it.", {
     keywords: "voice speech speak listen audio",
   }),
 

@@ -5,6 +5,7 @@
  */
 import { resultsToCsv, type CsvResult } from "@/features/settings/csv";
 import type { ResultRow, RunKind } from "@/store/db";
+import { modeLabel } from "./format";
 
 export type SortKey = "at" | "kind" | "mode" | "wpm" | "raw" | "accuracy" | "consistency" | "durationMs";
 
@@ -23,6 +24,11 @@ export type KindFilter = RunKind | "all";
 const TEXT_KEYS: ReadonlySet<SortKey> = new Set<SortKey>(["kind", "mode"]);
 
 type HistoryRow = Pick<ResultRow, SortKey>;
+
+/** What a column sorts by. The mode sorts by the words the table shows for it, not by its stored id. */
+function sortValue(row: HistoryRow, key: SortKey): string | number | null {
+  return key === "mode" ? modeLabel(row.kind, row.mode) : row[key];
+}
 
 /**
  * The sort after a column heading is pressed: the same column flips its
@@ -47,8 +53,8 @@ export function ariaSort(sort: Sort, key: SortKey): "ascending" | "descending" |
 export function sortResults<T extends HistoryRow>(rows: readonly T[], sort: Sort): T[] {
   const sign = sort.dir === "asc" ? 1 : -1;
   return [...rows].sort((a, b) => {
-    const x = a[sort.key];
-    const y = b[sort.key];
+    const x = sortValue(a, sort.key);
+    const y = sortValue(b, sort.key);
     if (x === null || y === null) {
       if (x !== y) return x === null ? 1 : -1;
     } else if (typeof x === "string" || typeof y === "string") {

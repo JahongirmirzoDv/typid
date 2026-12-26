@@ -7,11 +7,23 @@ import type { Keystroke } from "@/features/typing";
 import { useSettings } from "@/store/settings";
 import { nextKeyCodes } from "./nextKeys";
 
+/** Shown in place of the keyboard when its file cannot be fetched (offline, and never loaded before). */
+function KeyboardMissing() {
+  return <p className="py-4 text-center text-sm text-sub">The keyboard could not be shown just now. Load the page again to see it.</p>;
+}
+
 // Loaded as its own chunk: most people test with the keyboard picture off.
-const KeyboardVisual = dynamic(() => import("@/features/learn/visuals").then((m) => m.KeyboardVisual), {
-  ssr: false,
-  loading: () => <div className="h-44" aria-hidden />,
-});
+// A failed fetch must not reach the page: with nothing to catch it, the whole test would be replaced by an error screen.
+const KeyboardVisual = dynamic(
+  () =>
+    import("@/features/learn/visuals")
+      .then((m) => m.KeyboardVisual)
+      .catch(() => KeyboardMissing),
+  {
+    ssr: false,
+    loading: () => <div className="h-44" aria-hidden />,
+  },
+);
 
 export interface TestKeyboardHandle {
   /** Feed it the typing area's `onKeystroke` events. */

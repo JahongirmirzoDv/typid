@@ -4,7 +4,7 @@ import { ALPHABET_CHECKPOINT, STARTER_ENTRIES, bestByMode, showsEverything } fro
 import { getMode } from "./modes";
 
 describe("the hub for beginners", () => {
-  it("unlocks at the alphabet checkpoint of the course", () => {
+  it("shows everything from the alphabet checkpoint of the course", () => {
     expect(unitMeta(ALPHABET_CHECKPOINT)?.title).toBe("Alphabet checkpoint");
     expect(unitMeta(ALPHABET_CHECKPOINT)?.stage).toBe("bottom");
   });

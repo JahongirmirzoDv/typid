@@ -1,11 +1,65 @@
-import { describe, expect, it } from "vitest";
+import { readdirSync } from "node:fs";
+import path from "node:path";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { GUIDES } from "@/content/guides";
 import { UNIT_LIST } from "@/content/curriculum";
-import { SITE_URL, STATIC_ROUTES, absoluteUrl, guidePath, hostName, sitemapEntries, unitPath } from "./site";
+import { GAME_SLUGS } from "@/features/games/catalog";
+import { MODE_IDS } from "@/features/practice/catalog";
+import { EXERCISE_IDS } from "@/features/recall/exercises";
+import {
+  PLACEHOLDER_SITE_URL,
+  SITE_URL,
+  STATIC_ROUTES,
+  absoluteUrl,
+  gamePath,
+  guidePath,
+  hostName,
+  practicePath,
+  recallPath,
+  siteUrl,
+  sitemapEntries,
+  unitPath,
+} from "./site";
 
 describe("SITE_URL", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+  });
+
   it("is an https address with no slash at the end", () => {
     expect(SITE_URL).toMatch(/^https:\/\/[a-z0-9.-]+$/);
+  });
+
+  it("is the address the build was given in NEXT_PUBLIC_SITE_URL, and the sitemap uses it", async () => {
+    vi.stubEnv("NEXT_PUBLIC_SITE_URL", "https://typid.app/");
+    vi.resetModules();
+    const site = await import("./site");
+    expect(site.SITE_URL).toBe("https://typid.app");
+    expect(site.absoluteUrl("/sitemap.xml")).toBe("https://typid.app/sitemap.xml");
+    for (const entry of site.sitemapEntries(["home-fj"])) expect(entry.url.startsWith("https://typid.app/")).toBe(true);
+  });
+});
+
+describe("siteUrl", () => {
+  it("is the placeholder when the build was given no address", () => {
+    expect(siteUrl(undefined)).toBe(PLACEHOLDER_SITE_URL);
+    expect(siteUrl("")).toBe(PLACEHOLDER_SITE_URL);
+    expect(siteUrl("   ")).toBe(PLACEHOLDER_SITE_URL);
+  });
+
+  it("gives the address with no slash at the end", () => {
+    expect(siteUrl("https://typid.app")).toBe("https://typid.app");
+    expect(siteUrl("https://typid.app/")).toBe("https://typid.app");
+    expect(siteUrl("  https://Typid.App//  ")).toBe("https://typid.app");
+    // A site kept in a folder of its host.
+    expect(siteUrl("https://someone.example.org/typid/")).toBe("https://someone.example.org/typid");
+  });
+
+  it("stops the build when the address is not a full web address", () => {
+    expect(() => siteUrl("typid.app")).toThrow(/NEXT_PUBLIC_SITE_URL/);
+    expect(() => siteUrl("ftp://typid.app")).toThrow(/NEXT_PUBLIC_SITE_URL/);
+    expect(() => siteUrl("https://typid.app/?page=1")).toThrow(/NEXT_PUBLIC_SITE_URL/);
   });
 });
 
@@ -26,6 +80,9 @@ describe("paths", () => {
   it("end with a slash, as the static export writes them", () => {
     expect(guidePath("plateaus")).toBe("/guide/plateaus/");
     expect(unitPath("home-fj")).toBe("/learn/home-fj/");
+    expect(practicePath("sprint")).toBe("/practice/sprint/");
+    expect(recallPath("find")).toBe("/recall/find/");
+    expect(gamePath("word-rain")).toBe("/games/word-rain/");
     for (const route of STATIC_ROUTES) expect(route).toMatch(/^\/([a-z0-9-]+\/)*$/);
   });
 
@@ -46,12 +103,43 @@ describe("sitemapEntries", () => {
   const entries = sitemapEntries(unitIds);
   const urls = entries.map((e) => e.url);
 
+  /** The pages made from a list other than the course: 31 practice modes, 8 recall exercises, 5 games. */
+  const LIST_PAGES = 31 + 8 + 5;
+
   it("lists every static route, every guide and every unit", () => {
     for (const route of STATIC_ROUTES) expect(urls).toContain(absoluteUrl(route));
     for (const guide of GUIDES) expect(urls).toContain(`${SITE_URL}/guide/${guide.slug}/`);
     for (const id of unitIds) expect(urls).toContain(`${SITE_URL}/learn/${id}/`);
-    // 81 units in the course, 14 guides.
-    expect(entries).toHaveLength(STATIC_ROUTES.length + 14 + 81);
+  });
+
+  it("lists every practice mode, every recall exercise and every game", () => {
+    for (const id of MODE_IDS) expect(urls).toContain(`${SITE_URL}/practice/${id}/`);
+    for (const id of EXERCISE_IDS) expect(urls).toContain(`${SITE_URL}/recall/${id}/`);
+    for (const slug of GAME_SLUGS) expect(urls).toContain(`${SITE_URL}/games/${slug}/`);
+    expect([MODE_IDS.length, EXERCISE_IDS.length, GAME_SLUGS.length]).toEqual([31, 8, 5]);
+  });
+
+  it("lists as many pages as the site has", () => {
+    // 17 static routes + 14 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games = 156.
+    expect(entries).toHaveLength(STATIC_ROUTES.length + 14 + 81 + LIST_PAGES);
+    expect(entries).toHaveLength(156);
+  });
+
+  it("has an entry for every kind of page in src/app, apart from the pages for development", () => {
+    // Each folder of src/app with a page.tsx, as a pattern: "/practice/[mode]/" becomes /^\/practice\/[^/]+\/$/.
+    const appDir = path.resolve(import.meta.dirname, "../../app");
+    const routes = (readdirSync(appDir, { recursive: true }) as string[])
+      .map((file) => file.split(path.sep).join("/"))
+      .filter((file) => file === "page.tsx" || file.endsWith("/page.tsx"))
+      .map((file) => `/${file.slice(0, -"page.tsx".length)}`)
+      .filter((route) => !route.startsWith("/dev/"));
+    expect(routes.length).toBeGreaterThan(STATIC_ROUTES.length);
+
+    const paths = urls.map((url) => url.slice(SITE_URL.length));
+    for (const route of routes) {
+      const pattern = new RegExp(`^${route.replace(/\[[^\]]+\]/g, "[^/]+")}$`);
+      expect(paths.some((p) => pattern.test(p)), `no sitemap entry for ${route}`).toBe(true);
+    }
   });
 
   it("lists nothing twice", () => {
@@ -70,12 +158,20 @@ describe("sitemapEntries", () => {
     }
   });
 
-  it("still lists the static routes and guides when the course is not there", () => {
-    expect(sitemapEntries([])).toHaveLength(STATIC_ROUTES.length + 14);
+  it("gives the pages made from a list the same weight as a course unit", () => {
+    const priority = (p: string) => entries.find((e) => e.url === absoluteUrl(p))?.priority;
+    expect(priority("/learn/home-fj/")).toBe(0.6);
+    expect(priority("/practice/sprint/")).toBe(0.6);
+    expect(priority("/recall/find/")).toBe(0.6);
+    expect(priority("/games/word-rain/")).toBe(0.6);
+  });
+
+  it("still lists everything else when the course is not there", () => {
+    expect(sitemapEntries([])).toHaveLength(STATIC_ROUTES.length + 14 + LIST_PAGES);
   });
 
   it("skips a unit id that is repeated", () => {
-    expect(sitemapEntries(["home-fj", "home-fj"])).toHaveLength(STATIC_ROUTES.length + 14 + 1);
+    expect(sitemapEntries(["home-fj", "home-fj"])).toHaveLength(STATIC_ROUTES.length + 14 + 1 + LIST_PAGES);
   });
 });
 

@@ -1,12 +1,27 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "@/engine/rng";
-import { FILL_SECONDS, fillAnswer, fillClock, fillCurrent, fillDone, fillSummary, startFill } from "./fill";
+import { FILL_SECONDS, fillAnswer, fillClock, fillCurrent, fillDone, fillSeconds, fillSummary, startFill } from "./fill";
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz".split("");
 
 describe("fill the keyboard", () => {
-  it("gives 80 seconds", () => {
+  it("gives 80 seconds for all 26 letters", () => {
     expect(FILL_SECONDS).toBe(80);
+    expect(fillSeconds(LETTERS.length)).toBe(80);
+  });
+
+  it("gives fewer letters the same pace, in whole seconds", () => {
+    // Half the alphabet gets half the time: 13 × 80 / 26 = 40.
+    expect(fillSeconds(13)).toBe(40);
+    // 4 × 80 / 26 = 12.31, and a started second is given whole: 13.
+    expect(fillSeconds(4)).toBe(13);
+    // 2 × 80 / 26 = 6.15 -> 7.
+    expect(fillSeconds(2)).toBe(7);
+    // 1 × 80 / 26 = 3.08 -> 4.
+    expect(fillSeconds(1)).toBe(4);
+    // 25 × 80 / 26 = 76.92 -> 77: never more than the whole alphabet gets.
+    expect(fillSeconds(25)).toBe(77);
+    expect(fillSeconds(0)).toBe(0);
   });
 
   it("offers every letter once, in a random order that depends on the seed", () => {

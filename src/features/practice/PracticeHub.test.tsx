@@ -1,0 +1,91 @@
+// @vitest-environment jsdom
+import { act, type ReactNode } from "react";
+import { createRoot, type Root } from "react-dom/client";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
+import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
+import { PracticeHub } from "./PracticeHub";
+
+vi.mock("next/link", () => ({
+  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+    <a href={href} {...rest}>
+      {children}
+    </a>
+  ),
+}));
+
+// The real check waits for the browser's saved settings; here they count as read.
+vi.mock("@/features/test/useTestData", () => ({ useSettingsReady: () => true }));
+
+// No results are stored, so no card has a best.
+vi.mock("@/store/db", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/store/db")>()),
+  db: () => ({ results: { where: () => ({ equals: () => ({ toArray: () => Promise.resolve([]) }) }) } }),
+}));
+
+(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+let host: HTMLDivElement;
+let root: Root;
+
+const mount = (node: ReactNode) => act(() => root.render(node));
+const theSwitch = () => host.querySelector<HTMLButtonElement>('button[role="switch"]');
+const groups = () => host.querySelectorAll("h2").length;
+const cards = () => [...host.querySelectorAll("ul a")].map((a) => a.querySelector("span")?.textContent);
+
+/** Space on the switch, as a browser turns it into a click. */
+function press(el: HTMLElement | null) {
+  expect(el).toBeTruthy();
+  act(() => el!.click());
+}
+
+beforeEach(() => {
+  // A new learner: nothing passed, no profile, "Show everything" off.
+  useProgress.setState({ ...DEFAULT_PROGRESS, hydrated: true });
+  useSettings.setState({ ...DEFAULT_SETTINGS });
+  host = document.createElement("div");
+  document.body.append(host);
+  root = createRoot(host);
+});
+
+afterEach(() => {
+  act(() => root.unmount());
+  host.remove();
+});
+
+describe("the practice hub before the alphabet checkpoint", () => {
+  it("shows four things and says when the rest appear, without calling anything locked", () => {
+    mount(<PracticeHub />);
+    expect(cards()).toEqual(["Recall", "Weak keys", "Words from keys I know", "Test"]);
+    expect(host.textContent).toContain(
+      "The rest of the practice modes appear after the alphabet checkpoint. Turn on Show everything to see them now.",
+    );
+    // The site promises that nothing is locked: the other modes are only out of sight.
+    expect(host.textContent).not.toMatch(/lock/i);
+  });
+
+  it("keeps the keyboard focus on Show everything when it is turned on, and off again", () => {
+    mount(<PracticeHub />);
+    theSwitch()!.focus();
+    press(theSwitch());
+    expect(groups()).toBe(5);
+    expect(theSwitch()?.getAttribute("aria-checked")).toBe("true");
+    expect(document.activeElement).toBe(theSwitch());
+
+    press(theSwitch());
+    expect(groups()).toBe(0);
+    expect(theSwitch()?.getAttribute("aria-checked")).toBe("false");
+    expect(document.activeElement).toBe(theSwitch());
+    expect(host.querySelectorAll('[role="switch"]')).toHaveLength(1);
+  });
+
+  it("does not take the focus when the switch was not the thing in use", () => {
+    mount(<PracticeHub />);
+    const link = host.querySelector("a")!;
+    link.focus();
+    // Turned on from somewhere else, as the settings page does.
+    act(() => useSettings.getState().set("showAllPractice", true));
+    expect(groups()).toBe(5);
+    expect(document.activeElement).not.toBe(theSwitch());
+  });
+});

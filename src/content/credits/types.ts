@@ -6,7 +6,10 @@ export interface Credit {
   title: string;
   /** Author or organisation. */
   by: string;
-  /** Licence name, e.g. "CC BY 3.0", "Public domain", "OFL 1.1". */
+  /**
+   * Licence name, e.g. "Public domain", "OFL 1.1". When the licence says its address must go with
+   * every copy (CC BY does), the address follows the name: "CC BY 3.0, https://creativecommons.org/licenses/by/3.0/".
+   */
   licence: string;
   /** Where it came from. */
   url: string;

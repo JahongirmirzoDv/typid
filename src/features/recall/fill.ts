@@ -5,8 +5,19 @@
  */
 import type { Rng } from "@/engine/rng";
 
-/** How long the learner has to place every letter. */
+/** How long the learner has to place all 26 letters. */
 export const FILL_SECONDS = 80;
+
+/** The letters `FILL_SECONDS` is for. */
+const FILL_LETTERS = 26;
+
+/**
+ * How long a round over `count` letters lasts: the pace of 26 letters in 80
+ * seconds (about 3 seconds a letter), in whole seconds, a started one given whole.
+ */
+export function fillSeconds(count: number): number {
+  return Math.ceil((Math.max(0, count) * FILL_SECONDS) / FILL_LETTERS);
+}
 
 export interface Fill {
   /** The letters in the order they are offered. */

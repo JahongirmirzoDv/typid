@@ -51,8 +51,53 @@ describe("keySamples", () => {
       { key: "a", ms: null, correct: true },
       { key: "b", ms: null, correct: false, typed: "x" },
       { key: "c", ms: 100, correct: true }, // 200 - 100, measured from the wrong key
-      { key: " ", ms: null, correct: false }, // the word was wrong, so the space was too
+      { key: " ", ms: 100, correct: true }, // 300 - 200: the word was wrong, the space bar was the right key
     ]);
+  });
+
+  it("does not blame the space bar for a typo in the word before it", () => {
+    const s = session("have a nice day");
+    // "hxve" is sent with a wrong letter; Space is the right key all three times it is pressed.
+    type(s, "hxve a nice day");
+    const spaces = keySamples(s.log).filter((k) => k.key === " ");
+    expect(spaces).toStrictEqual([
+      { key: " ", ms: 100, correct: true },
+      { key: " ", ms: 100, correct: true },
+      { key: " ", ms: 100, correct: true },
+    ]);
+    // The typo is held against the letter that was wanted, and only that.
+    expect(confusions(keySamples(s.log))).toEqual([{ expected: "a", typed: "x", count: 1 }]);
+  });
+
+  it("gives no sample for a space pressed before the end of a word", () => {
+    const s = session("have fun");
+    // h@0, a@100, space@200 skips "ve": a letter was wanted there, so this says nothing about Space.
+    type(s, "ha fun");
+    expect(keySamples(s.log).map((k) => k.key)).toEqual(["h", "a", "f", "u", "n"]);
+    // f@300 is still timed from the space before it.
+    expect(keySamples(s.log)[2]).toEqual({ key: "f", ms: 100, correct: true });
+  });
+
+  it("gives no sample for a Space that stop-on-word refuses because of a typo", () => {
+    const s = session("have a", { onError: "stopWord" });
+    // h@0 x@100 v@200 e@300, space@400 refused (the word is wrong), 4 backspaces@500-800,
+    // h@900 a@1000 v@1100 e@1200, space@1300 (second try at that place), a@1400.
+    type(s, "hxve <<<<have a");
+    expect(s.log.filter((e) => e.type === "blocked")).toHaveLength(1);
+    const samples = keySamples(s.log);
+    // Space was the right key both times; no "Space instead of Space".
+    expect(samples.filter((k) => k.key === " ")).toEqual([]);
+    expect(confusions(samples)).toEqual([{ expected: "a", typed: "x", count: 1 }]);
+    // The final "a" is timed from the accepted space: 1400 - 1300.
+    expect(samples.at(-1)).toEqual({ key: "a", ms: 100, correct: true });
+  });
+
+  it("does not blame Space when Enter is refused on a mistyped last word", () => {
+    const s = session("go on", { onError: "stopWord" });
+    // The last word has no separator of its own: Space and Enter both send it.
+    type(s, "go ox\n");
+    expect(s.log.at(-1)).toMatchObject({ type: "blocked", typed: "\n", expected: "\n" });
+    expect(confusions(keySamples(s.log))).toEqual([{ expected: "n", typed: "x", count: 1 }]);
   });
 
   it("samples only the first attempt at a position", () => {
@@ -97,7 +142,7 @@ describe("keySamples", () => {
     type(s, "ax bc");
     expect(keySamples(s.log)).toEqual([
       { key: "a", ms: null, correct: true },
-      { key: " ", ms: null, correct: false },
+      { key: " ", ms: 100, correct: true }, // 200 - 100: right key, though the word went wrong
       { key: "b", ms: 100, correct: true },
       { key: "c", ms: 100, correct: true },
     ]);

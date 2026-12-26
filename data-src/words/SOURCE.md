@@ -53,14 +53,14 @@ Changes made to the source, in order:
 4. Words on the blocklist in the script are dropped: swear words, slurs, sexual words,
    a few subjects too heavy for a child's typing drill, names of people, abbreviations,
    pieces of words, foreign syllables, hesitation sounds and old forms such as "thou".
-   132 source words are blocked.
+   142 source words are blocked.
 5. Duplicates are merged, keeping the higher frequency ("OK" and "ok").
 
-9,864 words are left. The tiers are the first 200, 1,000 and 5,000 of them by frequency;
-the `10k` tier holds all 9,864.
+9,854 words are left. The tiers are the first 200, 1,000 and 5,000 of them by frequency;
+the `10k` tier holds all 9,854.
 
 The letter-group lists (common letter pairs and triples, word beginnings and endings,
-double-letter words) are counted from those 9,864 words, each weighted by its `freq`.
+double-letter words) are counted from those 9,854 words, each weighted by its `freq`.
 
 ## Refreshing the file
 

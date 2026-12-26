@@ -199,6 +199,8 @@ interface ReviewPlan {
   words?(ctx: Ctx): string[];
   /** Items for the warm-up, when plain known words are not the right thing. */
   warmUp?(ctx: Ctx): string[];
+  /** A drill of its own between the warm-up and the mixed keys, for something the plan's keys do not cover. */
+  drill?(ctx: Ctx): Draft<TypeStep>;
   shiftCheck?: boolean;
 }
 
@@ -236,6 +238,7 @@ const REVIEWS: Readonly<Record<string, ReviewPlan>> = {
     purpose: "sentences",
     words: punctuationWords,
     warmUp: namesAndWords,
+    drill: everyCapital,
     shiftCheck: true,
   },
 };
@@ -266,6 +269,7 @@ function reviewSteps(ctx: Ctx, plan: ReviewPlan): DraftStep[] {
       focus: keys,
       ...shift,
     }),
+    ...(plan.drill ? [plan.drill(ctx)] : []),
     typeStep({
       title: "Mixed keys",
       instruction: "Type each key as it appears, with a space after it: the keys under review come up most often.",
@@ -571,6 +575,40 @@ function finalExam(ctx: Ctx): DraftStep[] {
 
 // --------------------------------------------------------------- capitals
 
+const ALL_CAPITALS: readonly string[] = [..."ABCDEFGHIJKLMNOPQRSTUVWXYZ"];
+
+/**
+ * How often each capital comes up in one drill of single capitals in its Shift
+ * unit, and in "Every capital letter" afterwards.
+ *
+ * A Shift unit brings 11 or 15 capitals at once, and sentences hardly ever
+ * start with Q, U or X, so text alone leaves most capitals far short of the 30
+ * unhinted presses the Fluency light is judged on. Three drills of seven in
+ * the Shift unit and two rounds of three later in the stage, all typed without
+ * the keyboard picture, fill that window for every capital by the end of the
+ * stage (`fluency.test.ts` plays the course to check it).
+ */
+const CAPITAL_TURNS = 7;
+const EVERY_CAPITAL_TURNS = 3;
+
+/** Single capitals in random order, each one `turns` times. */
+function capitalsAlone(ctx: Ctx, label: string, caps: readonly string[], turns: number): string[] {
+  return mixedKeys(caps, [], ctx.rng(label), caps.length * turns);
+}
+
+/** All 26 capitals in no set order, so the Shift key changes sides as it does in real text. */
+function everyCapital(ctx: Ctx): Draft<TypeStep> {
+  return typeStep({
+    title: "Every capital letter",
+    instruction:
+      "Type each capital letter as it comes up, with a space after it: left Shift for a letter of your right hand, right Shift for a letter of your left hand.",
+    purpose: "drill",
+    items: capitalsAlone(ctx, "every-capital", ALL_CAPITALS, EVERY_CAPITAL_TURNS),
+    focus: ALL_CAPITALS,
+    shiftCheck: true,
+  });
+}
+
 function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
   const caps = ctx.meta.newKeys;
   const hand = side === "left" ? "right" : "left";
@@ -582,11 +620,18 @@ function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
   const hold = `holding the ${side} Shift for every capital letter`;
 
   const rng = ctx.rng("names");
-  const names = [
-    ...caps.map((ch) => rng.pick(CAPITAL_WORDS[ch])),
-    ...sample(caps.flatMap((ch) => CAPITAL_WORDS[ch]), rng, 5),
-  ].filter((word) => fits(word, ctx.allowed));
+  // Two names for every capital, so none is left to chance.
+  const names = rng.shuffle(caps.flatMap((ch) => sample(CAPITAL_WORDS[ch], rng, 2))).filter((word) => fits(word, ctx.allowed));
   const lines = shuffled(ctx, "lines", HAND_WRITTEN[ctx.meta.id]);
+  const alone = (title: string, instruction: string, label: string) =>
+    typeStep({
+      title,
+      instruction,
+      purpose: "hintsOff",
+      items: capitalsAlone(ctx, label, caps, CAPITAL_TURNS),
+      focus: caps,
+      shiftCheck: true,
+    });
 
   return [
     read(
@@ -626,14 +671,11 @@ function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
       focus: caps,
       shiftCheck: true,
     }),
-    typeStep({
-      title: "Capitals on their own",
-      instruction: `Type each capital letter as it comes up, with a space after it: hold the ${side} Shift, press the letter, let go.`,
-      purpose: "drill",
-      items: mixedKeys(caps, [], ctx.rng("alone"), caps.length * 2),
-      focus: caps,
-      shiftCheck: true,
-    }),
+    alone(
+      "Capitals on their own",
+      `The keyboard picture is hidden now. Type each capital letter as it comes up, with a space after it: hold the ${side} Shift, press the letter, let go.`,
+      "alone",
+    ),
     typeStep({
       title: "Names and places",
       instruction: `Type these names, ${hold}.`,
@@ -642,6 +684,11 @@ function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
       focus: caps,
       shiftCheck: true,
     }),
+    alone(
+      "Capitals once more",
+      `Type each capital letter by feel again, with a space after it, and let go of the ${side} Shift after every letter.`,
+      "again",
+    ),
     typeStep({
       title: "Sentences",
       instruction: `Type these sentences, ${hold}.`,
@@ -650,6 +697,11 @@ function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
       focus: caps,
       shiftCheck: true,
     }),
+    alone(
+      "Capitals, one last round",
+      `One more round with your eyes on the screen: type each capital letter with a space after it, holding the ${side} Shift each time.`,
+      "last",
+    ),
     quiz(takeChars(lines.slice(7), 150), { focus: caps, shiftCheck: true }),
   ];
 }
@@ -659,10 +711,13 @@ function capitalsInSentences(ctx: Ctx): DraftStep[] {
   const rightHand = [..."JKLHIUYOPNM"];
   const leftHand = [..."FDSAGERTWQBVCXZ"];
   // One name for a right-hand capital, then one for a left-hand capital, so Shift changes sides every word.
+  // Every capital has its turn; the right hand has fewer, so four of its capitals come round twice.
   const switching: string[] = [];
   const rights = rng.shuffle(rightHand);
   const lefts = rng.shuffle(leftHand);
-  for (let i = 0; i < 8; i++) switching.push(rng.pick(CAPITAL_WORDS[rights[i]]), rng.pick(CAPITAL_WORDS[lefts[i]]));
+  for (let i = 0; i < lefts.length; i++) {
+    switching.push(rng.pick(CAPITAL_WORDS[rights[i % rights.length]]), rng.pick(CAPITAL_WORDS[lefts[i]]));
+  }
   const sentences = shuffled(ctx, "sentences", sentencesFor(ctx.allowed));
 
   return [
@@ -678,6 +733,7 @@ function capitalsInSentences(ctx: Ctx): DraftStep[] {
       p("From here on you switch Shift keys as you go: left Shift for a letter of the right hand, right Shift for a letter of the left hand."),
       tip("If the wrong Shift key creeps in, slow down. The habit is worth more than the speed."),
     ),
+    everyCapital(ctx),
     typeStep({
       title: "Switching sides",
       instruction: "Type these names, using the Shift key of the opposite hand each time.",

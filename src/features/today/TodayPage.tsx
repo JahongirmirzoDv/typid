@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLayout } from "@/content/layouts";
 import { WORDS_200, loadWords } from "@/content/words";
 import type { KeyKnowledge } from "@/engine/mastery";
-import { dueKeys, useKnowledge } from "@/features/learn/knowledge";
+import { useKnowledge } from "@/features/learn/knowledge";
 import { CALM, useFocusSoon } from "@/features/learn/steps/shared";
 import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type CourseUnit } from "@/features/learn/useCourse";
 import type { FinishedRun } from "@/features/typing";
@@ -35,13 +35,17 @@ import {
   type ReviewProgress,
 } from "./plan";
 import { Recap } from "./RecapPart";
-import { reviewable } from "./review";
+import { endOfDay, sessionDue } from "./review";
 import { ReviewPart } from "./ReviewPart";
 import { TextPart, WeakPart } from "./TypedParts";
 
 /** Day records older than this many days are cleared away. */
 const KEEP_DAYS = 14;
 const DAY_MS = 86_400_000;
+/** How often a page left open looks whether a new day has begun. */
+const DAY_CHECK_MS = 60_000;
+/** A new day does not take the page from someone who pressed a key or clicked this recently. */
+const QUIET_MS = 120_000;
 
 /** What is on screen: the list of parts, the part that is due now, or the result of the one just finished. */
 type Screen =
@@ -207,8 +211,10 @@ export function TodayPage() {
   const stateRef = useRef<DayState | null>(null);
   const [pool, setPool] = useState<readonly string[]>(WORDS_200);
   const [screen, setScreen] = useState<Screen>({ kind: "overview" });
+  /** Counts the new days that began with the page open: each one reads the day's record afresh. */
+  const [dayTurn, setDayTurn] = useState(0);
 
-  // Today's record, read once saved progress is in.
+  // Today's record, read once saved progress is in, and again when a new day begins.
   useEffect(() => {
     if (!live) return;
     let alive = true;
@@ -221,12 +227,46 @@ export function TodayPage() {
         stateRef.current = loaded;
         setState(loaded);
         setClock({ now, day: loaded.day });
+        // A new day opens on its list of parts, not on whatever yesterday left on screen.
+        setScreen({ kind: "overview" });
         void clearOldDays(now);
       });
     return () => {
       alive = false;
     };
-  }, [live]);
+  }, [live, dayTurn]);
+
+  // A page left open past midnight moves on to the new day's session, as the header does
+  // (`useTodaySync`): looked at once a minute, and when the tab comes back into view.
+  const shownDay = clock?.day ?? null;
+  const reloadKnowledge = knowledge.reload;
+  useEffect(() => {
+    if (shownDay === null) return;
+    let lastInput = 0;
+    const onInput = () => {
+      lastInput = Date.now();
+    };
+    const check = () => {
+      const now = Date.now();
+      // Someone in the middle of a part is not interrupted: the next look comes within a minute.
+      if (now - lastInput < QUIET_MS || localDay(now) === shownDay) return;
+      reloadKnowledge();
+      setDayTurn((n) => n + 1);
+    };
+    const onVisible = () => {
+      if (document.visibilityState === "visible") check();
+    };
+    window.addEventListener("keydown", onInput, true);
+    window.addEventListener("pointerdown", onInput, true);
+    document.addEventListener("visibilitychange", onVisible);
+    const timer = window.setInterval(check, DAY_CHECK_MS);
+    return () => {
+      window.removeEventListener("keydown", onInput, true);
+      window.removeEventListener("pointerdown", onInput, true);
+      document.removeEventListener("visibilitychange", onVisible);
+      window.clearInterval(timer);
+    };
+  }, [shownDay, reloadKnowledge]);
 
   // More real words for the drills, so a rare letter has more than one word to offer; the 200 that
   // ship with the page do until they arrive.
@@ -262,14 +302,11 @@ export function TodayPage() {
     return map;
   }, [knowledge.list]);
 
+  // What the course has taught: the new keys of the units learned so far. Only these come up for review.
+  const taught = useMemo(() => new Set(knownKeys(course.progress)), [course.progress]);
   const due = useMemo(
-    () =>
-      clock
-        ? dueKeys(knowledge.list, clock.now)
-            .map((k) => k.key)
-            .filter((key) => reviewable(layout, key))
-        : [],
-    [knowledge.list, clock, layout],
+    () => (clock ? sessionDue(knowledge.list, endOfDay(clock.now), layout, taught) : []),
+    [knowledge.list, clock, layout, taught],
   );
   const nextUnit = useMemo(() => toPlanUnit(course.nextUnit), [course.nextUnit]);
   const allowed = useMemo(() => allowedKeys(course.knownKeys, profile), [course.knownKeys, profile]);
@@ -408,6 +445,7 @@ export function TodayPage() {
             reviewSkipped={state.done.review?.skipped === true}
             list={knowledge.list}
             layout={layout}
+            taught={taught}
             nextUnit={nextUnit}
             finished={false}
             onDone={() => finishPart("recap", { skipped: false })}
@@ -479,6 +517,7 @@ export function TodayPage() {
             reviewSkipped={state.done.review?.skipped === true}
             list={knowledge.list}
             layout={layout}
+            taught={taught}
             nextUnit={nextUnit}
             finished
             onDone={() => {}}

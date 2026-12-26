@@ -134,16 +134,20 @@ html[data-typing="true"] .dim-while-typing {
   transition: transform 125ms ease;
 }
 
+/* A word wider than the text area (a web address on a phone) carries on along
+   the next row: it shrinks to the row, which leaves room for any code indent,
+   and its letters wrap. A word is always a whole number of rows tall, so the
+   underline of a wrong word is drawn on its letters and takes no space. */
 .ty-word {
   display: inline-flex;
+  flex-wrap: wrap;
+  min-width: 0;
+  min-height: 1.6em;
   margin: 0 0.3em;
-  height: 1.6em;
-  border-bottom: 2px solid transparent;
-  box-sizing: border-box;
 }
 
-.ty-word.ty-word-error {
-  border-bottom-color: var(--error);
+.ty-word.ty-word-error .ty-letter:not(.ty-mark) {
+  box-shadow: inset 0 -2px 0 var(--error);
 }
 
 .ty-letter {

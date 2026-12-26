@@ -3,6 +3,7 @@
  * this run meant for this mode. Pure, so the wording can be tested.
  */
 import type { SessionRecord, Stats } from "@/engine/types";
+import { leftOutNote } from "./books";
 import type { DailyResult } from "./daily";
 import { bestPart } from "./merge";
 import type { Pace } from "./types";
@@ -26,8 +27,8 @@ export interface NoteInput {
   /** Missed words that were right every time in this run. */
   forgiven?: number;
   daily?: { counted: boolean; streak: number; today: DailyResult | null };
-  /** `page` counts from 0. */
-  book?: { page: number; pages: number; last: boolean };
+  /** `page` counts from 0. `leftOut` are the skipped pages right after it, also from 0. */
+  book?: { page: number; pages: number; last: boolean; leftOut?: readonly number[] };
 }
 
 /** Number-pad speed the way data entry measures it: correct characters per hour. */
@@ -145,7 +146,11 @@ export function resultNotes(input: NoteInput): string[] {
     case "books": {
       const b = input.book;
       if (b) {
-        out.push(b.last ? "That was the last page. You have typed the whole book." : `Page ${b.page + 1} of ${b.pages} is done. Your bookmark is saved.`);
+        const gap = leftOutNote(b.leftOut ?? []);
+        if (!b.last) out.push(`Page ${b.page + 1} of ${b.pages} is done. Your bookmark is saved.`);
+        if (gap) out.push(gap);
+        // Pages are left out, so the end is never "the whole book"; with a gap after it, this was not the last page either.
+        if (b.last) out.push(`${gap ? "" : "That was the last page. "}You have reached the end of the book.`);
       }
       break;
     }

@@ -26,6 +26,8 @@ const RIGHT_EVENTS: ReadonlySet<string> = new Set(["hit", "pop", "step"]);
 
 interface Result<S> {
   state: S;
+  /** The board the round was played on. Another may be chosen before the next round. */
+  board: string | undefined;
   score: number;
   headline: string;
   facts: { label: string; value: string }[];
@@ -59,7 +61,7 @@ export function GameShell<S extends BaseState>({
   def: GameDef<S> | null;
   /** A line on the start screen about this learner's version of the game. */
   note?: string | null;
-  /** Choices on the start screen. */
+  /** Choices on the start screen, offered again after a round. */
   options?: ReactNode;
   /** Draws the game. Rendered only while a round is on. `best` is the best saved score (`null` while loading). */
   children(engine: GameEngine<S>, best: ScoreRow | null | undefined): ReactNode;
@@ -78,7 +80,7 @@ export function GameShell<S extends BaseState>({
     const tally = def.tally(state);
     // On a phone this puts the keyboard away, so the result can be read.
     inputRef.current?.blur();
-    const shown = { state, score, headline: def.headline?.(state) ?? "Game over", facts: def.facts?.(state) ?? [] };
+    const shown = { state, board: def.board, score, headline: def.headline?.(state) ?? "Game over", facts: def.facts?.(state) ?? [] };
     if (tally.correct <= 0) {
       setResult({ ...shown, recorded: null, xp: null, saved: "skipped" });
       return;
@@ -181,8 +183,10 @@ export function GameShell<S extends BaseState>({
   let screen: ReactNode = null;
   if (phase === "over" && result) {
     const { recorded } = result;
-    const known = recorded ? (recorded.isBest ? result.score : (recorded.previousBest?.score ?? result.score)) : (best?.score ?? null);
-    const shownBest = result.saved === "saving" || (!recorded && board === null) ? undefined : known;
+    // Once another board is chosen for the next round, the scores loaded are no longer this round's.
+    const rows = result.board === def?.board ? board : [];
+    const known = recorded ? (recorded.isBest ? result.score : (recorded.previousBest?.score ?? result.score)) : (rows?.[0]?.score ?? null);
+    const shownBest = result.saved === "saving" || (!recorded && rows === null) ? undefined : known;
     screen = (
       <ResultPanel
         info={info}
@@ -191,10 +195,11 @@ export function GameShell<S extends BaseState>({
         best={shownBest}
         isBest={recorded?.isBest === true}
         facts={result.facts}
-        top={recorded?.top ?? board}
+        top={recorded?.top ?? rows}
         highlightId={recorded?.row.id}
         xp={result.xp}
         onAgain={begin}
+        options={options}
       >
         {result.saved === "skipped" && <p className="text-sm text-sub">No key was right this round, so it was not saved. Have another go.</p>}
       </ResultPanel>

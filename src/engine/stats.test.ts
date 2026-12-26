@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { kogasa, mean, stdDev } from "./math";
+import { slowWords } from "./keystats";
+import { consistencyFromVariation, mean, stdDev } from "./math";
 import { computeStats } from "./stats";
 import { session, type } from "./testing";
 
@@ -135,9 +136,46 @@ describe("word results", () => {
     type(s, "abcd xz ", 0, 100);
     const st = computeStats(s.record());
     expect(st.words).toHaveLength(2);
-    // "abcd" + space: first key at 0, space at 400 -> 5 chars in 400 ms = 150 WPM.
-    expect(st.words[0]).toMatchObject({ target: "abcd", typed: "abcd", correct: true, ms: 400, wpm: 150 });
-    expect(st.words[1]).toMatchObject({ target: "xy", typed: "xz", correct: false });
+    // "abcd" + space: first key at 0, space at 400. The clock starts on the first key, so
+    // 400 ms holds the 4 presses after it: 4 chars in 400 ms = 0.8 words / (1/150 min) = 120 WPM,
+    // which is the pace typed (one key every 100 ms = 600 chars a minute = 120 WPM).
+    expect(st.words[0]).toMatchObject({ target: "abcd", typed: "abcd", correct: true, ms: 400, wpm: 120 });
+    // "xz" + space: x at 500, space at 700 -> 2 chars in 200 ms = 120 WPM as well.
+    expect(st.words[1]).toMatchObject({ target: "xy", typed: "xz", correct: false, ms: 200, wpm: 120 });
+  });
+
+  it("gives every word the same speed when the typing is perfectly even", () => {
+    const text = "a to the keyboard typewriters a";
+    const s = session(text);
+    // One key every 200 ms = 300 chars a minute = 60 WPM, for short and long words alike.
+    type(s, text, 0, 200);
+    const st = computeStats(s.record());
+    expect(st.words.map((w) => w.target)).toEqual(["a", "to", "the", "keyboard", "typewriters", "a"]);
+    // The last "a" ends the run on its only key press, so there is no time to measure it over.
+    expect(st.words.map((w) => w.wpm)).toEqual([60, 60, 60, 60, 60, null]);
+    expect(st.words.map((w) => w.ms)).toEqual([200, 400, 600, 1600, 2200, null]);
+  });
+
+  it("times a last word that has no separator over the keys after its first", () => {
+    const s = session("ab cde");
+    type(s, "ab cde", 0, 100);
+    const st = computeStats(s.record());
+    // "cde": c at 300, e at 500 ends the run -> 2 chars in 200 ms = 120 WPM.
+    expect(st.words[1]).toMatchObject({ target: "cde", ms: 200, wpm: 120 });
+  });
+
+  it("lists as slow the word that was hesitated on, not the longest one", () => {
+    const s = session("it typewriters go on");
+    let t = type(s, "it typewriters ", 0, 200); // even, 60 WPM
+    s.input("g", (t += 200));
+    s.input("o", (t += 300)); // a moment's search for the O
+    s.input(" ", (t += 200));
+    type(s, "on", t + 200, 200);
+    const st = computeStats(s.record());
+    // "go" + space: 2 chars in 500 ms = 0.4 words / (1/120 min) = 48 WPM; the others are 60.
+    expect(st.words.map((w) => w.wpm)).toEqual([60, 60, 48, 60]);
+    // One in five of 4 timed words, rounded up, is 1 word.
+    expect(slowWords(st)).toEqual(["go"]);
   });
 });
 
@@ -148,8 +186,10 @@ describe("math", () => {
   });
 
   it("maps a coefficient of variation to a 0-100 consistency score", () => {
-    expect(kogasa(0)).toBe(100);
-    expect(kogasa(0.5)).toBeCloseTo(100 * (1 - Math.tanh(0.5 + 0.125 / 3 + 0.03125 / 5)), 10);
-    expect(kogasa(10)).toBeCloseTo(0, 5);
+    expect(consistencyFromVariation(0)).toBe(100);
+    // 0.5 + 0.5^3 / 3 + 0.5^5 / 5 = 0.5 + 0.041667 + 0.00625 = 0.547917; tanh of that is 0.49903.
+    expect(consistencyFromVariation(0.5)).toBeCloseTo(100 * (1 - Math.tanh(0.5 + 0.125 / 3 + 0.03125 / 5)), 10);
+    expect(consistencyFromVariation(0.5)).toBeCloseTo(50.1, 1);
+    expect(consistencyFromVariation(10)).toBeCloseTo(0, 5);
   });
 });

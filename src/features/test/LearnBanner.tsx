@@ -42,7 +42,7 @@ function dismiss(): void {
 
 /**
  * The slim line above the test. A visitor with no course progress is invited
- * to start learning; a learner mid-course gets a link to their next unit.
+ * to start learning; a learner mid-course gets a link to today's session.
  * It steps back while typing and can be closed for the rest of the visit.
  *
  * The prerendered page holds the new-visitor line, kept invisible until the

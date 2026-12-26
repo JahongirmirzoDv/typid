@@ -418,7 +418,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     id: "books",
     group: "text",
     title: "Books",
-    about: "Type a whole book, a page at a time. Your place is saved.",
+    about: "Type a classic book, a page at a time. Pages with words that are offensive today are left out. Your place is saved.",
     trains: "Long reading and typing",
     options: [
       select(
@@ -543,6 +543,13 @@ export function entriesOfGroup(group: GroupId): CatalogEntry[] {
 export function resultModeId(id: string): string {
   return `practice-${id}`;
 }
+
+/**
+ * The id a run of slow and missed words is stored under, whichever mode's
+ * result screen it was started from. No card has this id, so the run is
+ * nobody's best and no mode's later runs are measured against it.
+ */
+export const SLOW_MISSED_RESULT = resultModeId("slow-and-missed-words");
 
 /** The id an entry's best result is looked up by. */
 export function resultModeOf(entry: CatalogEntry): string {

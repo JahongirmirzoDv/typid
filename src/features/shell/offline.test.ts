@@ -286,9 +286,9 @@ interface Fetched {
   cache?: string;
 }
 
-function startWorker(options: { build?: string; precache?: string[]; tabs?: number } = {}) {
+function startWorker(options: { build?: string; precache?: string[]; later?: string[]; tabs?: number } = {}) {
   const build = options.build ?? "b1";
-  const source = stampWorker(WORKER_SOURCE, build, options.precache ?? ["/"]);
+  const source = stampWorker(WORKER_SOURCE, build, options.precache ?? ["/"], options.later ?? []);
 
   /** What the host answers, by path: like a static host, it ignores the query. Anything else is a 404. */
   const site = new Map<string, () => Response>();
@@ -326,6 +326,9 @@ function startWorker(options: { build?: string; precache?: string[]; tabs?: numb
         async put(key: string, response: Response) {
           store.set(String(key), response);
         },
+        async keys() {
+          return [...store.keys()].map((url) => ({ url }));
+        },
         // Like the real one: all or nothing.
         async addAll(requests: RequestFake[]) {
           const answers = await Promise.all(requests.map((r) => fetchFake(r)));
@@ -353,12 +356,12 @@ function startWorker(options: { build?: string; precache?: string[]; tabs?: numb
     },
   };
 
-  const rules = new Function("self", "caches", "fetch", "Request", `${source}\nreturn { strategyFor, cacheKeyFor };`)(
+  const rules = new Function("self", "caches", "fetch", "Request", `${source}\nreturn { strategyFor, cacheKeyFor, filesIn };`)(
     self,
     cachesFake,
     fetchFake,
     RequestFake,
-  ) as { strategyFor: typeof strategyFor; cacheKeyFor: typeof cacheKeyFor };
+  ) as { strategyFor: typeof strategyFor; cacheKeyFor: typeof cacheKeyFor; filesIn: typeof assetsIn };
 
   /** Sends the worker an event and waits for everything it started. */
   async function dispatch(type: string, init: Record<string, unknown> = {}) {
@@ -424,6 +427,21 @@ describe("public/sw.js", () => {
 
     it.each(ROUTES.filter((r) => r.key))("$name is stored as $key", (route) => {
       expect(rules.cacheKeyFor(route.url, route.mode ?? "cors")).toBe(route.key);
+    });
+
+    it("finds the same files in a page as the build step does", () => {
+      const html = [
+        '<link rel="stylesheet" href="/_next/static/chunks/0a1b.css" data-precedence="next"/>',
+        '<link rel="preload" href="/_next/static/media/lexend-s.p.woff2" as="font" crossorigin=""/>',
+        '<link rel="preload" as="image" href="/_next/static/media/hero.png"/>',
+        '<script src="/_next/static/chunks/polyfills.js" noModule=""></script>',
+        '<script src="/_next/static/chunks/main.js?dpl=7" async=""></script>',
+        '<script>self.__next_f.push([1,"3:I[914,[\\"/_next/static/chunks/page.js\\",\\"/_next/static/chunks/main.js\\"],\\"default\\"]"])</script>',
+        '<a href="/learn/">Learn</a><img src="/icon.png"/>',
+      ].join("");
+      expect(assetsIn(html)).toHaveLength(4);
+      expect(rules.filesIn(html)).toEqual(assetsIn(html));
+      expect(rules.filesIn("<p>Hello</p>")).toEqual([]);
     });
   });
 
@@ -491,16 +509,24 @@ describe("public/sw.js", () => {
       expect(await (await w.visit("/learn/?again#x")).response!.text()).toBe("learn v1");
     });
 
-    it("sends an offline learner to the cached home page when the page was never seen", async () => {
+    it("tells an offline learner that a page is not saved yet, instead of showing another page in its place", async () => {
       const w = startWorker();
       w.page("/");
       await w.install();
       w.state.online = false;
 
       const { response } = await w.visit("/guide/never-opened/");
-      expect(response!.status).toBe(302);
-      expect(response!.headers.get("location")).toBe(HOME);
-      // ...and the home page itself then comes from the cache.
+      // No redirect: the address stays the one that was asked for.
+      expect(response!.status).toBe(503);
+      expect(response!.headers.get("location")).toBeNull();
+      expect(response!.headers.get("content-type")).toContain("text/html");
+      const note = await response!.text();
+      expect(note).toContain("This page is not saved on this device yet.");
+      expect(note).toContain("Connect to the internet and open it once.");
+      // The way on is the home page, which is stored. Nothing in the note needs the network.
+      expect(note).toContain('<a href="/">');
+      expect(note).not.toMatch(/<script|<link|src=/);
+      expect(w.cached()).toEqual([HOME]);
       expect(await (await w.visit("/")).response!.text()).toBe("page /");
     });
 
@@ -591,6 +617,147 @@ describe("public/sw.js", () => {
     });
   });
 
+  describe("the rest of the site, stored in the background", () => {
+    const LATER = [
+      "/_next/static/chunks/learn.js",
+      "/_next/static/chunks/words.js",
+      "/learn/",
+      "/learn/keyboard-tour/",
+    ];
+
+    function siteWithLessons(build = "b1") {
+      const w = startWorker({ build, precache: ["/", "/_next/static/chunks/main.js"], later: LATER });
+      w.page("/", '<script src="/_next/static/chunks/main.js" async=""></script>home');
+      w.page("/learn/", '<script src="/_next/static/chunks/main.js" async=""></script><script src="/_next/static/chunks/learn.js" async=""></script>learn');
+      w.page("/learn/keyboard-tour/", '<script src="/_next/static/chunks/learn.js" async=""></script>unit 1');
+      w.file("/_next/static/chunks/main.js", "main");
+      w.file("/_next/static/chunks/learn.js", "learn");
+      w.file("/_next/static/chunks/words.js", "words");
+      return w;
+    }
+
+    /** The install list and the list for later together: the whole site. */
+    const EVERYTHING = [HOME, `${ORIGIN}/_next/static/chunks/main.js`, ...LATER.map((path) => ORIGIN + path)].sort();
+
+    it("is not fetched at install: that stays small, and all or nothing", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      expect(w.cached().sort()).toEqual([HOME, `${ORIGIN}/_next/static/chunks/main.js`].sort());
+    });
+
+    it("is fetched after the first visit, so pages never opened work offline", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      await w.activate();
+      await w.message({ type: MESSAGE.warm, page: HOME, urls: [`${ORIGIN}/_next/static/chunks/main.js`] });
+
+      expect(w.cached().sort()).toEqual(EVERYTHING);
+      // Pages come past the browser's own cache, hashed files may come from it.
+      expect(w.fetched.find((f) => f.url === `${ORIGIN}/learn/`)).toEqual({ url: `${ORIGIN}/learn/`, cache: "reload" });
+      expect(w.fetched.find((f) => f.url.endsWith("learn.js"))!.cache).not.toBe("reload");
+
+      w.state.online = false;
+      const unit = await w.visit("/learn/keyboard-tour/");
+      expect(unit.response!.status).toBe(200);
+      expect(await unit.response!.text()).toContain("unit 1");
+      expect(await (await w.get("/_next/static/chunks/learn.js", { mode: "no-cors" })).response!.text()).toBe("learn");
+    });
+
+    it("is fetched after a page load too: the way in for a worker that has just replaced an older one", async () => {
+      const w = siteWithLessons("b2");
+      await w.install();
+      await w.activate();
+      const home = await w.visit("/");
+      expect(await home.response!.text()).toContain("home");
+      expect(w.cached().sort()).toEqual(EVERYTHING);
+    });
+
+    it("fetches each file once, and nothing again once it holds everything", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      await w.visit("/");
+      const urls = w.fetched.map((f) => f.url);
+      expect(urls.filter((url) => url.endsWith("learn.js"))).toHaveLength(1);
+      const before = w.fetched.length;
+      await w.visit("/");
+      // Only the page load itself.
+      expect(w.fetched.slice(before)).toEqual([{ url: HOME, cache: undefined }]);
+    });
+
+    it("stops when the connection goes, and carries on at the next page load", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      // The connection drops as the first lesson page is asked for.
+      const learn = w.site.get(`${ORIGIN}/learn/`)!;
+      w.site.set(`${ORIGIN}/learn/`, () => {
+        w.state.online = false;
+        throw new TypeError("Failed to fetch");
+      });
+      const first = await w.visit("/");
+      expect(first.failed).toBeUndefined();
+      expect(w.cached()).not.toContain(`${ORIGIN}/learn/`);
+      expect(w.cached()).not.toContain(`${ORIGIN}/learn/keyboard-tour/`);
+
+      // Offline, the home page still opens, and nothing but the page itself is asked of the network.
+      const before = w.fetched.length;
+      expect(await (await w.visit("/")).response!.text()).toContain("home");
+      expect(w.fetched.slice(before)).toEqual([{ url: HOME, cache: undefined }]);
+
+      w.site.set(`${ORIGIN}/learn/`, learn);
+      w.state.online = true;
+      await w.visit("/");
+      expect(w.cached().sort()).toEqual(EVERYTHING);
+    });
+
+    it("never stores a page without the files it names", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      // A newer deployment is on the host: its pages name files this worker's list does not have.
+      w.page("/learn/", '<script src="/_next/static/chunks/learn-v2.js" async=""></script>learn v2');
+      w.page("/learn/keyboard-tour/", '<script src="/_next/static/chunks/gone.js" async=""></script>unit 1 v2');
+      w.file("/_next/static/chunks/learn-v2.js", "learn v2");
+
+      await w.visit("/");
+
+      // /learn/ is stored with the file it asks for; /learn/keyboard-tour/ is not stored at all.
+      expect(w.cached()).toContain(`${ORIGIN}/learn/`);
+      expect(w.cached()).toContain(`${ORIGIN}/_next/static/chunks/learn-v2.js`);
+      expect(w.cached()).not.toContain(`${ORIGIN}/learn/keyboard-tour/`);
+      w.state.online = false;
+      expect((await w.visit("/learn/keyboard-tour/")).response!.status).toBe(503);
+    });
+
+    it("skips a file the host no longer has, and still stores the rest", async () => {
+      const w = siteWithLessons();
+      await w.install();
+      w.site.delete(`${ORIGIN}/_next/static/chunks/words.js`);
+      await w.visit("/");
+      expect(w.cached().sort()).toEqual(EVERYTHING.filter((url) => !url.endsWith("words.js")));
+    });
+
+    it("gives up after a few answers it cannot store: the host is serving something other than this build", async () => {
+      const gone = Array.from({ length: 12 }, (_, i) => `/_next/static/chunks/gone-${i}.js`);
+      const w = startWorker({ later: [...gone, "/learn/"] });
+      w.page("/");
+      w.page("/learn/");
+      await w.install();
+      await w.visit("/");
+      const asked = w.fetched.map((f) => f.url);
+      // Not the whole list at every page load: a handful, then it waits for the next one.
+      expect(asked.filter((url) => url.includes("gone-")).length).toBeLessThan(gone.length);
+      expect(asked).not.toContain(`${ORIGIN}/learn/`);
+      expect(w.cached()).toEqual([HOME]);
+    });
+
+    it("does nothing for a worker without a list (the unstamped one)", async () => {
+      const w = startWorker();
+      w.page("/");
+      await w.install();
+      await w.visit("/");
+      expect(w.fetched.map((f) => f.url)).toEqual([HOME, HOME]);
+    });
+  });
+
   describe("requests it must not touch", () => {
     it("leaves other origins and anything but GET to the browser", async () => {
       const w = startWorker();
@@ -649,6 +816,33 @@ describe("public/sw.js", () => {
       // Offline, that page now opens.
       w.state.online = false;
       expect(await (await w.visit("/test/")).response!.text()).toBe("test page");
+    });
+
+    it("stores a page from the list only together with the scripts and styles it names", async () => {
+      // The router asks for the pages behind the links on screen, so their
+      // addresses are in the list the first page hands over.
+      const w = startWorker();
+      w.page("/", "home");
+      w.page("/learn/", '<script src="/_next/static/chunks/learn.js" async=""></script><link rel="stylesheet" href="/_next/static/chunks/site.css"/>');
+      w.page("/stats/", '<script src="/_next/static/chunks/stats.js" async=""></script>');
+      w.file("/_next/static/chunks/learn.js", "learn");
+      w.file("/_next/static/chunks/site.css", "body{}", "text/css");
+      // stats.js is not on the host: /stats/ cannot be stored whole.
+
+      await w.message({ type: MESSAGE.warm, page: HOME, urls: [`${ORIGIN}/learn/`, `${ORIGIN}/stats/`] });
+
+      expect(w.cached().sort()).toEqual(
+        [HOME, `${ORIGIN}/learn/`, `${ORIGIN}/_next/static/chunks/learn.js`, `${ORIGIN}/_next/static/chunks/site.css`].sort(),
+      );
+    });
+
+    it("fetches a file once when the list and a page both name it", async () => {
+      const w = startWorker();
+      w.page("/", '<script src="/_next/static/chunks/main.js" async=""></script>');
+      w.file("/_next/static/chunks/main.js", "main");
+      await w.message({ type: MESSAGE.warm, page: HOME, urls: [`${ORIGIN}/_next/static/chunks/main.js`] });
+      expect(w.fetched.filter((f) => f.url.endsWith("main.js"))).toHaveLength(1);
+      expect(w.cached().sort()).toEqual([HOME, `${ORIGIN}/_next/static/chunks/main.js`].sort());
     });
 
     it("does not fetch again what it already holds", async () => {

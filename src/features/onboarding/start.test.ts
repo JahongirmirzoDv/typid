@@ -215,9 +215,34 @@ describe("describeStart", () => {
     expect(letters.action).toBe("Start with F and J");
   });
 
-  it("calls a beginner's and a relearner's first unit lesson 1", () => {
-    expect(describeStart(recommendStart("new", null, null)).action).toBe("Start lesson 1");
-    expect(describeStart(recommendStart("relearner", 40, 92)).action).toBe("Start lesson 1");
+  it("calls the first unit of the course lesson 1", () => {
+    const place = recommendStart("new", null, null);
+    expect(unitMeta(place.unitId as string)?.number).toBe(1);
+    expect(describeStart(place).title).toBe("Start with lesson 1");
+    expect(describeStart(place).action).toBe("Start lesson 1");
+  });
+
+  it("names a relearner's unit, which is Unit 2 and not lesson 1", () => {
+    // A relearner skips the tour, so the button opens the page headed "Unit 2 · Home position and bumps".
+    for (const place of [recommendStart("relearner", 40, 92), recommendStart("relearner", null, null)]) {
+      expect(startHref(place)).toBe("/learn/keyboard-home-position/");
+      expect(unitMeta(place.unitId as string)?.number).toBe(2);
+      const copy = describeStart(place);
+      expect(copy.title).toBe("Start with Home position and bumps");
+      expect(copy.action).toBe("Start with Home position and bumps");
+      expect(copy.why).toBe("Find the home row by touch, using the bumps on F and J.");
+    }
+  });
+
+  it("says lesson 1 for the unit numbered 1 and for no other", () => {
+    for (const unit of UNIT_LIST) {
+      const copy = describeStart({ kind: "unit", stage: unit.stage, unitId: unit.id });
+      expect([unit.id, /lesson 1\b/.test(copy.title), /lesson 1\b/.test(copy.action)]).toEqual([
+        unit.id,
+        unit.number === 1,
+        unit.number === 1,
+      ]);
+    }
   });
 
   it("points past the course when there is nothing left to gain from it", () => {
@@ -229,6 +254,7 @@ describe("describeStart", () => {
   it("always says why, in a sentence", () => {
     const places = [
       recommendStart("new", null, null),
+      recommendStart("relearner", 40, 92),
       recommendStart("experienced", 20, 95),
       recommendStart("experienced", 30, 95),
       recommendStart("experienced", 50, 95),

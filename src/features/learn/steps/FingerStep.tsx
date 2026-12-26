@@ -2,8 +2,9 @@
 
 import { useState } from "react";
 import type { FingerStep as FingerStepDef } from "@/content/curriculum/types";
+import { missedFirstTime } from "../scoring";
 import { KeyQuiz, QuizSummary, type FirstTry } from "./KeyQuiz";
-import type { StepProps } from "./shared";
+import { storedAs, type StepProps } from "./shared";
 
 /**
  * On a picture of two hands, pick the finger that presses each key. A missed
@@ -19,6 +20,8 @@ export function FingerStep({ step, ctx, onDone }: StepProps<FingerStepDef>) {
       repeatMisses
       onFinish={(answers) => {
         setFirst(answers);
+        // A key that was forgotten goes back to the start of its timed reviews.
+        for (const key of missedFirstTime(answers)) ctx.review(storedAs(ctx, key), false);
         onDone({
           result: {
             id: step.id,

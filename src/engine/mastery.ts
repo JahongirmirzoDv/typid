@@ -133,11 +133,14 @@ function countDay(light: StreakLight, success: boolean, day: string, daysNeeded:
  * Records one "click where this key is" on a blank keyboard, for the Place
  * light. It counts when correct and under `PLACE_MAX_MS`, at most once per
  * `day`; three counted days in a row light it (days off in between are fine).
- * A wrong or slow placement sets the streak to 0 and turns the light off.
+ * A wrong placement sets the streak to 0 and turns the light off. A correct
+ * but slow one changes nothing: the key was found, so it is not a miss, and
+ * it was not quick, so the day does not count. Check `ms` against
+ * `PLACE_MAX_MS` to tell the learner when that happens.
  */
 export function recordPlace(k: KeyKnowledge, placement: { correct: boolean; ms: number }, day: string): KeyKnowledge {
-  const success = placement.correct && placement.ms < PLACE_MAX_MS;
-  return { ...k, place: countDay(k.place, success, day, PLACE_DAYS) };
+  if (placement.correct && placement.ms >= PLACE_MAX_MS) return { ...k };
+  return { ...k, place: countDay(k.place, placement.correct, day, PLACE_DAYS) };
 }
 
 /**
@@ -186,18 +189,27 @@ function fadeHint(k: KeyKnowledge, correct: boolean): Pick<KeyKnowledge, "hint" 
  * turns on at the second different qualifying day. Once on, it turns off when
  * the 30 fall below 90%, and comes back on when they reach 95% again.
  *
- * Hint fading. Every press counts, hinted or not: 8 correct in a row move
- * `hint` up one level, 2 misses in a row move it down one, and either move
- * starts the count again.
+ * Hint fading. 8 correct in a row move `hint` up one level, 2 misses in a row
+ * move it down one, and either move starts the count again. Hinted and
+ * unhinted presses both count, unless the press says `fade: false`.
  *
  * Pass `hinted: !isUnhinted(level)` for the level the key was shown at, or
  * `false` in exercises that always run with hints off.
+ *
+ * Pass `fade: false` for a press in a drill that sets its own hints (the key
+ * always lit, or the keyboard always hidden) instead of showing the key at its
+ * own level. Such a press leaves the hint level and both counts alone, so a
+ * key only moves through the four levels on practice that used them.
  */
-export function recordPress(k: KeyKnowledge, press: { correct: boolean; hinted: boolean }, day: string): KeyKnowledge {
+export function recordPress(
+  k: KeyKnowledge,
+  press: { correct: boolean; hinted: boolean; fade?: boolean },
+  day: string,
+): KeyKnowledge {
   return {
     ...k,
     fluency: press.hinted ? k.fluency : addUnhintedPress(k.fluency, press.correct, day),
-    ...fadeHint(k, press.correct),
+    ...(press.fade === false ? null : fadeHint(k, press.correct)),
   };
 }
 

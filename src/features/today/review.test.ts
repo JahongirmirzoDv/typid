@@ -1,20 +1,28 @@
 import { describe, expect, it } from "vitest";
 import { qwerty } from "@/content/layouts";
 import { WORDS_200 } from "@/content/words";
+import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
+import { applyReview } from "@/engine/review";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
 import type { ReviewProgress } from "./plan";
+import { dueByTomorrow } from "./recap";
 import {
   DRILL_WORDS,
   answerReview,
   canDrill,
   drillMissed,
+  drillPassed,
   drillTokens,
+  endOfDay,
+  inReviews,
   isSecondGo,
   remembered,
+  reviewAsks,
   reviewQueue,
   reviewTally,
   reviewable,
+  sessionDue,
 } from "./review";
 
 const round = (keys: string): ReviewProgress => ({ keys: [...keys], first: {}, again: [] });
@@ -143,5 +151,115 @@ describe("drillMissed", () => {
   it("is not a miss when the slip was on another letter", () => {
     expect(drillMissed(type("sad", "dsad").log, "a")).toBe(false);
     expect(drillMissed(type("sad", "sad").log, "s")).toBe(false);
+  });
+});
+
+describe("drillPassed", () => {
+  function type(text: string, typed: string): TypingSession {
+    const session = new TypingSession([{ text, sep: "" }], { onError: "stopLetter" });
+    let t = 0;
+    for (const ch of typed) session.input(ch, (t += 100));
+    return session;
+  }
+
+  it("takes clean typing of the key", () => {
+    expect(drillPassed(type("Had", "Had").log, "H")).toBe(true);
+    expect(drillPassed(type("Had", "hHad").log, "H")).toBe(false);
+  });
+
+  it("is not passed when Shift was held by the wrong hand, however clean the letters", () => {
+    expect(drillPassed(type("Had", "Had").log, "H", 1)).toBe(false);
+    expect(drillPassed(type("Had", "Had").log, "H", 0)).toBe(true);
+  });
+});
+
+describe("reviewAsks", () => {
+  it("asks for the place, the finger and a drill of a plain character", () => {
+    expect(reviewAsks(qwerty, "h")).toEqual({ quiz: true, drill: true, shiftCheck: false });
+    expect(reviewAsks(qwerty, ";")).toEqual({ quiz: true, drill: true, shiftCheck: false });
+  });
+
+  it("does not ask where a capital is or which finger presses it: that is its letter's key", () => {
+    // Capital H is the H key with the left Shift held: only the typing is new, and the Shift is checked.
+    expect(reviewAsks(qwerty, "H")).toEqual({ quiz: false, drill: true, shiftCheck: true });
+    expect(reviewAsks(qwerty, "A")).toEqual({ quiz: false, drill: true, shiftCheck: true });
+  });
+
+  it("still asks where a symbol is, and checks the Shift key when it needs one", () => {
+    expect(reviewAsks(qwerty, "?")).toEqual({ quiz: true, drill: true, shiftCheck: true });
+    expect(reviewAsks(qwerty, "!")).toEqual({ quiz: true, drill: true, shiftCheck: true });
+  });
+
+  it("asks only for the place and finger of a key that prints nothing", () => {
+    expect(reviewAsks(qwerty, "ShiftLeft")).toEqual({ quiz: true, drill: false, shiftCheck: false });
+  });
+});
+
+describe("which keys the session reviews", () => {
+  const MET = new Date(2026, 11, 20, 18, 0).getTime();
+  const met = (key: string): KeyKnowledge => newKnowledge(key, MET);
+
+  it("leaves out a character the course has not taught yet, however it was met", () => {
+    // The keyboard tour asks where F and J are before any lesson has taught them.
+    expect(inReviews(qwerty, new Set(), "f")).toBe(false);
+    expect(inReviews(qwerty, new Set(["f", "j"]), "f")).toBe(true);
+    expect(inReviews(qwerty, new Set(["f", "j"]), "d")).toBe(false);
+  });
+
+  it("keeps special keys, which are named by their code and are no unit's new keys", () => {
+    expect(inReviews(qwerty, new Set(), "ShiftLeft")).toBe(true);
+    expect(inReviews(qwerty, new Set(), "NotAKey")).toBe(false);
+  });
+
+  it("leaves out a character the layout cannot type, taught or not", () => {
+    expect(inReviews(qwerty, new Set(["é"]), "é")).toBe(false);
+  });
+
+  it("has nothing due after a first look at keys whose units come later", () => {
+    // Stage 0 has the learner find all eight home keys: every one is saved as due at once.
+    const list = [..."fjdksla;"].map(met);
+    expect(sessionDue(list, MET + 60_000, qwerty, new Set())).toEqual([]);
+    // Once the F and J unit is learned, those two are reviewed and the other six still wait.
+    expect(sessionDue(list, MET + 60_000, qwerty, new Set(["f", "j"]))).toEqual(["f", "j"]);
+  });
+
+  it("puts the most overdue key first", () => {
+    const list = [newKnowledge("j", MET + 5_000), newKnowledge("f", MET), newKnowledge("ShiftLeft", MET + 1_000)];
+    expect(sessionDue(list, MET + 60_000, qwerty, new Set(["f", "j"]))).toEqual(["f", "ShiftLeft", "j"]);
+  });
+});
+
+describe("a key reviewed yesterday is in today's session, whatever the hour", () => {
+  // A learner who practises every evening at eight. All times are the device's own.
+  const at = (day: number, hour: number, minute = 0) => new Date(2026, 11, day, hour, minute).getTime();
+  const MONDAY = 21;
+  const TUESDAY = 22;
+  const taught = new Set(["f"]);
+  // F was met on Sunday and answered right on Monday at 20:07: due again 24 hours later, Tuesday 20:07.
+  const reviewed: KeyKnowledge = (() => {
+    const k = newKnowledge("f", at(20, 20));
+    return { ...k, review: applyReview(k.review, true, at(MONDAY, 20, 7)) };
+  })();
+
+  it("ends the day at its last millisecond", () => {
+    expect(endOfDay(at(TUESDAY, 8))).toBe(new Date(2026, 11, TUESDAY, 23, 59, 59, 999).getTime());
+    expect(endOfDay(at(TUESDAY, 23, 59))).toBe(endOfDay(at(TUESDAY, 0)));
+  });
+
+  it("is due on Tuesday at 19:30 and at 20:00, before the 24 hours are up", () => {
+    expect(sessionDue([reviewed], endOfDay(at(TUESDAY, 19, 30)), qwerty, taught)).toEqual(["f"]);
+    expect(sessionDue([reviewed], endOfDay(at(TUESDAY, 20, 0)), qwerty, taught)).toEqual(["f"]);
+    expect(sessionDue([reviewed], endOfDay(at(TUESDAY, 7, 0)), qwerty, taught)).toEqual(["f"]);
+  });
+
+  it("is not due again on the day it was answered", () => {
+    expect(sessionDue([reviewed], endOfDay(at(MONDAY, 20, 15)), qwerty, taught)).toEqual([]);
+    expect(sessionDue([reviewed], endOfDay(at(MONDAY, 23, 50)), qwerty, taught)).toEqual([]);
+  });
+
+  it("agrees with what Monday's recap promised for tomorrow", () => {
+    const offset = -new Date(at(MONDAY, 20, 15)).getTimezoneOffset();
+    expect(dueByTomorrow([reviewed], at(MONDAY, 20, 15), offset)).toBe(1);
+    expect(sessionDue([reviewed], endOfDay(at(TUESDAY, 20, 0)), qwerty, taught)).toHaveLength(1);
   });
 });

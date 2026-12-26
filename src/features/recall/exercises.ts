@@ -107,11 +107,12 @@ export const EXERCISES: readonly Exercise[] = [
   {
     id: "fill",
     name: "Fill the keyboard",
-    about: "Place every letter from memory in 80 seconds.",
+    about: "Place every letter from memory before the time runs out.",
     how: [
       "Letters come one at a time.",
       "Click where each one lives on the blank keyboard.",
-      "You have 80 seconds. A letter put in the wrong place shows up where it belongs.",
+      "You have about 3 seconds for each letter: 80 seconds for all 26.",
+      "A letter put in the wrong place shows up where it belongs.",
     ],
     description:
       "Place all 26 letters on a blank keyboard in 80 seconds. The test of whether you really know the whole keyboard.",

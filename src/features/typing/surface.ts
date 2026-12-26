@@ -31,8 +31,12 @@ export class TypingSurface {
   private wordsEl: HTMLDivElement;
   private caret: HTMLDivElement;
   private wordEls: HTMLElement[] = [];
+  /** The height of one row in pixels, fractions included. */
   private lineHeight = 0;
+  /** How far the words are moved up, in pixels. */
   private scrolled = 0;
+  /** Where the caret was last put. */
+  private caretAt = "";
   private observer: ResizeObserver | null = null;
 
   constructor(
@@ -57,6 +61,9 @@ export class TypingSurface {
     if (typeof ResizeObserver !== "undefined") {
       this.observer = new ResizeObserver(() => this.layout());
       this.observer.observe(mount);
+      // A change of font or text size moves every letter but leaves the mount's box alone.
+      // The first word's own size changes with either.
+      if (this.wordEls[0]) this.observer.observe(this.wordEls[0]);
     }
     // Web fonts change every letter's width when they arrive.
     void document.fonts?.ready.then(() => this.layout());
@@ -83,7 +90,10 @@ export class TypingSurface {
   layout(): void {
     const first = this.wordEls[0];
     if (!first) return;
-    this.lineHeight = first.offsetHeight || this.lineHeight;
+    // Measured exactly: a row is seldom a whole number of pixels (44.8px at the default size),
+    // and a rounded height would move the text a little further off the rows with every line.
+    // One letter is one row tall, where a word too long for a row is taller.
+    this.lineHeight = (first.firstElementChild ?? first).getBoundingClientRect().height || this.lineHeight;
     if (this.lineHeight > 0) this.view.style.height = `${this.lineHeight * this.options.lines}px`;
     this.placeCaret(true);
   }
@@ -155,9 +165,13 @@ export class TypingSurface {
     }
     const y = el.offsetTop;
 
-    if (instant) this.caret.style.transition = "none";
-    this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
-    if (instant) {
+    const at = `translate3d(${x}px, ${y}px, 0)`;
+    // A layout that leaves the caret where it is must not cut short a glide already under way.
+    const jump = instant && at !== this.caretAt;
+    this.caretAt = at;
+    if (jump) this.caret.style.transition = "none";
+    this.caret.style.transform = at;
+    if (jump) {
       // Force the instant move to apply before transitions are restored.
       void this.caret.offsetWidth;
       this.caret.style.transition = "";
@@ -167,10 +181,10 @@ export class TypingSurface {
       const line = Math.round(y / this.lineHeight);
       // Keep the line being typed on the second visible row, like a page that scrolls ahead.
       const keep = Math.min(1, this.options.lines - 1);
-      const scroll = Math.max(0, line - keep);
+      const scroll = Math.max(0, line - keep) * this.lineHeight;
       if (scroll !== this.scrolled) {
         this.scrolled = scroll;
-        this.wordsEl.style.transform = `translateY(${-scroll * this.lineHeight}px)`;
+        this.wordsEl.style.transform = `translateY(${-scroll}px)`;
       }
     }
   }

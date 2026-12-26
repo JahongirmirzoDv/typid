@@ -9,7 +9,7 @@ import { TypingArea, useRun, type FinishedRun, type Keystroke, type Live } from 
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { Stat } from "@/ui";
 import { isHinted, resolveHint } from "../knowledge";
-import { lastAttempt } from "../scoring";
+import { accuracyOf, lastAttempt, typedScore } from "../scoring";
 import {
   HandsPicture,
   KeyPicture,
@@ -17,6 +17,7 @@ import {
   codesOf,
   createStore,
   fingersFor,
+  storedAs,
   targetOf,
   useStore,
   type PressFlash,
@@ -142,7 +143,13 @@ export function TypingRun({
     const attempt = lastAttempt(session.log);
     if (attempt && attempt.first && attempt.key !== null && attempt.key.trim() !== "") {
       const hinted = isHinted(before.rescued ? "full" : mode);
-      ctx.recorder.add({ kind: "press", key: attempt.key, correct: attempt.correct, hinted });
+      // A number-pad key is saved under its own name, apart from the number row's key with the same character.
+      const stored = onPad ? storedAs(ctx, attempt.key) : attempt.key;
+      // The right number made on the number row says nothing about the pad key.
+      const elsewhere = stored !== attempt.key && k.meta.code !== undefined && !k.meta.code.startsWith("Numpad");
+      if (!(elsewhere && attempt.correct)) {
+        ctx.recorder.add({ kind: "press", key: stored, correct: attempt.correct, hinted });
+      }
     }
 
     hint.set({
@@ -209,7 +216,9 @@ export function RunSummary({
   wrongShift?: number;
   note?: string;
 }) {
-  const accuracy = run.stats.accuracy;
+  // A capital made with the wrong Shift key counts as a slip, here as in the step's score.
+  const score = typedScore(run.stats.keystrokes, wrongShift);
+  const accuracy = wrongShift > 0 ? (accuracyOf(score.correct, score.total) ?? run.stats.accuracy) : run.stats.accuracy;
   return (
     <div className="flex flex-col items-center gap-6 text-center" role="status">
       <div className="flex flex-wrap items-end justify-center gap-10">
@@ -219,8 +228,9 @@ export function RunSummary({
       <p className="max-w-xl text-lg text-text">{verdict(accuracy)}</p>
       {wrongShift > 0 && (
         <p className="max-w-xl text-sub">
-          {wrongShift === 1 ? "One capital was" : `${wrongShift} capitals were`} typed with the wrong Shift key. Shift is
-          held by the hand that is not typing the letter.
+          {wrongShift === 1 ? "One capital was" : `${wrongShift} capitals were`} typed with the wrong Shift key.{" "}
+          {wrongShift === 1 ? "It counts as a slip" : "Each one counts as a slip"}: Shift is held by the hand that is not
+          typing the letter.
         </p>
       )}
       {note && <p className="text-sm text-sub">{note}</p>}
@@ -245,7 +255,9 @@ export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
   const resolve = (): ShownHint | null => {
     if (step.hint !== "auto") return step.hint;
     if (!ctx.knowledgeReady) return null;
-    return resolveHint(step.hint, ctx.knowledge, step.focus.length > 0 ? step.focus : charsOf(step.tokens));
+    // Looked up under the names the keys are saved by, so the number pad fades its own hints.
+    const keys = (step.focus.length > 0 ? step.focus : charsOf(step.tokens)).map((key) => storedAs(ctx, key));
+    return resolveHint(step.hint, ctx.knowledge, keys);
   };
   const [mode, setMode] = useState<ShownHint | null>(resolve);
   // "auto" has to wait for the learner's saved progress with these keys.
@@ -281,17 +293,19 @@ export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
       label={`${step.title}. Type the text shown.`}
       onFinish={(run, { wrongShift }) => {
         setDone({ run, wrongShift });
+        const score = typedScore(run.stats.keystrokes, wrongShift);
         onDone({
           result: {
             id: step.id,
             kind: "type",
             scored: step.scored,
-            correct: run.stats.keystrokes.correct,
-            total: run.stats.keystrokes.correct + run.stats.keystrokes.incorrect,
+            correct: score.correct,
+            total: score.total,
             wpm: run.stats.wpm,
             passed: true,
           },
-          run: step.scored ? run : undefined,
+          // Every piece of typing is saved when the unit ends: practice counts towards the day too.
+          run,
         });
       }}
     />

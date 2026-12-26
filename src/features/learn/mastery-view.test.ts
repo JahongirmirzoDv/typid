@@ -70,8 +70,12 @@ describe("the three lights", () => {
     expect(LIGHT_INFO.place.href).toBe("/recall/place/");
     expect(LIGHT_INFO.finger.href).toBe("/recall/finger/");
     expect(LIGHT_INFO.fluency.href).toBe("/trainer/");
-    expect(LIGHT_INFO.place.legend).toBe("You found the key on a blank keyboard in under 3 seconds, 3 days running.");
-    expect(LIGHT_INFO.finger.legend).toBe("You picked the right finger for the key, 2 days running.");
+    expect(LIGHT_INFO.place.legend).toBe(
+      "You found the key on a blank keyboard in under 3 seconds, on 3 different days with no miss in between.",
+    );
+    expect(LIGHT_INFO.finger.legend).toBe(
+      "You picked the right finger for the key, on 2 different days with no miss in between.",
+    );
     expect(LIGHT_INFO.fluency.legend).toBe("95% of your last 30 presses with no hints were right, on 2 days.");
   });
 });
@@ -156,7 +160,7 @@ describe("mapSummary and headline", () => {
 describe("lightWords", () => {
   it("says what to do for a Place light that has not been started", () => {
     expect(lightWords("place", undefined, SAT)).toBe(
-      "Place: not found yet. Find it on a blank keyboard in under 3 seconds, on 3 days running.",
+      "Place: not found yet. Find it on a blank keyboard in under 3 seconds, on 3 different days with no miss in between.",
     );
   });
 
@@ -165,25 +169,36 @@ describe("lightWords", () => {
     const two = recordPlace(one, FAST, FRI);
     // 3 days are needed: after 1 there are 2 to go, after 2 there is one.
     expect(lightWords("place", one, SAT)).toBe("Place: found 1 day, 2 more to go.");
-    expect(lightWords("place", two, SAT)).toBe("Place: found 2 days running, one more to go.");
+    expect(lightWords("place", two, SAT)).toBe("Place: found on 2 different days, one more to go.");
+  });
+
+  it("counts days that do not follow each other, as the light does", () => {
+    // Monday 7, Thursday 10 and Tuesday 15 December: three different days, with days off in between.
+    const two = recordPlace(recordPlace(fresh("e"), FAST, "2026-12-07"), FAST, "2026-12-10");
+    expect(lightWords("place", two, "2026-12-12")).toBe("Place: found on 2 different days, one more to go.");
+    const three = recordPlace(two, FAST, "2026-12-15");
+    expect(three.place.lit).toBe(true);
+    expect(lightWords("place", three, "2026-12-15")).toBe("Place: lit. Found on 3 different days.");
   });
 
   it("sends the learner away until tomorrow once today has been counted", () => {
     const two = recordPlace(recordPlace(fresh("e"), FAST, FRI), FAST, SAT);
-    expect(lightWords("place", two, SAT)).toBe("Place: found 2 days running, one more to go. Come back tomorrow.");
+    expect(lightWords("place", two, SAT)).toBe("Place: found on 2 different days, one more to go. Come back tomorrow.");
   });
 
   it("says a lit Place light is lit, with the run it stands on", () => {
     let k = fresh("e");
     for (const day of ["2026-12-23", THU, FRI, SAT]) k = recordPlace(k, FAST, day);
-    expect(lightWords("place", k, SAT)).toBe("Place: lit. Found 4 days running.");
+    expect(lightWords("place", k, SAT)).toBe("Place: lit. Found on 4 different days.");
   });
 
   it("words the Finger light the same way", () => {
     const one = recordFinger(fresh("e"), true, FRI);
-    expect(lightWords("finger", undefined, SAT)).toBe("Finger: not picked yet. Pick the right finger on 2 days running.");
+    expect(lightWords("finger", undefined, SAT)).toBe(
+      "Finger: not picked yet. Pick the right finger on 2 different days with no miss in between.",
+    );
     expect(lightWords("finger", one, SAT)).toBe("Finger: right on 1 day, one more to go.");
-    expect(lightWords("finger", recordFinger(one, true, SAT), SAT)).toBe("Finger: lit. Right 2 days running.");
+    expect(lightWords("finger", recordFinger(one, true, SAT), SAT)).toBe("Finger: lit. Right on 2 different days.");
   });
 
   it("counts presses until Fluency has its 30", () => {
@@ -313,8 +328,12 @@ describe("charDetails", () => {
       taught: true,
       learned: false,
       lights: [
-        { light: "place", lit: false, words: "Place: found 2 days running, one more to go." },
-        { light: "finger", lit: false, words: "Finger: not picked yet. Pick the right finger on 2 days running." },
+        { light: "place", lit: false, words: "Place: found on 2 different days, one more to go." },
+        {
+          light: "finger",
+          lit: false,
+          words: "Finger: not picked yet. Pick the right finger on 2 different days with no miss in between.",
+        },
         { light: "fluency", lit: false, words: "Fluency: no presses without hints yet. It needs 95% of 30 right, on 2 days." },
       ],
       review: "Review: due now.",
@@ -334,5 +353,8 @@ describe("charDetails", () => {
     const right = charDetails(qwerty, "6", undefined, { taught: true, now: NOW, today: SAT });
     expect(left.finger).toBe("left index finger");
     expect(right.finger).toBe("right index finger");
+    // The instruction names the same finger, and reaches from its home key.
+    expect(left.instruction).toBe("6 — left index finger. Reach two rows up and two keys right from F, then come back to F.");
+    expect(right.instruction).toBe("6 — right index finger. Reach two rows up and left from J, then come back to J.");
   });
 });

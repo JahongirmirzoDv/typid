@@ -28,11 +28,15 @@ function trusted(gap: number): number | null {
  * first press was right, and how long it took since the keystroke before it.
  *
  * - A rejected key (stop-on-error) is a wrong sample for the key that was wanted.
- * - A separator's sample is right only when the word it submitted was right.
+ * - A separator that submits a word is a right sample for that separator, even
+ *   when the word has a typo: the typo belongs to the letter, not to Space.
+ * - A separator says nothing about itself, and gives no sample, when it is
+ *   pressed before the end of a word (a letter was wanted there) or when
+ *   stop-on-word refuses it only because the word is still wrong.
  * - `ms` is `null` for the first keystroke of the session, for gaps outside
  *   40-2000 ms and for every wrong attempt.
- * - Second attempts and characters typed past the end of a word give no sample,
- *   but the next sample is still timed from them.
+ * - Second attempts and characters typed past the end of a word give no sample
+ *   either. The next sample is still timed from every keystroke left out.
  */
 export function keySamples(log: readonly LogEvent[]): KeySample[] {
   const out: KeySample[] = [];
@@ -50,9 +54,12 @@ export function keySamples(log: readonly LogEvent[]): KeySample[] {
       sample = { key: e.expected, ms: e.correct ? gap : null, correct: e.correct };
       if (!e.correct) sample.typed = e.typed;
     } else if (e.type === "blocked") {
+      // The right key, refused because of a typo earlier in the word.
+      if (e.typed === e.expected) continue;
       sample = { key: e.expected, ms: null, correct: false, typed: e.typed };
     } else {
-      sample = { key: e.typed, ms: e.correct ? gap : null, correct: e.correct };
+      if (e.missed > 0) continue;
+      sample = { key: e.typed, ms: gap, correct: true };
     }
     if (e.meta) sample.meta = e.meta;
     out.push(sample);

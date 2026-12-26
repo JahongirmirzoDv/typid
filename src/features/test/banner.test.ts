@@ -30,12 +30,18 @@ describe("learnBanner", () => {
     expect(learnBanner({ started: false, units: [], nextId: null })?.href).toBe("/learn/");
   });
 
-  it("points a learner at their next unit", () => {
+  it("sends a learner to today's session, where reviews come before the next unit", () => {
     expect(learnBanner({ started: true, units: UNITS, nextId: "home-dk" })).toEqual({
       kind: "continue",
-      text: "Continue: D and K",
-      href: "/learn/home-dk/",
+      text: "Continue today's session",
+      href: "/today/",
     });
+  });
+
+  it("never sends a learner mid-course straight to a unit, past the reviews that are due", () => {
+    for (const unit of UNITS) {
+      expect(learnBanner({ started: true, units: UNITS, nextId: unit.id })?.href).toBe("/today/");
+    }
   });
 
   it("falls back to the course page when the next unit is not in the list", () => {

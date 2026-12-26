@@ -22,6 +22,7 @@ import {
 } from "@/engine/mastery";
 import { dayDiff } from "@/engine/motivation";
 import { dayKey } from "@/engine/review";
+import { SIX_CODE, leftSix } from "./six-finger";
 
 /** Which characters the map shows: unshifted, shifted, or both on every key. */
 export type MapView = "lower" | "upper" | "all";
@@ -33,6 +34,14 @@ export const LIGHTS: readonly LightName[] = ["place", "finger", "fluency"];
 
 /** How many characters there are to learn: the 94 printable ones. */
 export const TOTAL_CHARACTERS = PRINTABLE.length;
+
+/**
+ * What a Place or Finger light asks for: "on 3 different days with no miss in
+ * between". The days need not follow each other; only a miss starts the count again.
+ */
+function daysNeeded(n: number): string {
+  return `on ${n} different days with no miss in between`;
+}
 
 export interface LightInfo {
   /** The light's name on screen. */
@@ -47,13 +56,13 @@ export interface LightInfo {
 export const LIGHT_INFO: Readonly<Record<LightName, LightInfo>> = {
   place: {
     label: "Place",
-    legend: `You found the key on a blank keyboard in under ${PLACE_MAX_MS / 1000} seconds, ${PLACE_DAYS} days running.`,
+    legend: `You found the key on a blank keyboard in under ${PLACE_MAX_MS / 1000} seconds, ${daysNeeded(PLACE_DAYS)}.`,
     exercise: "Place the letter",
     href: "/recall/place/",
   },
   finger: {
     label: "Finger",
-    legend: `You picked the right finger for the key, ${FINGER_DAYS} days running.`,
+    legend: `You picked the right finger for the key, ${daysNeeded(FINGER_DAYS)}.`,
     exercise: "Which finger?",
     href: "/recall/finger/",
   },
@@ -146,23 +155,24 @@ function toGo(n: number): string {
   return n === 1 ? "one more to go" : `${n} more to go`;
 }
 
-function daysRunning(n: number): string {
-  return n === 1 ? "1 day" : `${n} days running`;
+/** The days a light has counted so far: the light's own words for the first day, then "on 3 different days". */
+function daysCounted(n: number, oneDay: string): string {
+  return n === 1 ? oneDay : `on ${n} different days`;
 }
 
-/** A light earned on days in a row: Place and Finger. */
+/** A light earned on separate days with no miss in between: Place and Finger. */
 function streakWords(
   label: string,
   light: KeyKnowledge["place"] | undefined,
   needed: number,
   today: string,
-  words: { none: string; some: string; lit: string },
+  words: { none: string; some: string; lit: string; oneDay: string },
 ): string {
   const streak = light?.streak ?? 0;
-  if (light?.lit) return `${label}: lit. ${words.lit} ${daysRunning(Math.max(streak, needed))}.`;
+  if (light?.lit) return `${label}: lit. ${words.lit} ${daysCounted(Math.max(streak, needed), words.oneDay)}.`;
   if (streak <= 0) return `${label}: ${words.none}`;
   const wait = light?.lastDay === today ? " Come back tomorrow." : "";
-  return `${label}: ${words.some} ${daysRunning(streak)}, ${toGo(Math.max(1, needed - streak))}.${wait}`;
+  return `${label}: ${words.some} ${daysCounted(streak, words.oneDay)}, ${toGo(Math.max(1, needed - streak))}.${wait}`;
 }
 
 function fluencyWords(k: KeyKnowledge | undefined, today: string): string {
@@ -191,23 +201,25 @@ function fluencyWords(k: KeyKnowledge | undefined, today: string): string {
 }
 
 /**
- * One light of one key in words: "Place: found 2 days running, one more to go."
+ * One light of one key in words: "Place: found on 2 different days, one more to go."
  * `today` is the learner's local day ("YYYY-MM-DD"); a light that has already
  * counted today says to come back tomorrow.
  */
 export function lightWords(light: LightName, k: KeyKnowledge | undefined, today: string): string {
   if (light === "place") {
     return streakWords("Place", k?.place, PLACE_DAYS, today, {
-      none: `not found yet. Find it on a blank keyboard in under ${PLACE_MAX_MS / 1000} seconds, on ${PLACE_DAYS} days running.`,
+      none: `not found yet. Find it on a blank keyboard in under ${PLACE_MAX_MS / 1000} seconds, ${daysNeeded(PLACE_DAYS)}.`,
       some: "found",
       lit: "Found",
+      oneDay: "1 day",
     });
   }
   if (light === "finger") {
     return streakWords("Finger", k?.finger, FINGER_DAYS, today, {
-      none: `not picked yet. Pick the right finger on ${FINGER_DAYS} days running.`,
-      some: "right on",
+      none: `not picked yet. Pick the right finger ${daysNeeded(FINGER_DAYS)}.`,
+      some: "right",
       lit: "Right",
+      oneDay: "on 1 day",
     });
   }
   return fluencyWords(k, today);
@@ -334,13 +346,15 @@ export function charDetails(
   },
 ): CharDetails {
   const loc = locate(layout, ch);
-  const finger = loc ? (loc.key.code === "Digit6" && ctx.sixFinger === "left" ? SIX_KEY_ALTERNATE_FINGER : loc.key.finger) : null;
+  const leftForSix = loc?.key.code === SIX_CODE && ctx.sixFinger === "left";
+  const finger = loc ? (leftForSix ? SIX_KEY_ALTERNATE_FINGER : loc.key.finger) : null;
   const unit = ctx.taught ? undefined : UNIT_LIST.find((u) => u.newKeys.includes(ch));
   return {
     key: ch,
     name: charName(ch),
     finger: finger ? fingerLabel(finger) : "",
-    instruction: instructionFor(layout, ch),
+    // The plain 6 is told from the finger in use; the character above it still follows the keyboard's own text.
+    instruction: leftForSix && !loc?.shift ? leftSix(layout).instruction : instructionFor(layout, ch),
     taught: ctx.taught,
     learned: k !== undefined && isLearned(k),
     lights: LIGHTS.map((light) => ({ light, lit: isLit(k, light), words: lightWords(light, k, ctx.today) })),

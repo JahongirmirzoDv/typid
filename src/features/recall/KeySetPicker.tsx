@@ -13,6 +13,7 @@ export function KeySetPicker({
   layout,
   source,
   keys,
+  lettersOnly = false,
   hasTaught,
   allKeys,
   onAllKeys,
@@ -21,17 +22,20 @@ export function KeySetPicker({
   /** Where `keys` came from: the keys taught so far, or every letter. */
   source: "taught" | "letters";
   keys: readonly string[];
+  /** True when `keys` leaves out the taught digits and punctuation (Fill the keyboard). */
+  lettersOnly?: boolean;
   /** True when the course has taught the learner at least one key. */
   hasTaught: boolean;
   allKeys: boolean;
   onAllKeys(on: boolean): void;
 }) {
+  const noun = lettersOnly ? "letter" : "key";
   return (
     <div className="flex max-w-2xl flex-col gap-4">
       {source === "taught" ? (
         <>
           <p className="text-sub">
-            You practise the {keys.length === 1 ? "one key" : `${keys.length} keys`} you have learned so far.
+            You practise the {keys.length === 1 ? `one ${noun}` : `${keys.length} ${noun}s`} you have learned so far.
           </p>
           <ul aria-label="Keys you practise" className="flex flex-wrap gap-1.5">
             {keys.map((key) => (

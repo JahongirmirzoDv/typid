@@ -9,14 +9,18 @@ import {
   checkPassed,
   encouragementFor,
   lastAttempt,
+  missedFirstTime,
   nextStarHint,
   restorePlace,
   reviewAnswers,
   showsSpeed,
   starsFor,
+  STEP_MAX_MS,
   summarizeUnit,
+  typedScore,
   typingPassed,
   unitPassed,
+  unitRun,
   type StepResult,
 } from "./scoring";
 import { completedUnitIds, courseCounts, knownKeys, nextUnit, unitAfter } from "./useCourse";
@@ -62,6 +66,96 @@ describe("accuracyOf", () => {
 
   it("is null when nothing was measured", () => {
     expect(accuracyOf(0, 0)).toBeNull();
+  });
+});
+
+describe("typedScore", () => {
+  it("counts the keystrokes as typed when every Shift was the right one", () => {
+    expect(typedScore({ correct: 50, incorrect: 2 })).toEqual({ correct: 50, total: 52 });
+    expect(typedScore({ correct: 50, incorrect: 2 }, 0)).toEqual({ correct: 50, total: 52 });
+  });
+
+  it("counts a capital typed with the wrong Shift key as a slip", () => {
+    // The Left Shift quiz: 188 keys, all the right characters, 21 capitals with the right Shift held.
+    // 188 - 21 = 167 right of 188 = 88.83%: under the 90% a unit needs, so no stars.
+    const score = typedScore({ correct: 188, incorrect: 0 }, 21);
+    expect(score).toEqual({ correct: 167, total: 188 });
+    expect(accuracyOf(score.correct, score.total)).toBe(88.83);
+    expect(typingPassed(score.correct, score.total)).toBe(false);
+
+    // One slip in 150 keys: 149 / 150 = 99.33%, still three stars.
+    const one = typedScore({ correct: 150, incorrect: 0 }, 1);
+    expect(accuracyOf(one.correct, one.total)).toBe(99.33);
+  });
+
+  it("never takes away more than was typed right", () => {
+    expect(typedScore({ correct: 3, incorrect: 1 }, 9)).toEqual({ correct: 0, total: 4 });
+    expect(typedScore({ correct: 3, incorrect: 1 }, -2)).toEqual({ correct: 3, total: 4 });
+  });
+});
+
+describe("missedFirstTime", () => {
+  it("lists the keys answered wrong on the first try, each once, in the order asked", () => {
+    const first = [
+      { kind: "place", key: "f", correct: false },
+      { kind: "place", key: "j", correct: true },
+      { kind: "finger", key: "k", correct: false },
+      { kind: "finger", key: "f", correct: false },
+    ];
+    expect(missedFirstTime(first)).toEqual(["f", "k"]);
+  });
+
+  it("is empty when every answer was right", () => {
+    expect(missedFirstTime([{ key: "f", correct: true }])).toEqual([]);
+    expect(missedFirstTime([])).toEqual([]);
+  });
+});
+
+describe("unitRun", () => {
+  it("adds up the time on each step and the answers that were right first time", () => {
+    const run = unitRun([
+      result({ id: "u.1", kind: "read", ms: 20_000 }),
+      result({ id: "u.2", kind: "press", ms: 15_000 }),
+      result({ id: "u.3", kind: "place", correct: 7, total: 8, ms: 30_000 }),
+      result({ id: "u.4", kind: "finger", correct: 8, total: 8, ms: 25_000 }),
+    ]);
+    // 20 + 15 + 30 + 25 = 90 s. 7 + 8 = 15 right of 16 = 93.75%.
+    expect(run.stats.durationMs).toBe(90_000);
+    expect(run.stats.accuracy).toBe(93.75);
+    expect(run.stats.keystrokes).toEqual({ correct: 15, incorrect: 1 });
+    expect(run.stats.chars).toEqual({ correct: 15, incorrect: 1, extra: 0, missed: 0 });
+    // It is not a speed test, and there are no keystrokes to learn from.
+    expect(run.stats.wpm).toBe(0);
+    expect(run.stats.raw).toBe(0);
+    expect(run.record.log).toEqual([]);
+    expect(run.record.status).toBe("finished");
+    expect(run.record.endedAt).toBe(90_000);
+    expect(run.failed).toBe(false);
+  });
+
+  it("is fully accurate when nothing was asked", () => {
+    const run = unitRun([result({ id: "u.1", kind: "read", ms: 5_000 }), result({ id: "u.2", kind: "press", ms: 7_000 })]);
+    expect(run.stats.accuracy).toBe(100);
+    expect(run.stats.durationMs).toBe(12_000);
+  });
+
+  it("counts no more than three minutes for one step, so a page left open is not practice", () => {
+    expect(STEP_MAX_MS).toBe(180_000);
+    const run = unitRun([result({ id: "u.1", kind: "read", ms: 600_000 }), result({ id: "u.2", kind: "press", ms: 10_000 })]);
+    // 180 s (capped) + 10 s
+    expect(run.stats.durationMs).toBe(190_000);
+  });
+
+  it("takes a step with no usable time as no time at all", () => {
+    const odd = { ...result({ id: "u.3", kind: "read" }), ms: "long" } as unknown as StepResult;
+    const run = unitRun([
+      result({ id: "u.1", kind: "read" }),
+      result({ id: "u.2", kind: "read", ms: -40 }),
+      odd,
+      result({ id: "u.4", kind: "read", ms: Number.NaN }),
+    ]);
+    expect(run.stats.durationMs).toBe(0);
+    expect(unitRun([]).stats.durationMs).toBe(0);
   });
 });
 

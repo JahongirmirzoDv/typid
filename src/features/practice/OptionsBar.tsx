@@ -126,7 +126,8 @@ export function OptionsBar({
         if (def.kind === "select") {
           const selectId = `${id}-${def.id}`;
           return (
-            <div key={def.id} className="flex min-w-0 items-center gap-2">
+            // On a narrow phone the label goes above, so the longest choice still shows in full.
+            <div key={def.id} className="flex min-w-0 flex-wrap items-center justify-center gap-2">
               <label htmlFor={selectId} className="text-sm text-sub">
                 {def.label}
               </label>
@@ -144,7 +145,7 @@ export function OptionsBar({
                 }}
                 onFocus={() => onHold(true)}
                 onBlur={() => onHold(false)}
-                className="min-w-0 max-w-[16rem] rounded-theme border border-line bg-surface px-3 py-1.5 text-sm text-text"
+                className="min-w-0 max-w-full rounded-theme border border-line bg-surface px-3 py-1.5 text-sm text-text"
               >
                 {def.choices.map((c) => (
                   <option key={c.value} value={c.value}>

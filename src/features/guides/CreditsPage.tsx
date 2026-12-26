@@ -3,16 +3,20 @@ import { CREDITS } from "@/content/credits";
 import { PageHeader } from "@/ui";
 import { TextLink } from "./Prose";
 import { hostName } from "./site";
+import { SOFTWARE_CREDITS } from "./software";
 
 const COLUMNS = ["What", "Title", "By", "Licence", "Link", "Changes"];
 
-/** Every third-party source the site uses, as a table. */
+/** The rows of the table: where the content came from, then the icons and the software the site runs on. */
+const ROWS = [...CREDITS, ...SOFTWARE_CREDITS];
+
+/** The third-party sources the site uses, as a table. */
 export function CreditsPage() {
   return (
     <div className="pb-16">
       <PageHeader
         title="Credits"
-        lead="Typid is built on a few openly licensed sources. This page lists every one of them, with its licence and what was changed."
+        lead="Typid is built on a few openly licensed sources. This page lists them, with each licence and what was changed."
       />
 
       <div className="max-w-2xl space-y-4 leading-7 text-text">
@@ -21,8 +25,8 @@ export function CreditsPage() {
           Typid.
         </p>
         <p>
-          The word lists, the book passages and the typefaces come from other people&apos;s work. Thank you to
-          everyone who shares their work freely.
+          The word lists, the book passages, the typefaces, the icons and the software the site runs on come from
+          other people&apos;s work. Thank you to everyone who shares their work freely.
         </p>
       </div>
 
@@ -50,7 +54,7 @@ export function CreditsPage() {
             </tr>
           </thead>
           <tbody>
-            {CREDITS.map((credit) => (
+            {ROWS.map((credit) => (
               <tr key={`${credit.what}:${credit.title}`} className="border-b border-line/60 align-top last:border-b-0">
                 <td className="min-w-[8rem] px-4 py-3 text-sub">{credit.what}</td>
                 <th scope="row" className="min-w-[12rem] max-w-[18rem] px-4 py-3 font-medium text-text">

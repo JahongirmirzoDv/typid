@@ -23,14 +23,14 @@ export const TIER_LABELS: Readonly<Record<WordTier, string>> = {
 };
 
 /**
- * How many words each tier really holds. The largest holds 9,864, not 10,000: the
- * source lists 10,000 words and 136 of them were filtered out.
+ * How many words each tier really holds. The largest holds 9,854, not 10,000: the
+ * source lists 10,000 words and 146 of them were filtered out.
  */
 export const TIER_SIZES: Readonly<Record<WordTier, number>> = {
   "200": 200,
   "1k": 1000,
   "5k": 5000,
-  "10k": 9864,
+  "10k": 9854,
 };
 
 /** The 200 most common words, bundled with the page so the first test can start at once. */

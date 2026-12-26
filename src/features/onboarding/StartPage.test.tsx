@@ -225,7 +225,7 @@ describe("typing already, but not by touch", () => {
     expect(completeRun.mock.calls[0][0]).toMatchObject({ kind: "test", mode: "placement-30", run: finishWith });
   });
 
-  it("shows the baseline and the honest note, then lesson 1", () => {
+  it("shows the baseline and the honest note, then a button that names the unit it opens", () => {
     mount(<StartPage />);
     takeTest(1, 41.6, 93.2);
 
@@ -234,7 +234,9 @@ describe("typing already, but not by touch", () => {
     expect(text()).toContain("slower for a week or two");
     expect(text()).toContain("Your baseline of 42 wpm is saved, so you can watch yourself pass it.");
     expect(text()).toContain("Aim for 25 wpm");
-    expect(link("Start lesson 1")?.getAttribute("href")).toBe("/learn/keyboard-home-position/");
+    // The page it opens is headed "Unit 2 · Home position and bumps", so "lesson 1" would be the wrong name.
+    expect(text()).not.toContain("lesson 1");
+    expect(link("Start with Home position and bumps")?.getAttribute("href")).toBe("/learn/keyboard-home-position/");
   });
 
   it("offers the test again, and a new result replaces the baseline", () => {
@@ -260,7 +262,8 @@ describe("typing already, but not by touch", () => {
     expect(useSettings.getState().targetWpm).toBe(20);
     expect(completeRun).not.toHaveBeenCalled();
     expect(text()).toContain("You skipped the test");
-    expect(link("Start lesson 1")).toBeTruthy();
+    expect(text()).not.toContain("lesson 1");
+    expect(link("Start with Home position and bumps")?.getAttribute("href")).toBe("/learn/keyboard-home-position/");
   });
 
   it("goes back to the question from the test", () => {

@@ -103,13 +103,14 @@ export function ZenArea({
       </div>
 
       <div className="dim-while-typing flex flex-wrap items-center gap-3">
-        <Button variant="primary" onClick={finish} disabled={!started}>
-          Finish <Kbd>Shift</Kbd>
-          <Kbd>Enter</Kbd>
-        </Button>
+        {/* Straight after the box in the tab order, as in every other mode: Tab, then Enter, starts again. */}
         <Button variant="ghost" onClick={onRestart} aria-label="Start again with an empty page">
           <RotateCcw aria-hidden size={16} />
           Start again
+        </Button>
+        <Button variant="primary" onClick={finish} disabled={!started}>
+          Finish <Kbd>Shift</Kbd>
+          <Kbd>Enter</Kbd>
         </Button>
         <p className="text-sm text-sub">Pasting is off here, so the count is only what you type.</p>
       </div>

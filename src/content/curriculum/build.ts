@@ -9,13 +9,14 @@
  * lists, the sentence bank and the code snippets, so client pages must use
  * `./meta` and `./stages` (or `./index`) instead.
  */
+import { locate } from "@/content/keyboard";
 import { editingSteps } from "./editing";
 import { introSteps } from "./intro";
 import { UNIT_LIST, unitMeta } from "./meta";
 import { numpadSteps } from "./numpad";
 import { contextFor, type Ctx } from "./pools";
 import { recipeSteps } from "./recipes";
-import type { DraftStep } from "./teach";
+import { LAYOUT, type DraftStep } from "./teach";
 import type { Block, StageId, Step, Unit } from "./types";
 
 function draftsFor(ctx: Ctx): DraftStep[] {
@@ -42,13 +43,26 @@ function assertTypeable(unit: Unit): void {
   }
 }
 
+/**
+ * Which Shift key was held is one of the few things about fingers a page can
+ * see (docs/PLAN.md, "Honest about fingers"), so every step that types a
+ * character needing Shift checks it: capitals, punctuation, symbols and code
+ * alike, whether or not its recipe asked. The number pad is left out, because
+ * its + and * are keys of their own and take no Shift.
+ */
+function checkShift(draft: DraftStep, stage: StageId): DraftStep {
+  if (draft.kind !== "type" || draft.shiftCheck || stage === "numpad") return draft;
+  const shifted = draft.tokens.some((token) => [...token.text].some((ch) => locate(LAYOUT, ch)?.shift === true));
+  return shifted ? { ...draft, shiftCheck: true } : draft;
+}
+
 /** The unit with the given id, with its steps. Throws when there is no such unit. */
 export function buildUnit(id: string): Unit {
   const meta = unitMeta(id);
   if (!meta) throw new Error(`The course has no unit called "${id}".`);
   const ctx = contextFor(meta);
 
-  const steps = draftsFor(ctx).map((draft, i) => ({ id: `${id}.${i + 1}`, ...draft }) as Step);
+  const steps = draftsFor(ctx).map((draft, i) => ({ id: `${id}.${i + 1}`, ...checkShift(draft, meta.stage) }) as Step);
   const unit: Unit = {
     id: meta.id,
     stage: meta.stage,

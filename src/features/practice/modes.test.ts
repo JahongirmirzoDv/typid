@@ -14,7 +14,20 @@ import type { KeyStat } from "@/engine/adaptive";
 import { TypingSession } from "@/engine/session";
 import type { Token } from "@/engine/types";
 import type { Quote } from "@/features/test/build";
-import { CATALOG, FINGER_CHOICES, LANGUAGE_CHOICES, MODE_IDS, defaultOptions, isLink, sanitizeOptions, toggleKey } from "./catalog";
+import { modeLabel } from "@/features/stats/format";
+import {
+  CATALOG,
+  FINGER_CHOICES,
+  LANGUAGE_CHOICES,
+  MODE_IDS,
+  SLOW_MISSED_RESULT,
+  defaultOptions,
+  isLink,
+  modeInfo,
+  resultModeOf,
+  sanitizeOptions,
+  toggleKey,
+} from "./catalog";
 import { MODES, getMode } from "./modes";
 import type { Built, PracticeContext } from "./types";
 
@@ -116,6 +129,23 @@ describe("the registry", () => {
       expect(e.about.length).toBeGreaterThan(10);
       expect(e.trains.length).toBeGreaterThan(3);
     }
+  });
+
+  it("keeps a run of slow and missed words apart from every mode's results", () => {
+    // It is stored as practice, but under no card's id: My own text must not show it as its best.
+    expect(SLOW_MISSED_RESULT).toMatch(/^practice-/);
+    expect(CATALOG.map(resultModeOf)).not.toContain(SLOW_MISSED_RESULT);
+    expect(SLOW_MISSED_RESULT).not.toBe("practice-own-text");
+    // The history lists it in plain words.
+    expect(modeLabel("practice", SLOW_MISSED_RESULT)).toBe("slow and missed words");
+  });
+
+  it("does not promise a whole book: pages with offensive words are left out, and it says so", () => {
+    const about = modeInfo("books")!.about;
+    expect(about).not.toMatch(/whole book/i);
+    expect(about).toBe(
+      "Type a classic book, a page at a time. Pages with words that are offensive today are left out. Your place is saved.",
+    );
   });
 
   it("links the smart trainer instead of running it", () => {

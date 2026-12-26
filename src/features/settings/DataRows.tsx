@@ -2,20 +2,14 @@
 
 import { Download, FileSpreadsheet, ShieldCheck, Trash2, Upload } from "lucide-react";
 import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
-import {
-  downloadBackup,
-  eraseEverything,
-  parseBackup,
-  restoreBackup,
-  shouldRemindBackup,
-  type Backup,
-} from "@/store/backup";
+import { loadToday } from "@/features/motivation/today";
+import { downloadBackup, eraseEverything, parseBackup, restoreBackup, type Backup } from "@/store/backup";
 import { localDay, recentResults, requestPersistence } from "@/store/db";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, Dialog, toast } from "@/ui";
 import { resultsFileName, resultsToCsv } from "./csv";
-import { formatDay, lessonsDone, summarizeBackup } from "./data";
+import { backupNudge, forgetSavedPlaces, formatDay, summarizeBackup } from "./data";
 import { Row } from "./rows";
 
 function saveFile(name: string, text: string, type: string): void {
@@ -31,6 +25,20 @@ function saveFile(name: string, text: string, type: string): void {
 
 const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
 
+/**
+ * For after an erase or a restore, so nothing of the learner who was here
+ * before stays on screen or resumes: no half-done lesson reopens in the
+ * middle, and the header reads today's minutes again from what is stored now.
+ */
+async function showStoredData(): Promise<void> {
+  try {
+    forgetSavedPlaces(window.sessionStorage);
+  } catch {
+    // Session storage is switched off, so no place was saved.
+  }
+  await loadToday(Date.now());
+}
+
 /** Where the data lives, when it was last backed up, and a nudge when a backup is due. */
 function StorageNote() {
   const ready = useProgress((s) => s.hydrated);
@@ -39,7 +47,7 @@ function StorageNote() {
   const lessons = useProgress((s) => s.lessons);
   // Read once when the row appears; a reminder does not need to tick.
   const [now] = useState(() => Date.now());
-  const due = ready && shouldRemindBackup({ lastBackupAt, firstSeenAt, lessonsDone: lessonsDone(lessons), now });
+  const nudge = ready ? backupNudge({ lastBackupAt, firstSeenAt, lessons, now }) : null;
 
   return (
     <div className="max-w-2xl space-y-3 text-sm text-sub">
@@ -55,11 +63,9 @@ function StorageNote() {
           {lastBackupAt === null ? "none yet" : formatDay(lastBackupAt)}
         </p>
       )}
-      {due && (
+      {nudge && (
         <p className="rounded-theme border border-main px-3 py-2 text-text">
-          {lastBackupAt === null
-            ? "You have learned a lot and have no backup yet. Download one now so it cannot be lost."
-            : "Your last backup is more than a month old. Download a new one so it stays up to date."}
+          {nudge.fact} {nudge.ask}
         </p>
       )}
     </div>
@@ -131,6 +137,8 @@ export function DataRows() {
     } catch {
       toast("The backup could not be restored. Try again.", "error");
     }
+    // Also after a failure: the settings and the progress were replaced before it.
+    await showStoredData();
     setBusy(null);
     setPending(null);
   };
@@ -172,6 +180,8 @@ export function DataRows() {
     } catch {
       toast("Some data could not be erased. Try again.", "error");
     }
+    // Also after a failure: the settings and the progress were reset before it.
+    await showStoredData();
     setBusy(null);
     closeErase();
   };

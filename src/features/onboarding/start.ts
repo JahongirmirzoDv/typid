@@ -193,14 +193,19 @@ export function describeStart(place: StartPlace): StartCopy {
       action: `Start ${stage.title}`,
     };
   }
+  const unit = unitMeta(place.unitId);
   if (place.stage === "keyboard") {
+    // Only the course's first unit is "lesson 1". A relearner skips the tour and
+    // opens Unit 2, so the button names that unit, as the page it opens does.
+    if (unit && unit.number > 1) {
+      return { title: `Start with ${unit.title}`, why: unit.summary, action: `Start with ${unit.title}` };
+    }
     return {
       title: "Start with lesson 1",
       why: "The first lesson shows you the keyboard and where your fingers rest.",
       action: "Start lesson 1",
     };
   }
-  const unit = unitMeta(place.unitId);
   return {
     title: "Start with the home row",
     why: "A fresh pass through the letters will make every finger sure of its key. It goes quickly when you already type.",

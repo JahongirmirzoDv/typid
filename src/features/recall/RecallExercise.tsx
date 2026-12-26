@@ -77,7 +77,9 @@ export function RecallExercise({ id }: { id: ExerciseId }) {
   }, [layoutId, id]);
 
   const ready = hydrated && course.ready && knowledge.ready && allKeys !== null;
-  const chosen = chooseKeys(look.layout, course.knownKeys, allKeys === true);
+  // Fill the keyboard places letters only: its clock is set for 26 of them.
+  const lettersOnly = id === "fill";
+  const chosen = chooseKeys(look.layout, course.knownKeys, allKeys === true, lettersOnly);
   const playable = hasQuestions(id, look.layout, chosen.keys);
 
   /** Starts a round over `keys`, asking only about `asked` when given (and when there is something to ask). */
@@ -140,6 +142,7 @@ export function RecallExercise({ id }: { id: ExerciseId }) {
                 layout={look.layout}
                 source={chosen.source}
                 keys={chosen.keys}
+                lettersOnly={lettersOnly}
                 hasTaught={taughtKeys(look.layout, course.knownKeys).length > 0}
                 allKeys={allKeys === true}
                 onAllKeys={toggleAllKeys}

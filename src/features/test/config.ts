@@ -125,13 +125,16 @@ function lastMistake(log: readonly LogEvent[]): LogEvent | undefined {
 /**
  * Why a failed run ended: the rule that ended it, and the mistake itself.
  * `null` for a run that did not fail.
+ *
+ * The rule is told without naming a difficulty: practice modes such as Zero
+ * mistakes end a run the same way for a learner who never chose Master or Expert.
  */
 export function failReason(record: SessionRecord): { rule: string; detail: string } | null {
   if (record.status !== "failed") return null;
   const rule =
     record.options.fail === "anyError"
-      ? "Master mode ends the test at the first wrong key."
-      : "Expert mode ends the test when a word is sent with a mistake in it.";
+      ? "This run ends at the first wrong key."
+      : "This run ends when a word is sent with a mistake in it.";
 
   const e = lastMistake(record.log);
   let detail = "";

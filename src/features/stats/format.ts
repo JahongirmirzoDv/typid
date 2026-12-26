@@ -2,6 +2,8 @@
  * How the stats page writes times, dates and names. Pure: dates take an
  * optional time zone so tests do not depend on where they run.
  */
+import { unitMeta } from "@/content/curriculum";
+import { gameBySlug } from "@/features/games/catalog";
 import type { RunKind } from "@/store/db";
 import { dayNumber } from "./days";
 
@@ -81,13 +83,27 @@ export function kindLabel(kind: RunKind): string {
 }
 
 /**
- * A stored mode id as it reads on the page: "time-30" becomes "time 30" and
- * "practice-slow-pairs" becomes "slow pairs". Lesson, recall and game ids stay
- * as they are.
+ * A lesson run is saved under its step's id, "<unit id>.<step number>". It
+ * reads as the unit's title and the step: "home-fj.10" is "F and J, step 10".
+ */
+function lessonLabel(mode: string): string {
+  const step = /^(.+)\.(\d+)$/.exec(mode);
+  const title = unitMeta(step ? step[1] : mode)?.title;
+  if (title === undefined) return mode;
+  return step ? `${title}, step ${Number(step[2])}` : title;
+}
+
+/**
+ * A stored mode id as it reads on the page: "time-30" becomes "time 30",
+ * "practice-slow-pairs" becomes "slow pairs", a lesson is named by its unit
+ * and step ("F and J, step 10") and a game by its title ("Word Rain"). Recall
+ * ids, and ids of a unit or game that no longer exists, stay as they are.
  */
 export function modeLabel(kind: RunKind, mode: string): string {
   if (kind === "test") return mode.replace("-", " ");
   if (kind === "practice") return mode.replace(/^practice-/, "").replace(/-/g, " ");
+  if (kind === "lesson") return lessonLabel(mode);
+  if (kind === "game") return gameBySlug(mode)?.title ?? mode;
   return mode;
 }
 

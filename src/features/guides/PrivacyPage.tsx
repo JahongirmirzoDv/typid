@@ -13,7 +13,7 @@ export function PrivacyPage() {
     >
       <ProseSection title="The short version">
         <ProseList>
-          <li>No accounts. You are never asked for a name, an email address or a password.</li>
+          <li>No accounts. You never have to give a name, an email address or a password.</li>
           <li>No analytics and no tracking. Nothing counts your visits or follows what you do.</li>
           <li>No cookies.</li>
           <li>No ads.</li>
@@ -30,7 +30,8 @@ export function PrivacyPage() {
         <ProseList>
           <li>
             <strong className="font-semibold">Local storage</strong> holds the small things: your settings, the units
-            you have finished and their stars, your XP and level, your streak and your badges.
+            you have finished and their stars, your XP and level, your streak, your badges, and the name on your
+            certificate, if you add one.
           </li>
           <li>
             <strong className="font-semibold">IndexedDB</strong> holds the longer records: your test results, how
@@ -106,16 +107,17 @@ export function PrivacyPage() {
 
       <ProseSection title="Links to other sites">
         <p>
-          The <TextLink href="/credits/">credits page</TextLink> links to the sources of the word lists, the books and
-          the typefaces. Those sites have their own privacy rules. Typid loads nothing from them. They only open if you
-          follow a link.
+          The <TextLink href="/credits/">credits page</TextLink> links to the sources of the word lists, the books,
+          the typefaces, the icons and the software. Those sites have their own privacy rules. Typid loads nothing from
+          them. They only open if you follow a link.
         </p>
       </ProseSection>
 
       <ProseSection title="Children">
         <p>
-          Typid asks nobody for personal information, so it has none to collect from anyone of any age. A child can
-          use every part of the site without giving a name.
+          Nothing you type leaves your device, so Typid has no personal information about anyone of any age. A child
+          can use every part of the site without giving a name. The certificate has a box for a name. It can stay
+          empty or hold a nickname.
         </p>
       </ProseSection>
 

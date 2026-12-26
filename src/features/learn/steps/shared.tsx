@@ -4,10 +4,12 @@ import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
 import type { Step, Unit } from "@/content/curriculum/types";
 import {
   codeToChar,
+  fingerLabel,
   instructionFor,
   instructionForCode,
   keyName,
   locate,
+  reachForCode,
   shiftSideFor,
 } from "@/content/keyboard";
 import {
@@ -24,6 +26,7 @@ import type { KeyKnowledge } from "@/engine/mastery";
 import type { FinishedRun } from "@/features/typing";
 import type { KnowledgeRecorder } from "../knowledge";
 import type { StepResult } from "../scoring";
+import { SIX_CODE, leftSix } from "../six-finger";
 import { Hands, KeyboardVisual, NumpadVisual } from "../visuals";
 
 /**
@@ -57,7 +60,7 @@ export interface StepContext {
 /** What a step hands back when it is finished. */
 export interface StepOutcome {
   result: StepResult;
-  /** The finished run of a scored typing step, saved when the unit ends. */
+  /** The finished run of a step with typing in it, saved when the unit ends. */
   run?: FinishedRun;
 }
 
@@ -104,8 +107,13 @@ export function inFunctionRow(code: string): boolean {
 
 /** A key the curriculum names (a character, or a key code), resolved to the physical keyboard. */
 export interface Target {
-  /** The key as the curriculum names it; knowledge is stored under this. */
+  /** The key as the curriculum names it. */
   key: string;
+  /**
+   * The name its knowledge is saved under: the curriculum's name, or the key
+   * code for a number-pad key, which shares its character with the number row.
+   */
+  stored: string;
   code: string;
   board: Board;
   /** The Shift key to hold with it, when the character needs one. */
@@ -120,13 +128,15 @@ export interface Target {
   cap: string;
   /** The one-line teaching instruction. */
   instruction: string;
+  /** Where it is from its finger's home key: "up from D". Empty when there is nothing to say. */
+  reach: string;
   /** True when a press is checked by physical key instead of by the character it types. */
   byCode: boolean;
 }
 
 function fingersOf(code: string, sixFinger: "left" | "right"): Finger[] {
   if (code === "Space") return ["right-thumb", "left-thumb"];
-  if (code === "Digit6" && sixFinger === "left") return [SIX_KEY_ALTERNATE_FINGER];
+  if (code === SIX_CODE && sixFinger === "left") return [SIX_KEY_ALTERNATE_FINGER];
   const finger = fingerOfCode(code);
   return finger ? [finger] : [];
 }
@@ -140,6 +150,8 @@ function charName(ch: string): string {
 /** Resolves a curriculum key for this learner, or null when their keyboard layout cannot type it. */
 export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, key: string): Target | null {
   const { layout, sixFinger } = ctx;
+  /** The 6 key as the left index finger reaches it, when that is the learner's finger for it. */
+  const sixOf = (code: string) => (code === SIX_CODE && sixFinger === "left" ? leftSix(layout) : null);
 
   const isCode = key.length > 1 && (KEY_BY_CODE.has(key) || CLUSTER_KEY_BY_CODE.has(key));
   const padCode = ctx.unit.stage === "numpad" ? NUMPAD_BY_CHAR.get(key) : undefined;
@@ -148,8 +160,10 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
     const board = boardOf(code);
     const fingers = fingersOf(code, sixFinger);
     const name = keyName(layout, code);
+    const six = sixOf(code);
     return {
       key,
+      stored: code,
       code,
       board,
       shiftCode: null,
@@ -157,7 +171,8 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
       fingers,
       name,
       cap: board === "numpad" ? (CLUSTER_KEY_BY_CODE.get(code)?.label ?? name) : name,
-      instruction: instructionForCode(layout, code),
+      instruction: six?.instruction ?? instructionForCode(layout, code),
+      reach: six?.reach ?? reachForCode(layout, code).text,
       byCode: true,
     };
   }
@@ -166,8 +181,11 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
   if (!loc) return null;
   const side = shiftSideFor(layout, key);
   const fingers = fingersOf(loc.key.code, sixFinger);
+  // Only the plain 6: which Shift to hold for the character above it is still worked out from the right hand.
+  const six = side === null ? sixOf(loc.key.code) : null;
   return {
     key,
+    stored: key,
     code: loc.key.code,
     board: "main",
     shiftCode: side === null ? null : side === "left" ? "ShiftLeft" : "ShiftRight",
@@ -175,9 +193,33 @@ export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
     fingers,
     name: charName(key),
     cap: charName(key),
-    instruction: instructionFor(layout, key),
+    instruction: six?.instruction ?? instructionFor(layout, key),
+    reach: six?.reach ?? reachForCode(layout, loc.key.code).text,
     byCode: false,
   };
+}
+
+/** The name knowledge of a curriculum key is saved under for this learner: see `Target.stored`. */
+export function storedAs(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, key: string): string {
+  return targetOf(ctx, key)?.stored ?? key;
+}
+
+/**
+ * A step's instruction as this learner should read it. The course text is
+ * written for the right index finger on 6; for a learner who uses the left
+ * one, the two steps that teach the reach say so.
+ */
+export function instructionOf(step: Step, ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">): string {
+  if (ctx.sixFinger !== "left") return step.instruction;
+  const isReach = step.kind === "type" && step.purpose === "reach";
+  const taught = step.kind === "meet" ? step.key : isReach ? step.focus[0] : undefined;
+  const target = taught === undefined ? null : targetOf(ctx, taught);
+  if (!target || target.code !== SIX_CODE || target.shiftCode !== null) return step.instruction;
+  if (step.kind !== "type") return target.instruction;
+  const { home, reach } = leftSix(ctx.layout);
+  const group = step.tokens[0]?.text ?? target.name;
+  const finger = fingerLabel(SIX_KEY_ALTERNATE_FINGER);
+  return `Type ${group} again and again. For ${target.name}, your ${finger} reaches ${reach}, then comes straight back to ${home}.`;
 }
 
 /** The codes to light for a target: its key, and the Shift key to hold with it. */
@@ -199,6 +241,11 @@ export function isPressOf(target: Target, e: KeyboardEvent, ctx: Pick<StepContex
   if (target.byCode) return e.code === target.code;
   const typed = ctx.emulate ? codeToChar(ctx.layout, e.code, e.shiftKey) : e.key === "Enter" ? "\n" : e.key;
   return typed === target.key;
+}
+
+/** True when one Shift key is the key to press and the other one was pressed instead. */
+export function isOtherShift(wanted: string, pressed: string): boolean {
+  return (wanted === "ShiftLeft" && pressed === "ShiftRight") || (wanted === "ShiftRight" && pressed === "ShiftLeft");
 }
 
 /** Keys that are never a wrong answer: they move focus, leave, or are held with something else. */

@@ -64,13 +64,17 @@ export function taughtKeys(layout: Layout, taught: readonly string[]): string[] 
 /**
  * The keys a round uses: the taught keys, or every letter when "All keys" is
  * on or nothing has been taught yet (a visitor who skipped the course).
+ *
+ * `lettersOnly` drops the taught digits and punctuation: Fill the keyboard is
+ * about the 26 letters, however many keys the course has taught.
  */
 export function chooseKeys(
   layout: Layout,
   taught: readonly string[],
   allKeys: boolean,
+  lettersOnly = false,
 ): { keys: string[]; source: "taught" | "letters" } {
-  const own = allKeys ? [] : taughtKeys(layout, taught);
+  const own = allKeys ? [] : taughtKeys(layout, taught).filter((key) => !lettersOnly || isLetter(key));
   if (own.length === 0) return { keys: allLetters(layout), source: "letters" };
   return { keys: own, source: "taught" };
 }

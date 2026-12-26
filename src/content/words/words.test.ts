@@ -23,7 +23,7 @@ import {
 const SOURCE_CSV = new URL("../../../data-src/words/1grams_english.csv", import.meta.url);
 
 /** How many source words survive the filters; the "10k" tier holds exactly these. */
-const SURVIVORS = 9864;
+const SURVIVORS = 9854;
 
 const TIERS: Record<WordTier, readonly string[]> = {
   "200": en200,
@@ -128,6 +128,15 @@ describe("word tiers", () => {
   it("contain no rude words", () => {
     const rude = ["fuck", "fucking", "shit", "bitch", "bastard", "ass", "damn", "sex", "sexual", "negro", "rape"];
     expect(en10k.filter((w) => rude.includes(w))).toEqual([]);
+  });
+
+  it("contain no subjects too heavy for a child's typing drill", () => {
+    const heavy = [
+      "abortion", "nazi", "suicide", // blocked from the start
+      "corpse", "genocide", "holocaust", "murderer", "slaughter", "terrorism", "terrorist", "terrorists", "torture",
+      "trafficking",
+    ];
+    expect(en10k.filter((w) => heavy.includes(w))).toEqual([]);
   });
 
   it("contain no fragments, abbreviations or names", () => {

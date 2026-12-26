@@ -41,8 +41,9 @@ export function Header() {
               }`}
             >
               <Icon aria-hidden size={17} strokeWidth={2} />
-              <span className="hidden md:inline">{label}</span>
-              <span className="sr-only md:hidden">{label}</span>
+              {/* Icons alone until `lg`: with labels the row is about 950px wide, more than a tablet held upright has. */}
+              <span className="hidden lg:inline">{label}</span>
+              <span className="sr-only lg:hidden">{label}</span>
             </Link>
           );
         })}

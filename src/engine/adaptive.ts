@@ -34,7 +34,10 @@ export const PAIR_MIN_ATTEMPTS = 5;
 export const FOCUS_SHARE = 0.6;
 /** Random candidates weighed up for each chosen word. */
 export const CANDIDATES = 20;
-/** Below this many usable pool words, `chooseWords` tops the pool up from its fallback. */
+/**
+ * Below this many usable pool words, `chooseWords` tops the pool up from its fallback.
+ * It does the same when no usable word has the focus key.
+ */
 export const MIN_POOL = 15;
 
 /** The smoothing never gets slower than this, so old habits fade after about ten presses. */
@@ -262,8 +265,10 @@ export interface ChooseWordsOptions {
   rng: Rng;
   /**
    * Extra words (for example letter drills) used when fewer than 15 pool words
-   * fit the allowed letters. Called at most once, with `count`. Its words are
-   * held to the allowed letters too.
+   * fit the allowed letters, or when none of those that fit contains the focus
+   * key (then only its words with that key are used). Called at most once, with
+   * `count`. Its words are held to the allowed letters too, and should include
+   * some with the focus key.
    */
   fallback?: (count: number) => string[];
   /** The word shown just before this batch, so the batch does not start by repeating it. */
@@ -288,7 +293,8 @@ function pairsIn(words: readonly string[]): Set<number> {
  * Chooses practice words that lean towards the learner's weak keys.
  *
  * 1. Keeps the pool words made only of allowed letters. If fewer than 15 are
- *    left, adds the fallback's words to them.
+ *    left, adds the fallback's words to them. If 15 or more are left but none
+ *    contains the focus key, adds only the fallback's words that do.
  * 2. For each word wanted, draws 20 random candidates, scores each with
  *    `scoreWord`, and picks one with probability proportional to its score.
  * 3. At least 60% of the words contain the focus key, at every point along the
@@ -319,8 +325,14 @@ export function chooseWords(opts: ChooseWordsOptions): string[] {
     pool.push(word);
   };
   for (const word of opts.pool) add(word);
-  if (pool.length < MIN_POOL && opts.fallback) {
-    for (const word of opts.fallback(count)) add(word);
+  // A drill that names a focus key has to contain it, so a pool with no such word is topped up as well.
+  // When enough words fit already, only the fallback's words with that key are taken.
+  const small = pool.length < MIN_POOL;
+  const lacksFocus = !!focus && !pool.some((w) => w.includes(focus));
+  if (opts.fallback && (small || lacksFocus)) {
+    for (const word of opts.fallback(count)) {
+      if (small || (focus && word.includes(focus))) add(word);
+    }
   }
   if (pool.length === 0) return [];
 

@@ -17,7 +17,7 @@ export interface ThemeColors {
   text: string;
   /** Quiet text, and letters still to type. Must stay readable (WCAG AA). */
   sub: string;
-  /** The accent. */
+  /** The accent. Also small text on panels, so it needs 4.5 on surface and surface2. */
   main: string;
   /** Text drawn on top of the accent. */
   onMain: string;
@@ -99,9 +99,9 @@ export const THEMES: readonly Theme[] = [
       line: "#cfc8b4",
       text: "#2a2c31",
       sub: "#63676f",
-      main: "#a85a14",
+      main: "#8f4a0c",
       onMain: "#ffffff",
-      caret: "#a85a14",
+      caret: "#8f4a0c",
       error: "#c2334a",
       errorExtra: "#8f2638",
       success: "#2f7d46",
@@ -239,9 +239,9 @@ export const THEMES: readonly Theme[] = [
       line: "#c4b594",
       text: "#3b3226",
       sub: "#64594b",
-      main: "#9c4f16",
+      main: "#854312",
       onMain: "#ffffff",
-      caret: "#9c4f16",
+      caret: "#854312",
       error: "#b83232",
       errorExtra: "#8a2626",
       success: "#3d7a3d",
@@ -299,9 +299,9 @@ export const THEMES: readonly Theme[] = [
       line: "#c3ccd6",
       text: "#1f2933",
       sub: "#566270",
-      main: "#2563c9",
+      main: "#235dbc",
       onMain: "#ffffff",
-      caret: "#2563c9",
+      caret: "#235dbc",
       error: "#c62f3d",
       errorExtra: "#92232e",
       success: "#23804a",

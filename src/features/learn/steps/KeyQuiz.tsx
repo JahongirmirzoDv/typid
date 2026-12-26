@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { fingerLabel, reachForCode } from "@/content/keyboard";
+import { fingerLabel } from "@/content/keyboard";
 import type { Finger } from "@/content/types";
 import { afterAnswer } from "../scoring";
 import { Hands } from "../visuals";
@@ -13,6 +13,7 @@ import {
   inFunctionRow,
   isControl,
   isElsewhere,
+  storedAs,
   targetOf,
   type Mark,
   type StepContext,
@@ -46,8 +47,8 @@ function idOf(q: Question): string {
   return `${q.kind}:${q.key}`;
 }
 
-function whereIs(ctx: StepContext, target: Target): string {
-  const reach = reachForCode(ctx.layout, target.code).text;
+function whereIs(target: Target): string {
+  const { reach } = target;
   return reach && reach !== "home key" ? `${target.name} is here: ${reach}.` : `${target.name} is here.`;
 }
 
@@ -141,8 +142,10 @@ export function KeyQuiz({
     if (feedback) return;
     const now = performance.now();
     const ms = Math.round(now - shownAt.current);
-    if (question.kind === "place") ctx.recorder.add({ kind: "place", key: question.key, correct, ms });
-    else ctx.recorder.add({ kind: "finger", key: question.key, correct });
+    // A number-pad key is saved under its own name, so it never moves the lights of the number row.
+    const key = storedAs(ctx, question.key);
+    if (question.kind === "place") ctx.recorder.add({ kind: "place", key, correct, ms });
+    else ctx.recorder.add({ kind: "finger", key, correct });
 
     const isFirst = !first.some((f) => idOf(f) === questionId);
     const nextFirst = isFirst ? [...first, { ...question, correct, ms }] : first;
@@ -170,7 +173,7 @@ export function KeyQuiz({
 
   let said = "";
   if (feedback?.correct) said = question.kind === "place" ? `Yes, that is ${target.name}.` : "Yes, that finger.";
-  else if (feedback && question.kind === "place") said = `Not quite. ${whereIs(ctx, target)}`;
+  else if (feedback && question.kind === "place") said = `Not quite. ${whereIs(target)}`;
   else if (feedback && target.finger) said = `Not quite. ${target.name} is pressed by the ${fingerLabel(target.finger)}.`;
 
   return (

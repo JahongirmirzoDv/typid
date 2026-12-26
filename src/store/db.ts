@@ -155,8 +155,19 @@ export function localDay(at: number): string {
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
 }
 
+/**
+ * A random id in UUID form. Browsers offer `crypto.randomUUID` only on https
+ * and localhost; a page opened over plain http (a phone on the home network)
+ * still has `crypto.getRandomValues`, so the id is built from that.
+ */
 function uid(): string {
-  return globalThis.crypto.randomUUID();
+  const c = globalThis.crypto;
+  if (typeof c.randomUUID === "function") return c.randomUUID();
+  const bytes = c.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40; // version 4
+  bytes[8] = (bytes[8] & 0x3f) | 0x80; // variant 1
+  const hex = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+  return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
 function isQuotaError(e: unknown): boolean {
@@ -277,14 +288,29 @@ export async function addDayXp(day: string, xp: number): Promise<void> {
 
 // ---------------------------------------------------- per-key learning stats
 
+export interface LearnOptions {
+  /**
+   * Count the words that were submitted wrong as missed words. Default true.
+   * Pass false when the run's text was not real words (letter groups, numbers,
+   * sums, code, web addresses): "My missed words" is for words.
+   */
+  missedWords?: boolean;
+}
+
 /**
  * Feeds one run into the per-key and per-pair statistics for a layout, and
  * counts the words that were submitted wrong. Call after every typed run.
  */
-export async function learnFromRun(record: SessionRecord, stats: Stats, layout: string, at: number): Promise<void> {
+export async function learnFromRun(
+  record: SessionRecord,
+  stats: Stats,
+  layout: string,
+  at: number,
+  options: LearnOptions = {},
+): Promise<void> {
   const keys = keySamples(record.log);
   const pairs = pairSamples(record.log);
-  const missed = missedWords(stats);
+  const missed = options.missedWords === false ? [] : missedWords(stats);
   if (keys.length === 0 && missed.length === 0) return;
   const d = db();
   await writing(() =>

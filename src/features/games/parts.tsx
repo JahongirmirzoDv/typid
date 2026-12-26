@@ -123,6 +123,7 @@ export function ResultPanel({
   xp,
   onAgain,
   againLabel = "Play again",
+  options,
   children,
 }: {
   info: GameInfo;
@@ -139,6 +140,8 @@ export function ResultPanel({
   xp?: number | null;
   onAgain(): void;
   againLabel?: string;
+  /** The game's choices, for the round after this one. */
+  options?: ReactNode;
   children?: ReactNode;
 }) {
   // Focus moves to a spoken summary, so a screen reader announces the result and Tab starts from here.
@@ -165,6 +168,13 @@ export function ResultPanel({
       {top && top.length > 0 && (
         <div className="mt-6">
           <Scoreboard info={info} rows={top} highlightId={highlightId} />
+        </div>
+      )}
+      {options && (
+        <div className="mt-6">
+          {/* Named, so the choice is not taken for a way to switch the top five above it. */}
+          <h3 className="text-sm text-sub">Next round</h3>
+          <div className="mt-2">{options}</div>
         </div>
       )}
       <div className="mt-8 flex flex-wrap items-center gap-x-4 gap-y-3">
