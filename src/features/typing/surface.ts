@@ -1,0 +1,188 @@
+import type { TypingSession } from "@/engine/session";
+import type { Update } from "@/engine/types";
+import { letterModel } from "./model";
+
+export interface SurfaceOptions {
+  /** How many lines of text are visible at once. */
+  lines: number;
+  /** Hide every sign of a mistake. */
+  blind: boolean;
+  caret: "line" | "block" | "outline" | "underline";
+}
+
+const STATE_CLASS: Record<string, string> = {
+  pending: "ty-letter",
+  correct: "ty-letter ty-correct",
+  incorrect: "ty-letter ty-incorrect",
+  extra: "ty-letter ty-extra",
+  mark: "ty-letter ty-mark",
+};
+
+/**
+ * Draws a session's words and caret and keeps them in step with the session.
+ *
+ * This is deliberately plain DOM code. A keystroke changes one word and moves
+ * the caret; doing that directly costs a handful of DOM writes and one layout
+ * read, where a React re-render of the word list would cost far more and add
+ * latency the typist can feel.
+ */
+export class TypingSurface {
+  private view: HTMLDivElement;
+  private wordsEl: HTMLDivElement;
+  private caret: HTMLDivElement;
+  private wordEls: HTMLElement[] = [];
+  private lineHeight = 0;
+  private scrolled = 0;
+  private observer: ResizeObserver | null = null;
+
+  constructor(
+    private mount: HTMLElement,
+    private session: TypingSession,
+    private options: SurfaceOptions,
+  ) {
+    this.view = document.createElement("div");
+    this.view.className = "ty-view";
+    this.wordsEl = document.createElement("div");
+    this.wordsEl.className = "ty-words";
+    this.caret = document.createElement("div");
+    this.caret.className = "ty-caret";
+    this.caret.dataset.style = options.caret;
+    this.wordsEl.append(this.caret);
+    this.view.append(this.wordsEl);
+    mount.replaceChildren(this.view);
+
+    this.appendWords(0);
+    this.layout();
+
+    if (typeof ResizeObserver !== "undefined") {
+      this.observer = new ResizeObserver(() => this.layout());
+      this.observer.observe(mount);
+    }
+    // Web fonts change every letter's width when they arrive.
+    void document.fonts?.ready.then(() => this.layout());
+  }
+
+  /** Applies the result of one input: redraw what changed, then move the caret. */
+  update(u: Update): void {
+    if (u.appended > 0) this.appendWords(this.wordEls.length);
+    for (const i of u.dirty) this.drawWord(i);
+    this.placeCaret();
+    if (u.blocked) this.flashBlocked();
+  }
+
+  setOptions(options: Partial<SurfaceOptions>): void {
+    const lines = this.options.lines;
+    const blind = this.options.blind;
+    this.options = { ...this.options, ...options };
+    this.caret.dataset.style = this.options.caret;
+    if (this.options.blind !== blind) for (let i = 0; i <= this.session.wordIndex; i++) this.drawWord(i);
+    if (this.options.lines !== lines || this.options.blind !== blind) this.layout();
+  }
+
+  /** Re-measures line height and re-places the caret (after resize or font load). */
+  layout(): void {
+    const first = this.wordEls[0];
+    if (!first) return;
+    this.lineHeight = first.offsetHeight || this.lineHeight;
+    if (this.lineHeight > 0) this.view.style.height = `${this.lineHeight * this.options.lines}px`;
+    this.placeCaret(true);
+  }
+
+  destroy(): void {
+    this.observer?.disconnect();
+    this.mount.replaceChildren();
+  }
+
+  private appendWords(from: number): void {
+    const frag = document.createDocumentFragment();
+    for (let i = from; i < this.session.words.length; i++) {
+      const w = this.session.words[i];
+      const el = document.createElement("span");
+      el.className = "ty-word";
+      if (w.indent > 0) el.style.marginLeft = `calc(0.3em + ${w.indent}ch)`;
+      this.wordEls[i] = el;
+      this.fill(el, i);
+      frag.append(el);
+      if (w.sep === "\n") {
+        const br = document.createElement("span");
+        br.className = "ty-break";
+        frag.append(br);
+      }
+    }
+    // The caret stays the last child so it paints above the words.
+    this.wordsEl.insertBefore(frag, this.caret);
+  }
+
+  private drawWord(i: number): void {
+    const el = this.wordEls[i];
+    if (el) this.fill(el, i);
+  }
+
+  private fill(el: HTMLElement, i: number): void {
+    const model = letterModel(this.session.words[i], this.options.blind);
+    const kids = el.children;
+    // Reuse letter elements where possible; add or remove only the difference.
+    while (kids.length > model.letters.length) el.lastElementChild!.remove();
+    for (let k = 0; k < model.letters.length; k++) {
+      const l = model.letters[k];
+      let span = kids[k] as HTMLElement | undefined;
+      if (!span) {
+        span = document.createElement("span");
+        el.append(span);
+      }
+      const cls = STATE_CLASS[l.state];
+      if (span.className !== cls) span.className = cls;
+      if (span.textContent !== l.text) span.textContent = l.text;
+    }
+    el.dataset.typeable = String(model.typeable);
+    el.classList.toggle("ty-word-error", model.error);
+  }
+
+  private placeCaret(instant = false): void {
+    const i = this.session.wordIndex;
+    const el = this.wordEls[i];
+    const w = this.session.words[i];
+    if (!el || !w) return;
+
+    const typeable = Number(el.dataset.typeable ?? el.children.length);
+    const pos = Math.min(w.typed.length, typeable);
+    let x: number;
+    if (pos < typeable) {
+      x = (el.children[pos] as HTMLElement).offsetLeft;
+    } else {
+      const last = el.children[typeable - 1] as HTMLElement | undefined;
+      x = last ? last.offsetLeft + last.offsetWidth : el.offsetLeft;
+    }
+    const y = el.offsetTop;
+
+    if (instant) this.caret.style.transition = "none";
+    this.caret.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+    if (instant) {
+      // Force the instant move to apply before transitions are restored.
+      void this.caret.offsetWidth;
+      this.caret.style.transition = "";
+    }
+
+    if (this.lineHeight > 0) {
+      const line = Math.round(y / this.lineHeight);
+      // Keep the line being typed on the second visible row, like a page that scrolls ahead.
+      const keep = Math.min(1, this.options.lines - 1);
+      const scroll = Math.max(0, line - keep);
+      if (scroll !== this.scrolled) {
+        this.scrolled = scroll;
+        this.wordsEl.style.transform = `translateY(${-scroll * this.lineHeight}px)`;
+      }
+    }
+  }
+
+  private flashBlocked(): void {
+    const el = this.wordEls[this.session.wordIndex];
+    const w = this.session.words[this.session.wordIndex];
+    if (!el || !w) return;
+    const target = (el.children[Math.min(w.typed.length, el.children.length - 1)] ?? el) as HTMLElement;
+    target.classList.remove("ty-blocked");
+    void target.offsetWidth;
+    target.classList.add("ty-blocked");
+    window.setTimeout(() => target.classList.remove("ty-blocked"), 200);
+  }
+}

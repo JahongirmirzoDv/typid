@@ -1,0 +1,17 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "typid-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": ["run", "dev", "--", "--port", "3210"],
+      "port": 3210
+    },
+    {
+      "name": "typid-static",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["scripts/serve-out.mjs", "4173"],
+      "port": 4173
+    }
+  ]
+}

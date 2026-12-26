@@ -1,0 +1,105 @@
+import { DATA_VERSION, exportData, importData, localDay, wipeData, type DataBackup } from "./db";
+import { DEFAULT_PROGRESS, PROGRESS_VERSION, useProgress } from "./progress";
+import { DEFAULT_SETTINGS, SETTINGS_VERSION, useSettings } from "./settings";
+
+/** Bump when the backup file's own shape changes. */
+export const BACKUP_VERSION = 1;
+
+export interface Backup {
+  app: "typid";
+  version: number;
+  exportedAt: number;
+  settings?: unknown;
+  progress?: unknown;
+  data?: DataBackup;
+}
+
+export type ParseResult = { ok: true; backup: Backup } | { ok: false; reason: string };
+
+/** Checks that a file's text is a Typid backup this version can read. */
+export function parseBackup(text: string): ParseResult {
+  let value: unknown;
+  try {
+    value = JSON.parse(text);
+  } catch {
+    return { ok: false, reason: "This file is not a Typid backup." };
+  }
+  const b = value as Partial<Backup> | null;
+  if (!b || typeof b !== "object" || b.app !== "typid" || typeof b.version !== "number") {
+    return { ok: false, reason: "This file is not a Typid backup." };
+  }
+  if (b.version > BACKUP_VERSION) {
+    return { ok: false, reason: "This backup was made by a newer version of Typid. Reload the site and try again." };
+  }
+  return { ok: true, backup: b as Backup };
+}
+
+export function backupFileName(day: string): string {
+  return `typid-backup-${day}.json`;
+}
+
+const DAY_MS = 86_400_000;
+
+/**
+ * Whether to suggest making a backup. Browsers can delete site data (Safari
+ * does after a week without a visit), so regular learners get a gentle nudge.
+ */
+export function shouldRemindBackup(a: {
+  lastBackupAt: number | null;
+  firstSeenAt: number | null;
+  lessonsDone: number;
+  now: number;
+}): boolean {
+  if (a.lessonsDone < 5) return false;
+  if (a.lastBackupAt !== null) return a.now - a.lastBackupAt >= 30 * DAY_MS;
+  return a.firstSeenAt !== null && a.now - a.firstSeenAt >= 14 * DAY_MS;
+}
+
+function pick<T extends object>(state: T, keys: readonly string[]): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k of keys) out[k] = (state as Record<string, unknown>)[k];
+  return out;
+}
+
+/** Collects everything the site has stored into one object. */
+export async function createBackup(now: number): Promise<Backup> {
+  return {
+    app: "typid",
+    version: BACKUP_VERSION,
+    exportedAt: now,
+    settings: pick(useSettings.getState(), Object.keys(DEFAULT_SETTINGS)),
+    progress: pick(useProgress.getState(), Object.keys(DEFAULT_PROGRESS)),
+    data: await exportData(),
+  };
+}
+
+/** Downloads a backup file and records that a backup was made. */
+export async function downloadBackup(now: number): Promise<void> {
+  const backup = await createBackup(now);
+  const blob = new Blob([JSON.stringify(backup)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = backupFileName(localDay(now));
+  document.body.append(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+  useProgress.getState().patch({ lastBackupAt: now });
+}
+
+/** Replaces everything stored with the contents of a backup. */
+export async function restoreBackup(backup: Backup): Promise<void> {
+  useSettings.getState().replace((backup.settings ?? {}) as never);
+  useProgress.getState().replace(backup.progress ?? {});
+  await importData(backup.data ?? { version: DATA_VERSION, tables: {} });
+}
+
+/** Erases all saved progress, history and settings. */
+export async function eraseEverything(): Promise<void> {
+  useSettings.getState().reset();
+  useProgress.getState().reset();
+  await wipeData();
+}
+
+export const STORE_VERSIONS = { settings: SETTINGS_VERSION, progress: PROGRESS_VERSION, data: DATA_VERSION };
