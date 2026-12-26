@@ -1,0 +1,338 @@
+import { describe, expect, it } from "vitest";
+import { KEY_BY_CODE } from "@/content/keys";
+import { qwerty } from "@/content/layouts";
+import type { KeyDef } from "@/content/types";
+import {
+  newKnowledge,
+  recordFinger,
+  recordPlace,
+  recordPress,
+  type KeyKnowledge,
+} from "@/engine/mastery";
+import { DAY_MS } from "@/engine/review";
+import {
+  LIGHTS,
+  LIGHT_INFO,
+  TOTAL_CHARACTERS,
+  charDetails,
+  charName,
+  charsOfKey,
+  groupByLight,
+  headline,
+  keyView,
+  lightWords,
+  lightsGainedOn,
+  mapSummary,
+  missingWords,
+  needsAttention,
+  reviewWords,
+  taughtKeys,
+  viewOfChar,
+} from "./mastery-view";
+
+/** Noon UTC on Saturday 26 December 2026; the tests use UTC days (offset 0). */
+const NOW = Date.UTC(2026, 11, 26, 12);
+const THU = "2026-12-24";
+const FRI = "2026-12-25";
+const SAT = "2026-12-26";
+
+const FAST = { correct: true, ms: 1200 };
+
+function key(code: string): KeyDef {
+  return KEY_BY_CODE.get(code) as KeyDef;
+}
+
+function fresh(name: string): KeyKnowledge {
+  return newKnowledge(name, NOW);
+}
+
+function presses(k: KeyKnowledge, right: number, wrong: number, day: string): KeyKnowledge {
+  for (let i = 0; i < wrong; i++) k = recordPress(k, { correct: false, hinted: false }, day);
+  for (let i = 0; i < right; i++) k = recordPress(k, { correct: true, hinted: false }, day);
+  return k;
+}
+
+/** All three lights lit, the last of them on `lastDay`'s date. */
+function learned(name: string): KeyKnowledge {
+  let k = fresh(name);
+  for (const day of [THU, FRI, SAT]) k = recordPlace(k, FAST, day);
+  for (const day of [FRI, SAT]) k = recordFinger(k, true, day);
+  return presses(presses(k, 30, 0, FRI), 1, 0, SAT);
+}
+
+function byKey(...list: KeyKnowledge[]): Record<string, KeyKnowledge> {
+  return Object.fromEntries(list.map((k) => [k.key, k]));
+}
+
+describe("the three lights", () => {
+  it("lists them in the order they are drawn, each with one line and the exercise that lights it", () => {
+    expect(LIGHTS).toEqual(["place", "finger", "fluency"]);
+    expect(LIGHT_INFO.place.href).toBe("/recall/place/");
+    expect(LIGHT_INFO.finger.href).toBe("/recall/finger/");
+    expect(LIGHT_INFO.fluency.href).toBe("/trainer/");
+    expect(LIGHT_INFO.place.legend).toBe("You found the key on a blank keyboard in under 3 seconds, 3 days running.");
+    expect(LIGHT_INFO.finger.legend).toBe("You picked the right finger for the key, 2 days running.");
+    expect(LIGHT_INFO.fluency.legend).toBe("95% of your last 30 presses with no hints were right, on 2 days.");
+  });
+});
+
+describe("charsOfKey", () => {
+  it("gives the plain character in the lower-case view and the shifted one in the upper-case view", () => {
+    expect(charsOfKey(qwerty, key("KeyE"), "lower")).toEqual(["e"]);
+    expect(charsOfKey(qwerty, key("KeyE"), "upper")).toEqual(["E"]);
+    expect(charsOfKey(qwerty, key("Slash"), "upper")).toEqual(["?"]);
+  });
+
+  it("gives both characters of a key in the all view", () => {
+    expect(charsOfKey(qwerty, key("Digit1"), "all")).toEqual(["1", "!"]);
+  });
+
+  it("gives nothing for keys that print no character", () => {
+    expect(charsOfKey(qwerty, key("ShiftLeft"), "all")).toEqual([]);
+    expect(charsOfKey(qwerty, key("Space"), "lower")).toEqual([]);
+  });
+});
+
+describe("viewOfChar", () => {
+  it("says which view a character belongs to", () => {
+    expect(viewOfChar(qwerty, "e")).toBe("lower");
+    expect(viewOfChar(qwerty, "E")).toBe("upper");
+    expect(viewOfChar(qwerty, ";")).toBe("lower");
+    expect(viewOfChar(qwerty, ":")).toBe("upper");
+  });
+
+  it("is null for anything that is not one of the 94 characters", () => {
+    expect(viewOfChar(qwerty, " ")).toBeNull();
+    expect(viewOfChar(qwerty, "ShiftLeft")).toBeNull();
+  });
+});
+
+describe("charName", () => {
+  it("names letters the way the rest of the site does", () => {
+    expect(charName("e")).toBe("E");
+    expect(charName("E")).toBe("Capital E");
+    expect(charName("?")).toBe("?");
+  });
+});
+
+describe("keyView", () => {
+  it("draws an untaught key with no lights", () => {
+    const view = keyView(["e"], {}, new Set());
+    expect(view).toEqual({ taught: false, learned: false, lights: { place: "off", finger: "off", fluency: "off" } });
+  });
+
+  it("is taught as soon as one of its characters is", () => {
+    expect(keyView(["1", "!"], {}, new Set(["1"])).taught).toBe(true);
+  });
+
+  it("shows a light as on only when every character in view has it", () => {
+    const one = recordFinger(recordFinger(fresh("1"), true, FRI), true, SAT);
+    const view = keyView(["1", "!"], byKey(one), new Set(["1", "!"]));
+    // Finger is lit for "1" but not for "!": one of two, so the light is half on.
+    expect(view.lights).toEqual({ place: "off", finger: "part", fluency: "off" });
+    expect(keyView(["1"], byKey(one), new Set(["1"])).lights.finger).toBe("on");
+  });
+
+  it("is learned when every character in view has all three lights", () => {
+    const known = byKey(learned("e"), learned("E"));
+    expect(keyView(["e", "E"], known, new Set(["e", "E"])).learned).toBe(true);
+    expect(keyView(["e", "E"], byKey(learned("e")), new Set(["e", "E"])).learned).toBe(false);
+    expect(keyView([], known, new Set()).learned).toBe(false);
+  });
+});
+
+describe("mapSummary and headline", () => {
+  it("counts lights over the 94 printable characters only", () => {
+    const special = { ...learned("e"), key: "ShiftLeft" };
+    const half = recordPlace(recordPlace(recordPlace(fresh("j"), FAST, THU), FAST, FRI), FAST, SAT);
+    const summary = mapSummary([learned("e"), learned("?"), half, special]);
+    expect(TOTAL_CHARACTERS).toBe(94);
+    // e and ? have every light, j has Place only, Left Shift is not a character.
+    expect(summary).toEqual({ total: 94, learned: 2, place: 3, finger: 2, fluency: 2 });
+    expect(headline(summary)).toBe("2 of 94 characters learned");
+  });
+});
+
+describe("lightWords", () => {
+  it("says what to do for a Place light that has not been started", () => {
+    expect(lightWords("place", undefined, SAT)).toBe(
+      "Place: not found yet. Find it on a blank keyboard in under 3 seconds, on 3 days running.",
+    );
+  });
+
+  it("counts the days found and the days to go", () => {
+    const one = recordPlace(fresh("e"), FAST, THU);
+    const two = recordPlace(one, FAST, FRI);
+    // 3 days are needed: after 1 there are 2 to go, after 2 there is one.
+    expect(lightWords("place", one, SAT)).toBe("Place: found 1 day, 2 more to go.");
+    expect(lightWords("place", two, SAT)).toBe("Place: found 2 days running, one more to go.");
+  });
+
+  it("sends the learner away until tomorrow once today has been counted", () => {
+    const two = recordPlace(recordPlace(fresh("e"), FAST, FRI), FAST, SAT);
+    expect(lightWords("place", two, SAT)).toBe("Place: found 2 days running, one more to go. Come back tomorrow.");
+  });
+
+  it("says a lit Place light is lit, with the run it stands on", () => {
+    let k = fresh("e");
+    for (const day of ["2026-12-23", THU, FRI, SAT]) k = recordPlace(k, FAST, day);
+    expect(lightWords("place", k, SAT)).toBe("Place: lit. Found 4 days running.");
+  });
+
+  it("words the Finger light the same way", () => {
+    const one = recordFinger(fresh("e"), true, FRI);
+    expect(lightWords("finger", undefined, SAT)).toBe("Finger: not picked yet. Pick the right finger on 2 days running.");
+    expect(lightWords("finger", one, SAT)).toBe("Finger: right on 1 day, one more to go.");
+    expect(lightWords("finger", recordFinger(one, true, SAT), SAT)).toBe("Finger: lit. Right 2 days running.");
+  });
+
+  it("counts presses until Fluency has its 30", () => {
+    expect(lightWords("fluency", fresh("e"), SAT)).toBe(
+      "Fluency: no presses without hints yet. It needs 95% of 30 right, on 2 days.",
+    );
+    expect(lightWords("fluency", presses(fresh("e"), 12, 0, SAT), SAT)).toBe(
+      "Fluency: 12 of 30 presses without hints so far.",
+    );
+  });
+
+  it("gives the share right once the 30 are in", () => {
+    // 27 right of 30 is exactly 90%, under the 95% the light needs.
+    expect(lightWords("fluency", presses(fresh("e"), 27, 3, SAT), SAT)).toBe(
+      "Fluency: 90% of your last 30 presses were right. It needs 95%.",
+    );
+  });
+
+  it("says one good day is in the bag", () => {
+    const friday = presses(fresh("e"), 30, 0, FRI);
+    expect(lightWords("fluency", friday, SAT)).toBe("Fluency: one good day, one more to go.");
+    expect(lightWords("fluency", friday, FRI)).toBe("Fluency: one good day, one more to go. Come back tomorrow.");
+    // Three more misses that same Friday push the last 30 down to 27 right: 90%.
+    expect(lightWords("fluency", presses(friday, 0, 3, FRI), SAT)).toBe(
+      "Fluency: one good day, one more to go. Now at 90%: it needs 95%.",
+    );
+  });
+
+  it("keeps a lit Fluency light lit while the last 30 stay at 90% or more", () => {
+    // The first Saturday miss leaves 29 of 30 right (96%), a second good day, so the light turns on.
+    // Two more misses make it 27 of 30: exactly 90%, which still holds it.
+    const lit = presses(presses(fresh("e"), 30, 0, FRI), 0, 3, SAT);
+    expect(lightWords("fluency", lit, SAT)).toBe("Fluency: lit. 90% of your last 30 presses were right.");
+  });
+
+  it("says a lit Fluency light is lit", () => {
+    const lit = presses(presses(fresh("e"), 30, 0, FRI), 1, 0, SAT);
+    expect(lightWords("fluency", lit, SAT)).toBe("Fluency: lit. 100% of your last 30 presses were right.");
+  });
+});
+
+describe("reviewWords", () => {
+  const at = (due: number): KeyKnowledge => ({ ...fresh("e"), review: { box: 1, due, last: NOW } });
+
+  it("says when the next review is due, by calendar day", () => {
+    expect(reviewWords(undefined, NOW)).toBe("Review: not started yet.");
+    expect(reviewWords(at(NOW - 1), NOW)).toBe("Review: due now.");
+    // Noon plus 5 hours is still Saturday; noon plus 13 hours is Sunday.
+    expect(reviewWords(at(NOW + 5 * 3_600_000), NOW)).toBe("Review: due later today.");
+    expect(reviewWords(at(NOW + 13 * 3_600_000), NOW)).toBe("Review: due tomorrow.");
+    expect(reviewWords(at(NOW + 4 * DAY_MS), NOW)).toBe("Review: due in 4 days.");
+  });
+
+  it("uses the learner's own day, not the UTC day", () => {
+    // 11 hours after noon UTC is 23:00 UTC on Saturday, but already Sunday at UTC+2.
+    expect(reviewWords(at(NOW + 11 * 3_600_000), NOW, 120)).toBe("Review: due tomorrow.");
+  });
+});
+
+describe("taughtKeys", () => {
+  it("lists course keys in course order, then other keys that have been practised, without spaces", () => {
+    expect(taughtKeys(["f", "j", "d", " "], [fresh("j"), fresh("q"), fresh("Enter")])).toEqual(["f", "j", "d", "q", "Enter"]);
+  });
+});
+
+describe("needsAttention", () => {
+  it("lists taught characters that are not learned, with the lights still missing", () => {
+    const placeOnly = recordPlace(recordPlace(recordPlace(fresh("j"), FAST, THU), FAST, FRI), FAST, SAT);
+    const items = needsAttention(["f", "j", "e", "Enter"], byKey(learned("e"), placeOnly));
+    expect(items).toEqual([
+      { key: "f", missing: ["place", "finger", "fluency"] },
+      { key: "j", missing: ["finger", "fluency"] },
+    ]);
+  });
+
+  it("names the missing lights in a sentence", () => {
+    expect(missingWords(["place"])).toBe("Place");
+    expect(missingWords(["place", "fluency"])).toBe("Place and Fluency");
+    expect(missingWords(["place", "finger", "fluency"])).toBe("Place, Finger and Fluency");
+  });
+});
+
+describe("groupByLight", () => {
+  it("groups the keys under each missing light, with the exercise that lights it", () => {
+    const groups = groupByLight([
+      { key: "f", missing: ["place", "finger", "fluency"] },
+      { key: "j", missing: ["fluency"] },
+    ]);
+    expect(groups).toEqual([
+      { light: "place", keys: ["f"], href: "/recall/place/", exercise: "Place the letter" },
+      { light: "finger", keys: ["f"], href: "/recall/finger/", exercise: "Which finger?" },
+      { light: "fluency", keys: ["f", "j"], href: "/trainer/", exercise: "Smart trainer" },
+    ]);
+  });
+
+  it("leaves out a light nobody is missing", () => {
+    expect(groupByLight([{ key: "j", missing: ["fluency"] }]).map((g) => g.light)).toEqual(["fluency"]);
+    expect(groupByLight([])).toEqual([]);
+  });
+});
+
+describe("lightsGainedOn", () => {
+  it("counts the lights that were lit on the given day", () => {
+    // e: Place lit Saturday (third day), Finger lit Saturday (second day), Fluency lit Saturday (second good day).
+    expect(lightsGainedOn([learned("e")], SAT)).toBe(3);
+    expect(lightsGainedOn([learned("e")], FRI)).toBe(0);
+  });
+
+  it("does not count a light that was already lit and only practised again", () => {
+    let k = fresh("e");
+    for (const day of ["2026-12-23", THU, FRI, SAT]) k = recordPlace(k, FAST, day);
+    // Lit on Friday, the third day; Saturday only made the run longer.
+    expect(lightsGainedOn([k], SAT)).toBe(0);
+    expect(lightsGainedOn([{ ...learned("e"), key: "Enter" }], SAT)).toBe(0);
+  });
+});
+
+describe("charDetails", () => {
+  it("puts everything about one character into words", () => {
+    const k = recordPlace(recordPlace(fresh("e"), FAST, THU), FAST, FRI);
+    const details = charDetails(qwerty, "e", k, { taught: true, now: NOW, today: SAT });
+    expect(details).toEqual({
+      key: "e",
+      name: "E",
+      finger: "left middle finger",
+      instruction: "E — left middle finger. Reach up from D, then come back to D.",
+      taught: true,
+      learned: false,
+      lights: [
+        { light: "place", lit: false, words: "Place: found 2 days running, one more to go." },
+        { light: "finger", lit: false, words: "Finger: not picked yet. Pick the right finger on 2 days running." },
+        { light: "fluency", lit: false, words: "Fluency: no presses without hints yet. It needs 95% of 30 right, on 2 days." },
+      ],
+      review: "Review: due now.",
+      unit: null,
+    });
+  });
+
+  it("points an untaught character at the unit that teaches it", () => {
+    const details = charDetails(qwerty, "e", undefined, { taught: false, now: NOW, today: SAT });
+    expect(details.taught).toBe(false);
+    expect(details.unit?.id).toBe("top-ei");
+    expect(details.review).toBe("Review: not started yet.");
+  });
+
+  it("uses the learner's own finger for 6", () => {
+    const left = charDetails(qwerty, "6", undefined, { taught: true, now: NOW, today: SAT, sixFinger: "left" });
+    const right = charDetails(qwerty, "6", undefined, { taught: true, now: NOW, today: SAT });
+    expect(left.finger).toBe("left index finger");
+    expect(right.finger).toBe("right index finger");
+  });
+});

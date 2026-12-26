@@ -2,6 +2,8 @@ import type { Metadata, Viewport } from "next";
 import { BOOT_SCRIPT } from "@/features/settings/theme";
 import { Footer } from "@/features/shell/Footer";
 import { Header } from "@/features/shell/Header";
+import { OfflineSupport } from "@/features/shell/Offline";
+import { PaletteMount } from "@/features/shell/PaletteMount";
 import { StoreHydrator } from "@/features/shell/StoreHydrator";
 import { Toaster } from "@/ui/toast";
 import { fontVariables } from "./fonts";
@@ -40,6 +42,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           {children}
         </main>
         <Footer />
+        <OfflineSupport />
+        <PaletteMount />
         <Toaster />
       </body>
     </html>

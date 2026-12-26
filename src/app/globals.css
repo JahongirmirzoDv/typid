@@ -23,9 +23,9 @@
   /* One colour per finger; matching fingers of the two hands share a colour. */
   --finger-1: #e87ba0;
   --finger-2: #f0a35c;
-  --finger-3: #e6d05c;
-  --finger-4: #7fd08c;
-  --finger-thumb: #7fb6e8;
+  --finger-3: #a6d65c;
+  --finger-4: #5cc9d6;
+  --finger-thumb: #a99cf0;
 
   --font-ui: var(--font-lexend), ui-sans-serif, system-ui, sans-serif;
   --font-typing: var(--font-roboto-mono), ui-monospace, "SFMono-Regular", Menlo, monospace;

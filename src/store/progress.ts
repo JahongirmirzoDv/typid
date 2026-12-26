@@ -172,10 +172,10 @@ export const useProgress = create<ProgressStore>()(
       // Rehydrated by <StoreHydrator/> after mount; see settings.ts.
       skipHydration: true,
       migrate: (persisted) => sanitizeProgress(persisted) as ProgressStore,
-      merge: (persisted, current) => ({ ...current, ...sanitizeProgress(persisted) }),
-      onRehydrateStorage: () => () => {
-        useProgress.setState({ hydrated: true });
-      },
+      // `hydrated` is set here, inside the load itself, rather than with a
+      // setState afterwards: any setState writes to storage, and a write during
+      // a load echoes stale data to other tabs and reverts their newer changes.
+      merge: (persisted, current) => ({ ...current, ...sanitizeProgress(persisted), hydrated: true }),
       partialize: (s) => {
         const data: Record<string, unknown> = {};
         for (const key of Object.keys(DEFAULT_PROGRESS)) data[key] = (s as unknown as Record<string, unknown>)[key];

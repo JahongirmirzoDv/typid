@@ -2,7 +2,17 @@
 
 import { useCallback, useEffect, useState } from "react";
 import type { HintMode } from "@/content/curriculum/types";
-import { recordFinger, recordPlace, recordPress, type HintLevel, type KeyKnowledge } from "@/engine/mastery";
+import { locate } from "@/content/keyboard";
+import { LAYOUTS } from "@/content/layouts";
+import type { Layout, LayoutId } from "@/content/types";
+import {
+  recordFinger,
+  recordPlace,
+  recordPress,
+  type HintLevel,
+  type KeyKnowledge,
+  type StreakLight,
+} from "@/engine/mastery";
 import { applyReview, dueFirst } from "@/engine/review";
 import { getKnowledge, localDay, updateKnowledge } from "@/store/db";
 
@@ -129,6 +139,46 @@ export function dueKeys(list: readonly KeyKnowledge[], now: number): KeyKnowledg
   return dueFirst(list, (k) => k.review, now);
 }
 
+function strongerLight(a: StreakLight, b: StreakLight): StreakLight {
+  if (a.lit !== b.lit) return a.lit ? a : b;
+  return a.streak >= b.streak ? a : b;
+}
+
+/**
+ * The two characters of one physical key ("e" and "E", "1" and "!") sit in the
+ * same place and are pressed by the same finger, so they share that key's
+ * Place and Finger lights: learning where one is means knowing where the other
+ * is. Fluency is never shared: each character has to be typed well itself.
+ */
+export function shareKeyLights(layout: Layout, list: readonly KeyKnowledge[]): KeyKnowledge[] {
+  const codeOf = (k: KeyKnowledge) => (k.key.length === 1 ? (locate(layout, k.key)?.key.code ?? null) : null);
+  const byCode = new Map<string, KeyKnowledge[]>();
+  for (const k of list) {
+    const code = codeOf(k);
+    if (!code) continue;
+    const group = byCode.get(code);
+    if (group) group.push(k);
+    else byCode.set(code, [k]);
+  }
+  return list.map((k) => {
+    const code = codeOf(k);
+    const group = code ? byCode.get(code) : undefined;
+    if (!group || group.length < 2) return k;
+    return {
+      ...k,
+      place: group.map((g) => g.place).reduce(strongerLight),
+      finger: group.map((g) => g.finger).reduce(strongerLight),
+    };
+  });
+}
+
+/** Key knowledge for a layout as every screen should see it: loaded, with shared key lights applied. */
+export async function loadKnowledge(layout: string): Promise<KeyKnowledge[]> {
+  const list = await getKnowledge(layout);
+  const known = LAYOUTS[layout as LayoutId];
+  return known ? shareKeyLights(known, list) : list;
+}
+
 /** Loads the learner's key knowledge for a layout. `reload` re-reads it after a flush. */
 export function useKnowledge(layout: string): {
   list: KeyKnowledge[];
@@ -141,7 +191,7 @@ export function useKnowledge(layout: string): {
 
   useEffect(() => {
     let alive = true;
-    getKnowledge(layout)
+    loadKnowledge(layout)
       .then((list) => alive && setState({ list, ready: true }))
       .catch(() => alive && setState({ list: [], ready: true }));
     return () => {

@@ -1,4 +1,5 @@
-import { themeById, themeVariables, type Theme } from "@/content/themes";
+import { FINGERS_BY_SCHEME, themeById, themeVariables, type Theme } from "@/content/themes";
+import { isHexColor, luminance } from "@/lib/color";
 import { FONTS, SMOOTH_CARET_MS, type Settings } from "@/store/settings";
 
 /** localStorage key holding the resolved look, read by the pre-paint boot script. */
@@ -14,7 +15,10 @@ export interface BootLook {
 export function resolveTheme(s: Pick<Settings, "theme" | "customTheme">): Theme {
   const base = themeById(s.theme === "custom" ? "ember" : s.theme);
   if (s.theme === "custom" && s.customTheme) {
-    return { ...base, id: "custom", name: "Custom", colors: { ...base.colors, ...s.customTheme } };
+    const colors = { ...base.colors, ...s.customTheme };
+    // A learner-made palette is light or dark according to its own background.
+    const scheme = isHexColor(colors.bg) && luminance(colors.bg) > 0.4 ? "light" : "dark";
+    return { ...base, id: "custom", name: "Custom", scheme, colors, fingers: FINGERS_BY_SCHEME[scheme] };
   }
   return base;
 }

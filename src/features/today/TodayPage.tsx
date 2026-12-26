@@ -1,0 +1,500 @@
+"use client";
+
+import { ArrowRight, Check } from "lucide-react";
+import { useRouter } from "next/navigation";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { getLayout } from "@/content/layouts";
+import { WORDS_200, loadWords } from "@/content/words";
+import type { KeyKnowledge } from "@/engine/mastery";
+import { dueKeys, useKnowledge } from "@/features/learn/knowledge";
+import { CALM, useFocusSoon } from "@/features/learn/steps/shared";
+import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type CourseUnit } from "@/features/learn/useCourse";
+import type { FinishedRun } from "@/features/typing";
+import { useHydrated } from "@/lib/useHydrated";
+import { db, getValue, localDay, setValue } from "@/store/db";
+import { getProgress, useProgress, type Progress } from "@/store/progress";
+import { useSettings } from "@/store/settings";
+import { Button, ButtonLink, Card, PageHeader } from "@/ui";
+import { NewKeysCard, ReviewResult, TypedResult } from "./Cards";
+import { partDetail, partTitle, sessionLead } from "./labels";
+import {
+  allowedKeys,
+  dayStateFrom,
+  freshDay,
+  markDone,
+  markUnitLearned,
+  pinUnit,
+  planSession,
+  stateKey,
+  type DayState,
+  type Part,
+  type PartDone,
+  type PartId,
+  type Plan,
+  type PlanUnit,
+  type ReviewProgress,
+} from "./plan";
+import { Recap } from "./RecapPart";
+import { reviewable } from "./review";
+import { ReviewPart } from "./ReviewPart";
+import { TextPart, WeakPart } from "./TypedParts";
+
+/** Day records older than this many days are cleared away. */
+const KEEP_DAYS = 14;
+const DAY_MS = 86_400_000;
+
+/** What is on screen: the list of parts, the part that is due now, or the result of the one just finished. */
+type Screen =
+  | { kind: "overview" }
+  | { kind: "run" }
+  | { kind: "result"; id: "review" }
+  | { kind: "result"; id: "weak" | "text"; run: FinishedRun };
+
+function toPlanUnit(unit: CourseUnit | null): PlanUnit | null {
+  return unit ? { id: unit.id, title: unit.title, newKeys: [...unit.newKeys], minutes: unit.minutes } : null;
+}
+
+/** True for someone who has neither begun the course nor said how they type: the start page comes first. */
+function isNewcomer(plan: Plan, progress: Pick<Progress, "profile" | "onboardedAt">): boolean {
+  return plan.start && progress.profile === null && progress.onboardedAt === null;
+}
+
+/** The session as saved progress alone describes it, before anything is due: enough to see which unit it offers. */
+function planFromProgress(progress: Progress, state: DayState): Plan {
+  return planSession({
+    due: [],
+    nextUnit: toPlanUnit(nextCourseUnit(progress.units, progress.profile)),
+    knownKeys: knownKeys(progress.units),
+    profile: progress.profile,
+    minutesGoal: 0,
+    doneToday: state,
+    started: courseCounts(progress.units).tried > 0,
+  });
+}
+
+/**
+ * Reads today's record and brings it up to date with the course: the unit the
+ * session offers is fixed the first time the day's session is opened, and a
+ * unit learned on its own page since then is marked as done.
+ */
+async function loadDay(now: number): Promise<DayState> {
+  const day = localDay(now);
+  let saved: unknown;
+  try {
+    saved = await getValue<unknown>(stateKey(day));
+  } catch {
+    // The browser would not open its storage: the session still runs, it just will not survive a reload.
+  }
+  const stored = dayStateFrom(saved, day);
+  let state = stored;
+  const progress = getProgress();
+
+  const plan = planFromProgress(progress, state);
+  const offered = plan.parts.find((p) => p.id === "new");
+  if (offered?.id === "new" && !isNewcomer(plan, progress)) state = pinUnit(state, offered.unit);
+
+  const learnedAt = state.unit ? (progress.units[state.unit.id]?.completedAt ?? null) : null;
+  state = markUnitLearned(state, learnedAt === null ? null : { at: learnedAt, day: localDay(learnedAt) });
+
+  if (state !== stored) void setValue(stateKey(day), state, now).catch(() => {});
+  return state;
+}
+
+/** Clears day records that are too old to matter, so the saved data does not grow for ever. */
+async function clearOldDays(now: number): Promise<void> {
+  try {
+    const oldest = stateKey(localDay(now - KEEP_DAYS * DAY_MS));
+    const keys = await db().kv.where("key").startsWith(stateKey("")).primaryKeys();
+    await db().kv.bulkDelete(keys.filter((key) => key < oldest));
+  } catch {
+    // Tidying up is optional.
+  }
+}
+
+/** The parts of the session as a list: what each holds, how long it takes, and which are done. */
+function PartList({ plan, state }: { plan: Plan; state: DayState }) {
+  return (
+    <ol aria-label="Parts of today's session" className="flex flex-col gap-1">
+      {plan.parts.map((part, i) => {
+        const current = part.id === plan.current;
+        const marker = part.done
+          ? "bg-main text-on-main"
+          : current
+            ? "border-2 border-main text-main"
+            : "border border-line text-sub";
+        return (
+          <li
+            key={part.id}
+            aria-current={current ? "step" : undefined}
+            className={`flex items-center gap-4 rounded-theme px-4 py-3 ${current ? "bg-surface" : ""}`}
+          >
+            <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full font-mono text-sm ${marker}`}>
+              {part.done ? <Check className="size-4" /> : i + 1}
+            </span>
+            <div className="min-w-0 flex-1">
+              <p className={`font-medium ${part.done ? "text-sub" : "text-text"}`}>
+                {partTitle(part)}
+                <span className="sr-only">{part.done ? " (done)" : current ? " (next)" : ""}</span>
+              </p>
+              <p className="truncate text-sm text-sub">{partDetail(part, state)}</p>
+            </div>
+            {!part.done && part.minutes > 0 && (
+              <span className="shrink-0 font-mono text-sm tabular-nums text-sub">{part.minutes} min</span>
+            )}
+          </li>
+        );
+      })}
+    </ol>
+  );
+}
+
+/** The slim bar shown while a part is running: one piece per part. */
+function PartBar({ plan, part }: { plan: Plan; part: Part | undefined }) {
+  const total = plan.parts.length;
+  const index = part ? plan.parts.indexOf(part) : total;
+  return (
+    <div
+      role="progressbar"
+      aria-label="Parts of today's session"
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={Math.min(index, total)}
+      aria-valuetext={part ? `Part ${index + 1} of ${total}: ${partTitle(part)}` : "All parts done"}
+      className="flex gap-1"
+    >
+      {plan.parts.map((p) => (
+        <span
+          key={p.id}
+          className={`h-1.5 flex-1 rounded-full transition-colors ${
+            p.done ? "bg-main" : p === part ? "bg-main/50" : "bg-surface-2"
+          } ${CALM}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+function StartButton({ begun, onStart }: { begun: boolean; onStart(): void }) {
+  const ref = useFocusSoon<HTMLButtonElement>();
+  return (
+    <Button ref={ref} variant="primary" size="lg" onClick={onStart}>
+      {begun ? "Continue" : "Start"}
+      <ArrowRight aria-hidden className="size-4" />
+    </Button>
+  );
+}
+
+/**
+ * The daily session: reviews, new keys, a weak-key drill, real text and a
+ * recap, in that order, with one button to follow. What is done is saved under
+ * the day, so a reload carries on and a new day starts fresh.
+ */
+export function TodayPage() {
+  const hydrated = useHydrated();
+  const stored = useProgress((s) => s.hydrated);
+  const live = hydrated && stored;
+
+  const layoutId = useSettings((s) => s.layout);
+  const goalMinutes = useSettings((s) => s.dailyGoalMinutes);
+  const profile = useProgress((s) => s.profile);
+  const onboardedAt = useProgress((s) => s.onboardedAt);
+  const course = useCourse();
+  const knowledge = useKnowledge(layoutId);
+  const router = useRouter();
+
+  const [clock, setClock] = useState<{ now: number; day: string } | null>(null);
+  const [state, setState] = useState<DayState | null>(null);
+  const stateRef = useRef<DayState | null>(null);
+  const [pool, setPool] = useState<readonly string[]>(WORDS_200);
+  const [screen, setScreen] = useState<Screen>({ kind: "overview" });
+
+  // Today's record, read once saved progress is in.
+  useEffect(() => {
+    if (!live) return;
+    let alive = true;
+    const now = Date.now();
+    void loadDay(now)
+      // Whatever went wrong, a session with nothing done yet is still a session.
+      .catch(() => freshDay(localDay(now)))
+      .then((loaded) => {
+        if (!alive) return;
+        stateRef.current = loaded;
+        setState(loaded);
+        setClock({ now, day: loaded.day });
+        void clearOldDays(now);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [live]);
+
+  // More real words for the drills, so a rare letter has more than one word to offer; the 200 that
+  // ship with the page do until they arrive.
+  useEffect(() => {
+    let alive = true;
+    loadWords("5k")
+      .then((words) => {
+        if (alive) setPool(words);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+
+  /** Changes today's record and saves it. */
+  const update = useCallback((change: (state: DayState) => DayState) => {
+    const current = stateRef.current;
+    if (!current) return;
+    const next = change(current);
+    if (next === current) return;
+    stateRef.current = next;
+    setState(next);
+    void setValue(stateKey(next.day), next, Date.now()).catch(() => {});
+  }, []);
+
+  const layout = getLayout(layoutId);
+  const ready = live && clock !== null && state !== null && knowledge.ready && course.ready;
+
+  const byKey = useMemo(() => {
+    const map: Record<string, KeyKnowledge> = {};
+    for (const k of knowledge.list) map[k.key] = k;
+    return map;
+  }, [knowledge.list]);
+
+  const due = useMemo(
+    () =>
+      clock
+        ? dueKeys(knowledge.list, clock.now)
+            .map((k) => k.key)
+            .filter((key) => reviewable(layout, key))
+        : [],
+    [knowledge.list, clock, layout],
+  );
+  const nextUnit = useMemo(() => toPlanUnit(course.nextUnit), [course.nextUnit]);
+  const allowed = useMemo(() => allowedKeys(course.knownKeys, profile), [course.knownKeys, profile]);
+
+  const plan = useMemo(
+    () =>
+      ready && state
+        ? planSession({
+            due,
+            nextUnit,
+            knownKeys: course.knownKeys,
+            profile,
+            minutesGoal: goalMinutes,
+            doneToday: state,
+            started: course.started,
+          })
+        : null,
+    [ready, state, due, nextUnit, course.knownKeys, course.started, profile, goalMinutes],
+  );
+
+  const newcomer = plan !== null && isNewcomer(plan, { profile, onboardedAt });
+  useEffect(() => {
+    if (newcomer) router.replace("/start/");
+  }, [newcomer, router]);
+
+  const reviewPart = plan?.parts.find((p) => p.id === "review");
+  const round: ReviewProgress | null = useMemo(() => {
+    if (state?.review) return state.review;
+    return reviewPart?.id === "review" ? { keys: reviewPart.keys, first: {}, again: [] } : null;
+  }, [state, reviewPart]);
+
+  if (!ready || !plan || !state || !clock) {
+    return (
+      <div className="flex flex-1 flex-col pb-16">
+        <PageHeader
+          title="Today's session"
+          lead="Reviews of the keys that are due, your next keys, a weak-key drill and some real text. About 10 to 15 minutes, and nothing to choose."
+        />
+        <p role="status" className="py-10 text-sub">
+          Getting your session ready…
+        </p>
+      </div>
+    );
+  }
+
+  if (newcomer) {
+    return (
+      <div className="flex flex-1 flex-col pb-16">
+        <PageHeader title="Today's session" lead="Your daily session starts once you have begun the course." />
+        <Card className="flex max-w-2xl flex-col gap-4 p-6">
+          <h2 className="text-xl font-semibold tracking-tight text-text">Start the course</h2>
+          <p className="text-sub">Tell Typid how you type now and it will set up your first steps. It takes a minute.</p>
+          <div>
+            <ButtonLink href="/start/" variant="primary" size="lg">
+              Start the course
+              <ArrowRight aria-hidden className="size-4" />
+            </ButtonLink>
+          </div>
+        </Card>
+      </div>
+    );
+  }
+
+  const finishPart = (id: PartId, done: Omit<PartDone, "at">) => {
+    update((s) => markDone(s, id, { at: Date.now(), ...done }));
+  };
+  const skip = (id: PartId) => {
+    finishPart(id, { skipped: true });
+    setScreen({ kind: "run" });
+    window.scrollTo(0, 0);
+  };
+  const carryOn = () => {
+    setScreen({ kind: "run" });
+    window.scrollTo(0, 0);
+  };
+
+  const current = plan.parts.find((p) => p.id === plan.current);
+  const finished = current === undefined;
+  const lastTimed = plan.current === "recap";
+  const begun = plan.parts.some((p) => p.done) || state.review !== null;
+
+  /** The part that is due now, ready to do. */
+  const body = (part: Part) => {
+    switch (part.id) {
+      case "review":
+        return round ? (
+          <ReviewPart
+            progress={round}
+            allowed={allowed}
+            pool={pool}
+            day={clock.day}
+            knowledge={byKey}
+            onProgress={(next) => update((s) => ({ ...s, review: next }))}
+            onSaved={knowledge.reload}
+            onDone={() => {
+              finishPart("review", { skipped: false });
+              setScreen({ kind: "result", id: "review" });
+              window.scrollTo(0, 0);
+            }}
+          />
+        ) : null;
+      case "new":
+        return <NewKeysCard unit={part.unit} first={part.first} onSkip={() => skip("new")} />;
+      case "weak":
+        return (
+          <WeakPart
+            keys={part.keys}
+            pool={pool}
+            day={clock.day}
+            onDone={(run) => {
+              finishPart("weak", { skipped: false, wpm: run.stats.wpm, accuracy: run.stats.accuracy });
+              setScreen({ kind: "result", id: "weak", run });
+              window.scrollTo(0, 0);
+            }}
+          />
+        );
+      case "text":
+        return (
+          <TextPart
+            source={part.source}
+            keys={part.keys}
+            day={clock.day}
+            onEmpty={() => skip("text")}
+            onDone={(run) => {
+              finishPart("text", { skipped: false, wpm: run.stats.wpm, accuracy: run.stats.accuracy });
+              setScreen({ kind: "result", id: "text", run });
+              window.scrollTo(0, 0);
+            }}
+          />
+        );
+      case "recap":
+        return (
+          <Recap
+            day={clock.day}
+            review={state.review}
+            reviewSkipped={state.done.review?.skipped === true}
+            list={knowledge.list}
+            layout={layout}
+            nextUnit={nextUnit}
+            finished={false}
+            onDone={() => finishPart("recap", { skipped: false })}
+          />
+        );
+    }
+  };
+
+  // The list of parts comes first on a visit; the recap needs no introduction.
+  if (screen.kind === "overview" && current && current.id !== "recap") {
+    return (
+      <div className="flex flex-1 flex-col gap-8 pb-16">
+        <div>
+          <PageHeader title="Today's session" lead={sessionLead(plan, begun)} />
+          <div className="max-w-2xl">
+            <PartList plan={plan} state={state} />
+          </div>
+        </div>
+        {current.id === "new" ? (
+          body(current)
+        ) : (
+          <div>
+            <StartButton begun={begun} onStart={carryOn} />
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  const shown = screen.kind === "result" ? plan.parts.find((p) => p.id === screen.id) : current;
+  return (
+    <div className="flex flex-1 flex-col gap-8 py-6">
+      <header className="dim-while-typing flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+          <h1 className="text-base font-medium text-text">
+            Today&apos;s session
+            {shown && (
+              <>
+                <span aria-hidden className="px-2 text-sub">
+                  ·
+                </span>
+                <span className="text-sub">{partTitle(shown)}</span>
+              </>
+            )}
+          </h1>
+          {shown && (
+            <p className="font-mono text-sm tabular-nums text-sub">
+              Part {plan.parts.indexOf(shown) + 1} of {plan.parts.length}
+            </p>
+          )}
+        </div>
+        <PartBar plan={plan} part={screen.kind === "result" ? shown : current} />
+      </header>
+
+      <div className="flex-1">
+        {screen.kind === "result" && screen.id === "review" ? (
+          <ReviewResult progress={state.review} layout={layout} last={lastTimed} onContinue={carryOn} />
+        ) : screen.kind === "result" ? (
+          <TypedResult
+            title={screen.id === "weak" ? "Weak keys" : "Real text"}
+            run={screen.run}
+            last={lastTimed}
+            onContinue={carryOn}
+          />
+        ) : finished ? (
+          <Recap
+            day={clock.day}
+            review={state.review}
+            reviewSkipped={state.done.review?.skipped === true}
+            list={knowledge.list}
+            layout={layout}
+            nextUnit={nextUnit}
+            finished
+            onDone={() => {}}
+          />
+        ) : (
+          body(current)
+        )}
+      </div>
+
+      {screen.kind !== "result" && current && current.id !== "recap" && current.id !== "new" && (
+        <footer className="dim-while-typing flex justify-end">
+          <Button variant="ghost" onClick={() => skip(current.id)}>
+            Skip this part
+          </Button>
+        </footer>
+      )}
+    </div>
+  );
+}

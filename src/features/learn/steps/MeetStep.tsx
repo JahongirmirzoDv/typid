@@ -1,0 +1,176 @@
+"use client";
+
+import { Volume2 } from "lucide-react";
+import { useEffect, useState } from "react";
+import type { MeetStep as MeetStepDef } from "@/content/curriculum/types";
+import { useSettings } from "@/store/settings";
+import {
+  Dots,
+  HandsPicture,
+  Keycap,
+  KeyPicture,
+  Notice,
+  codesOf,
+  countMarks,
+  fingersFor,
+  inFunctionRow,
+  isBystander,
+  isElsewhere,
+  isPressOf,
+  pressedName,
+  targetOf,
+  unmeasured,
+  useLatest,
+  type PressFlash,
+  type StepProps,
+} from "./shared";
+
+/** Reads a sentence aloud with the browser's own voice. Does nothing where there is none. */
+function speak(text: string): void {
+  if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  const utterance = new SpeechSynthesisUtterance(text.replace(" — ", ": "));
+  utterance.lang = "en-US";
+  utterance.rate = 0.95;
+  window.speechSynthesis.cancel();
+  window.speechSynthesis.speak(utterance);
+}
+
+/**
+ * Meet a new key: it is lit on the keyboard, its finger is coloured on the
+ * hands, and one sentence says how to reach it. Then the learner presses it a
+ * few times, and each press fills a dot. Unscored.
+ */
+export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
+  const voice = useSettings((s) => s.voice);
+  const total = Math.max(1, step.presses);
+  const [count, setCount] = useState(0);
+  const [flash, setFlash] = useState<PressFlash | null>(null);
+  const [nudge, setNudge] = useState("");
+
+  const target = targetOf(ctx, step.key);
+  const instruction = target?.instruction ?? "";
+  const finished = count >= total;
+
+  // Said once, when the key is first shown.
+  useEffect(() => {
+    if (!voice || !instruction) return;
+    speak(instruction);
+    return () => window.speechSynthesis?.cancel();
+  }, [voice, instruction]);
+
+  const press = () => {
+    const next = count + 1;
+    setCount(next);
+    setNudge("");
+    if (next >= total) onDone({ result: unmeasured(step) });
+  };
+  const latest = useLatest({ press, ctx, target });
+  const listening = target !== null && !finished;
+
+  useEffect(() => {
+    if (!listening) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      const { ctx: now, target: wanted } = latest.current;
+      if (!wanted || isElsewhere(e)) return;
+      if (isPressOf(wanted, e, now)) {
+        // The key being met belongs to the lesson, whatever it would normally do.
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.repeat) return;
+        setFlash({ code: wanted.code, correct: true, at: performance.now() });
+        latest.current.press();
+        return;
+      }
+      if (e.repeat || isBystander(e)) return;
+      e.preventDefault();
+      if (e.code) setFlash({ code: e.code, correct: false, at: performance.now() });
+      if (e.getModifierState?.("CapsLock") && e.key.toLowerCase() === wanted.key) {
+        setNudge("Caps Lock is on. Press Caps Lock once to turn it off, then try again.");
+        return;
+      }
+      const pressed = pressedName(now, e);
+      setNudge(pressed && pressed !== wanted.name ? `That was ${pressed}. Look for ${wanted.name}.` : `Not quite. Look for ${wanted.name}.`);
+    };
+    // Heard first (capture), so a site shortcut on the same key does not fire as well.
+    window.addEventListener("keydown", onKeyDown, true);
+    return () => window.removeEventListener("keydown", onKeyDown, true);
+  }, [listening, latest]);
+
+  if (!target) {
+    return (
+      <div className="flex flex-col items-center gap-4 text-center">
+        <p className="text-lg text-text">Your keyboard layout does not have this key, so there is nothing to press here.</p>
+        <button
+          type="button"
+          className="rounded-theme bg-surface px-4 py-2 text-sm text-text hover:bg-surface-2"
+          onClick={() => onDone({ result: unmeasured(step) })}
+        >
+          Carry on
+        </button>
+      </div>
+    );
+  }
+
+  const left = total - count;
+  const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
+
+  return (
+    <div className="flex flex-col items-center gap-6">
+      <div className="flex flex-col items-center gap-4 text-center">
+        <Keycap size="lg">{target.cap}</Keycap>
+        <p className="max-w-xl text-lg leading-relaxed text-text">{instruction}</p>
+        {canSpeak && (
+          <button
+            type="button"
+            className="inline-flex items-center gap-2 rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              speak(instruction);
+            }}
+          >
+            <Volume2 aria-hidden className="size-4" />
+            Read it aloud
+          </button>
+        )}
+      </div>
+
+      <div className="flex flex-col items-center gap-2">
+        <Dots marks={countMarks(count, total)} label={`${count} of ${total} presses done`} />
+        <p className="text-sm text-sub">
+          {finished
+            ? "That is the feel of it."
+            : left < total
+              ? `${left} more.`
+              : total === 1
+                ? "Press it once."
+                : `Press it ${total} times.`}
+        </p>
+      </div>
+      <Notice tone="main">{nudge}</Notice>
+
+      <KeyPicture
+        ctx={ctx}
+        board={target.board}
+        next={finished ? [] : codesOf(target)}
+        pressed={flash}
+        shifted={target.shiftCode !== null}
+        functionRow={inFunctionRow(target.code)}
+      />
+      <HandsPicture active={fingersFor(target)} labels />
+
+      {!finished && (
+        <button
+          type="button"
+          className="rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
+          onClick={(e) => {
+            e.currentTarget.blur();
+            onDone({ result: unmeasured(step) });
+            setCount(total);
+          }}
+        >
+          My keyboard does not have this key
+        </button>
+      )}
+    </div>
+  );
+}

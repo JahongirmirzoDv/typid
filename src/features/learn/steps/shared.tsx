@@ -1,0 +1,517 @@
+"use client";
+
+import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import type { Step, Unit } from "@/content/curriculum/types";
+import {
+  codeToChar,
+  instructionFor,
+  instructionForCode,
+  keyName,
+  locate,
+  shiftSideFor,
+} from "@/content/keyboard";
+import {
+  CLUSTER_KEY_BY_CODE,
+  KEY_BY_CODE,
+  NAV_KEYS,
+  NUMPAD_KEYS,
+  ROW_ORDER,
+  SIX_KEY_ALTERNATE_FINGER,
+  fingerOfCode,
+} from "@/content/keys";
+import type { Finger, Layout } from "@/content/types";
+import type { KeyKnowledge } from "@/engine/mastery";
+import type { FinishedRun } from "@/features/typing";
+import type { KnowledgeRecorder } from "../knowledge";
+import type { StepResult } from "../scoring";
+import { Hands, KeyboardVisual, NumpadVisual } from "../visuals";
+
+/**
+ * Pieces every step of the lesson player shares: what a step is given and
+ * hands back, how a key named by the curriculum maps to a physical key, and
+ * the small pictures and controls the steps are built from.
+ */
+
+// ---------------------------------------------------------------- contract
+
+/** Everything a step needs to know about the learner and the unit it belongs to. */
+export interface StepContext {
+  unit: Unit;
+  layout: Layout;
+  shape: "ansi" | "iso";
+  legends: "mac" | "pc";
+  /** Which index finger the learner uses for 6. */
+  sixFinger: "left" | "right";
+  /** True when the learner types this layout on a keyboard the system treats as QWERTY. */
+  emulate: boolean;
+  recorder: KnowledgeRecorder;
+  /** Records a timed-review answer for a key. Repeating the same answer in one sitting counts once. */
+  review(key: string, correct: boolean): void;
+  /** Saved knowledge by key, for hint fading. */
+  knowledge: Readonly<Record<string, KeyKnowledge>>;
+  knowledgeReady: boolean;
+  /** Show speed as well as accuracy (from the Fluency stage on). */
+  speed: boolean;
+}
+
+/** What a step hands back when it is finished. */
+export interface StepOutcome {
+  result: StepResult;
+  /** The finished run of a scored typing step, saved when the unit ends. */
+  run?: FinishedRun;
+}
+
+export interface StepProps<S extends Step> {
+  step: S;
+  ctx: StepContext;
+  /** Call when the step is finished. A later call replaces the earlier outcome. */
+  onDone(outcome: StepOutcome): void;
+}
+
+/** The result of a step that measures nothing: it is simply done. */
+export function unmeasured(step: Pick<Step, "id" | "kind">): StepResult {
+  return { id: step.id, kind: step.kind, scored: false, correct: 0, total: 0, wpm: null, passed: true };
+}
+
+// ----------------------------------------------------------- reduced motion
+
+/** Add to anything that moves or fades, so it holds still for learners who ask for less motion. */
+export const CALM =
+  "motion-reduce:transition-none motion-reduce:animate-none [html[data-motion=reduce]_&]:transition-none [html[data-motion=reduce]_&]:animate-none";
+
+// -------------------------------------------------------------------- keys
+
+/** Which picture a key is drawn on. */
+export type Board = "main" | "nav" | "numpad";
+
+const NAV_CODES: ReadonlySet<string> = new Set(NAV_KEYS.map((k) => k.code));
+
+/** Number-pad key for a character typed on it; Enter is its tall key. */
+const NUMPAD_BY_CHAR: ReadonlyMap<string, string> = new Map<string, string>([
+  ...NUMPAD_KEYS.filter((k) => k.label.length === 1).map((k) => [k.label, k.code] as const),
+  ["\n", "NumpadEnter"],
+]);
+
+export function boardOf(code: string): Board {
+  if (KEY_BY_CODE.has(code)) return "main";
+  return NAV_CODES.has(code) ? "nav" : "numpad";
+}
+
+/** True when the code is a function-row key, which the keyboard picture leaves out by default. */
+export function inFunctionRow(code: string): boolean {
+  return KEY_BY_CODE.get(code)?.row === "function";
+}
+
+/** A key the curriculum names (a character, or a key code), resolved to the physical keyboard. */
+export interface Target {
+  /** The key as the curriculum names it; knowledge is stored under this. */
+  key: string;
+  code: string;
+  board: Board;
+  /** The Shift key to hold with it, when the character needs one. */
+  shiftCode: "ShiftLeft" | "ShiftRight" | null;
+  /** The finger to show for it. */
+  finger: Finger | null;
+  /** Every finger that counts as a right answer (either thumb for the space bar). */
+  fingers: readonly Finger[];
+  /** What to call it in a sentence: "E", "?", "Left Shift", "4 on the number pad". */
+  name: string;
+  /** What to write on a keycap: the same, but just "4" for a number-pad key. */
+  cap: string;
+  /** The one-line teaching instruction. */
+  instruction: string;
+  /** True when a press is checked by physical key instead of by the character it types. */
+  byCode: boolean;
+}
+
+function fingersOf(code: string, sixFinger: "left" | "right"): Finger[] {
+  if (code === "Space") return ["right-thumb", "left-thumb"];
+  if (code === "Digit6" && sixFinger === "left") return [SIX_KEY_ALTERNATE_FINGER];
+  const finger = fingerOfCode(code);
+  return finger ? [finger] : [];
+}
+
+function charName(ch: string): string {
+  if (ch === " ") return "Space";
+  if (ch === "\n") return "Enter";
+  return /^[a-z]$/.test(ch) ? ch.toUpperCase() : ch;
+}
+
+/** Resolves a curriculum key for this learner, or null when their keyboard layout cannot type it. */
+export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, key: string): Target | null {
+  const { layout, sixFinger } = ctx;
+
+  const isCode = key.length > 1 && (KEY_BY_CODE.has(key) || CLUSTER_KEY_BY_CODE.has(key));
+  const padCode = ctx.unit.stage === "numpad" ? NUMPAD_BY_CHAR.get(key) : undefined;
+  if (isCode || padCode) {
+    const code = padCode ?? key;
+    const board = boardOf(code);
+    const fingers = fingersOf(code, sixFinger);
+    const name = keyName(layout, code);
+    return {
+      key,
+      code,
+      board,
+      shiftCode: null,
+      finger: fingers[0] ?? null,
+      fingers,
+      name,
+      cap: board === "numpad" ? (CLUSTER_KEY_BY_CODE.get(code)?.label ?? name) : name,
+      instruction: instructionForCode(layout, code),
+      byCode: true,
+    };
+  }
+
+  const loc = locate(layout, key);
+  if (!loc) return null;
+  const side = shiftSideFor(layout, key);
+  const fingers = fingersOf(loc.key.code, sixFinger);
+  return {
+    key,
+    code: loc.key.code,
+    board: "main",
+    shiftCode: side === null ? null : side === "left" ? "ShiftLeft" : "ShiftRight",
+    finger: fingers[0] ?? null,
+    fingers,
+    name: charName(key),
+    cap: charName(key),
+    instruction: instructionFor(layout, key),
+    byCode: false,
+  };
+}
+
+/** The codes to light for a target: its key, and the Shift key to hold with it. */
+export function codesOf(target: Target | null): string[] {
+  if (!target) return [];
+  return target.shiftCode ? [target.code, target.shiftCode] : [target.code];
+}
+
+/** The fingers to light for a target: its finger, and the pinky that holds Shift. */
+export function fingersFor(target: Target | null): Finger[] {
+  if (!target?.finger) return [];
+  if (target.shiftCode === "ShiftLeft") return [target.finger, "left-pinky"];
+  if (target.shiftCode === "ShiftRight") return [target.finger, "right-pinky"];
+  return [target.finger];
+}
+
+/** True when a key press is the target: the physical key for special keys, the typed character otherwise. */
+export function isPressOf(target: Target, e: KeyboardEvent, ctx: Pick<StepContext, "layout" | "emulate">): boolean {
+  if (target.byCode) return e.code === target.code;
+  const typed = ctx.emulate ? codeToChar(ctx.layout, e.code, e.shiftKey) : e.key === "Enter" ? "\n" : e.key;
+  return typed === target.key;
+}
+
+/** Keys that are never a wrong answer: they move focus, leave, or are held with something else. */
+const NOT_AN_ANSWER: ReadonlySet<string> = new Set([
+  "Tab",
+  "Escape",
+  "ShiftLeft",
+  "ShiftRight",
+  "ControlLeft",
+  "ControlRight",
+  "AltLeft",
+  "AltRight",
+  "MetaLeft",
+  "MetaRight",
+  "CapsLock",
+  "ContextMenu",
+  "NumLock",
+  "PrintScreen",
+  "ScrollLock",
+  "Pause",
+]);
+
+/** True when a key press should be left alone instead of being counted as a wrong key. */
+export function isBystander(e: KeyboardEvent): boolean {
+  if (e.ctrlKey || e.metaKey || e.altKey) return true;
+  if (NOT_AN_ANSWER.has(e.code) || /^F\d+$/.test(e.code)) return true;
+  // Enter or Space on a focused button or link belongs to that control.
+  return (e.code === "Enter" || e.code === "Space") && isControl(e.target);
+}
+
+/** True when a key press belongs to something else on the page: a text field, or an open dialog. */
+export function isElsewhere(e: KeyboardEvent): boolean {
+  const el = e.target;
+  if (el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select"))) return true;
+  return document.querySelector("dialog[open], [role='dialog'][aria-modal='true']") !== null;
+}
+
+/** True for a button, link or field: something that handles its own key presses. */
+export function isControl(el: EventTarget | null): boolean {
+  if (!(el instanceof HTMLElement)) return false;
+  return el.closest("button, a[href], input, textarea, select, summary, [contenteditable='true'], [role='button']") !== null;
+}
+
+/** A name for whatever key was pressed, for a gentle "that was G" nudge. Empty when it has none. */
+export function pressedName(ctx: Pick<StepContext, "layout">, e: KeyboardEvent): string {
+  return keyName(ctx.layout, e.code);
+}
+
+// ---------------------------------------------------------------- pictures
+
+export interface PressFlash {
+  code: string;
+  correct: boolean;
+  at: number;
+}
+
+interface KeyPictureProps {
+  ctx: StepContext;
+  board: Board;
+  next?: readonly string[];
+  marked?: readonly string[];
+  pressed?: PressFlash | null;
+  blank?: boolean;
+  fingerColors?: boolean;
+  shifted?: boolean;
+  /** Draw the function row too. */
+  functionRow?: boolean;
+  onKeyClick?(code: string): void;
+  label?: string;
+}
+
+/** The picture of whichever part of the keyboard a key lives on. */
+export function KeyPicture({
+  ctx,
+  board,
+  next,
+  marked,
+  pressed,
+  blank,
+  fingerColors,
+  shifted,
+  functionRow,
+  onKeyClick,
+  label,
+}: KeyPictureProps) {
+  if (board === "numpad") {
+    return (
+      <NumpadVisual
+        next={next}
+        pressed={pressed}
+        blank={blank}
+        fingerColors={fingerColors}
+        onKeyClick={onKeyClick}
+        className="mx-auto"
+      />
+    );
+  }
+  if (board === "nav") {
+    return <NavCluster next={next} pressed={pressed} blank={blank} onKeyClick={onKeyClick} />;
+  }
+  return (
+    <KeyboardVisual
+      layout={ctx.layout}
+      shape={ctx.shape}
+      legends={ctx.legends}
+      next={next}
+      marked={marked}
+      pressed={pressed}
+      blank={blank}
+      fingerColors={fingerColors}
+      shifted={shifted}
+      rows={functionRow ? ROW_ORDER : undefined}
+      onKeyClick={onKeyClick}
+      label={label}
+      className="mx-auto"
+    />
+  );
+}
+
+/** The arrow keys and the six keys above them, drawn on their own small grid. */
+function NavCluster({
+  next = [],
+  pressed,
+  blank,
+  onKeyClick,
+}: {
+  next?: readonly string[];
+  pressed?: PressFlash | null;
+  blank?: boolean;
+  onKeyClick?(code: string): void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={blank ? "Navigation keys, with no labels" : "Navigation keys"}
+      className="mx-auto grid w-fit grid-cols-3 gap-1.5"
+      style={{ gridTemplateRows: "repeat(5, 2.75rem)" }}
+    >
+      {NAV_KEYS.map((k, i) => {
+        const flash = pressed?.code === k.code ? pressed : null;
+        const lit = next.includes(k.code);
+        const tone = flash
+          ? flash.correct
+            ? "border-success bg-success text-bg"
+            : "border-error bg-error text-bg"
+          : lit
+            ? "border-main bg-main text-on-main"
+            : "border-line bg-surface-2 text-sub";
+        const className = `flex w-16 items-center justify-center rounded-theme border px-1 text-center font-mono text-xs leading-tight transition-colors ${tone} ${CALM}`;
+        const style = { gridColumn: k.col + 1, gridRow: k.row + 1 };
+        const name = blank ? `Navigation key ${i + 1}` : keyNameOfNav(k.code, k.label);
+        if (onKeyClick) {
+          return (
+            <button key={k.code} type="button" aria-label={name} style={style} className={className} onClick={() => onKeyClick(k.code)}>
+              {blank ? "" : k.label}
+            </button>
+          );
+        }
+        return (
+          <div key={k.code} style={style} className={className}>
+            <span aria-hidden={blank ? true : undefined}>{blank ? "" : k.label}</span>
+            {lit && <span className="sr-only"> (press this)</span>}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const ARROW_NAMES: Readonly<Record<string, string>> = {
+  ArrowUp: "Up arrow",
+  ArrowDown: "Down arrow",
+  ArrowLeft: "Left arrow",
+  ArrowRight: "Right arrow",
+};
+
+function keyNameOfNav(code: string, label: string): string {
+  return ARROW_NAMES[code] ?? label;
+}
+
+/** The two hands, with the fingers that should move lit. */
+export function HandsPicture({ active, labels = false }: { active: readonly Finger[]; labels?: boolean }) {
+  return <Hands active={active} labels={labels} className="mx-auto" />;
+}
+
+// ----------------------------------------------------------- small pieces
+
+/** One large key, as it looks on the keyboard. */
+export function Keycap({ children, size = "md" }: { children: ReactNode; size?: "md" | "lg" }) {
+  return (
+    <kbd
+      className={`inline-flex items-center justify-center rounded-theme border border-b-2 border-line bg-surface-2 font-mono text-text ${
+        size === "lg" ? "h-16 min-w-16 px-4 text-3xl" : "h-10 min-w-10 px-3 text-lg"
+      }`}
+    >
+      {children}
+    </kbd>
+  );
+}
+
+export type Mark = "todo" | "right" | "wrong";
+
+/** A row of dots that fill as presses or answers come in. */
+export function Dots({ marks, label }: { marks: readonly Mark[]; label: string }) {
+  return (
+    <div role="img" aria-label={label} className="flex flex-wrap justify-center gap-2">
+      {marks.map((mark, i) => (
+        <span
+          key={i}
+          className={`size-3 rounded-full transition-colors ${
+            mark === "right" ? "bg-main" : mark === "wrong" ? "bg-error" : "bg-surface-2"
+          } ${CALM}`}
+        />
+      ))}
+    </div>
+  );
+}
+
+/** `done` filled dots out of `total`. */
+export function countMarks(done: number, total: number): Mark[] {
+  return Array.from({ length: total }, (_, i) => (i < done ? "right" : "todo"));
+}
+
+/** A line of feedback that screen readers announce; it keeps its height when empty so nothing jumps. */
+export function Notice({ tone = "sub", children }: { tone?: "sub" | "good" | "bad" | "main"; children: ReactNode }) {
+  const colour = tone === "good" ? "text-success" : tone === "bad" ? "text-error" : tone === "main" ? "text-main" : "text-sub";
+  return (
+    <p aria-live="polite" className={`min-h-6 text-center text-base ${colour}`}>
+      {children}
+    </p>
+  );
+}
+
+/** The latest value of something, for event handlers that are attached once. */
+export function useLatest<T>(value: T) {
+  const ref = useRef(value);
+  useEffect(() => {
+    ref.current = value;
+  });
+  return ref;
+}
+
+/**
+ * Moves keyboard focus to an element shortly after it appears, so Enter or
+ * Space activates it. The short wait keeps a key that was still on its way
+ * down from triggering it by accident.
+ */
+export function useFocusSoon<T extends HTMLElement>(delayMs = 500) {
+  const ref = useRef<T>(null);
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      const active = document.activeElement;
+      if (!active || active === document.body) ref.current?.focus({ preventScroll: true });
+    }, delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+  return ref;
+}
+
+// ------------------------------------------------------------------ device
+
+const COARSE = "(any-pointer: coarse)";
+const FINE = "(any-pointer: fine)";
+
+function watchPointers(onChange: () => void): () => void {
+  const queries = [window.matchMedia(COARSE), window.matchMedia(FINE)];
+  for (const q of queries) q.addEventListener("change", onChange);
+  return () => {
+    for (const q of queries) q.removeEventListener("change", onChange);
+  };
+}
+
+function touchOnly(): boolean {
+  return window.matchMedia(COARSE).matches && !window.matchMedia(FINE).matches;
+}
+
+/** True on a phone or tablet with only a touch screen attached. */
+export function useTouchOnly(): boolean {
+  return useSyncExternalStore(watchPointers, touchOnly, () => false);
+}
+
+/** True on an Apple device, where Cmd does what Ctrl does elsewhere. */
+export function isApple(): boolean {
+  if (typeof navigator === "undefined") return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  return /mac|iphone|ipad|ipod/i.test(nav.userAgentData?.platform || nav.platform || "");
+}
+
+// ------------------------------------------------------------- tiny store
+
+/** A value outside React state, for things that change on every keystroke. */
+export interface Store<T> {
+  get(): T;
+  set(next: T): void;
+  subscribe(listener: () => void): () => void;
+}
+
+export function createStore<T>(initial: T): Store<T> {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set: (next) => {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+  };
+}
+
+export function useStore<T>(store: Store<T>): T {
+  return useSyncExternalStore(store.subscribe, store.get, store.get);
+}

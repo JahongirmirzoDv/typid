@@ -1,7 +1,7 @@
 import Dexie, { type Table } from "dexie";
 import { type KeyStat, updateKeyStat } from "@/engine/adaptive";
 import { keySamples, missedWords, pairSamples } from "@/engine/keystats";
-import { type KeyKnowledge, newKnowledge } from "@/engine/mastery";
+import { type KeyKnowledge, newKnowledge, recordPress } from "@/engine/mastery";
 import type { SessionRecord, Stats } from "@/engine/types";
 
 /**
@@ -309,6 +309,33 @@ export async function learnFromRun(record: SessionRecord, stats: Stats, layout: 
         const cur = await d.missedWords.get(word);
         await d.missedWords.put({ word, count: (cur?.count ?? 0) + 1, lastAt: at });
       }
+    }),
+  );
+}
+
+/**
+ * Counts a run's keystrokes towards the Fluency light of keys the learner has
+ * already been taught. Tests and practice have no on-screen hints, so every
+ * press there is an unhinted one. Keys with no knowledge yet are left alone:
+ * a key is introduced by a lesson or a recall round, never by a test.
+ */
+export async function learnFluencyFromRun(record: SessionRecord, layout: string, at: number): Promise<void> {
+  const samples = keySamples(record.log).filter((s) => s.key.trim() !== "");
+  if (samples.length === 0) return;
+  const day = localDay(at);
+  const d = db();
+  await writing(() =>
+    d.transaction("rw", d.knowledge, async () => {
+      const rows = new Map<string, KnowledgeRow>();
+      for (const row of await d.knowledge.where("layout").equals(layout).toArray()) rows.set(row.key, row);
+      const changed = new Map<string, KnowledgeRow>();
+      for (const s of samples) {
+        const row = changed.get(s.key) ?? rows.get(s.key);
+        if (!row) continue;
+        const { layout: _l, updatedAt: _u, ...k } = row;
+        changed.set(s.key, { ...recordPress(k, { correct: s.correct, hinted: false }, day), layout, updatedAt: at });
+      }
+      if (changed.size > 0) await d.knowledge.bulkPut([...changed.values()]);
     }),
   );
 }

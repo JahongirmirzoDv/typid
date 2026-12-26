@@ -156,3 +156,32 @@ describe("backup", () => {
     expect(await recentResults({})).toHaveLength(0);
   });
 });
+
+describe("learnFluencyFromRun", () => {
+  it("adds unhinted presses to keys the learner has already been taught", async () => {
+    const { learnFluencyFromRun } = await import("./db");
+    await updateKnowledge("qwerty", "a", NOON, (k) => k);
+    const run = finishedRun("cat", "cat");
+    await learnFluencyFromRun(run.record, "qwerty", NOON);
+    const [a] = await getKnowledge("qwerty");
+    expect(a.key).toBe("a");
+    expect(a.fluency.recent).toEqual([true]);
+  });
+
+  it("does not create knowledge for keys that were never taught", async () => {
+    const { learnFluencyFromRun } = await import("./db");
+    await updateKnowledge("qwerty", "a", NOON, (k) => k);
+    const run = finishedRun("cat", "cat");
+    await learnFluencyFromRun(run.record, "qwerty", NOON);
+    expect((await getKnowledge("qwerty")).map((k) => k.key)).toEqual(["a"]);
+  });
+
+  it("counts a first-try mistake as a wrong press", async () => {
+    const { learnFluencyFromRun } = await import("./db");
+    await updateKnowledge("qwerty", "a", NOON, (k) => k);
+    const run = finishedRun("cat", "cx<at");
+    await learnFluencyFromRun(run.record, "qwerty", NOON);
+    const [a] = await getKnowledge("qwerty");
+    expect(a.fluency.recent).toEqual([false]);
+  });
+});

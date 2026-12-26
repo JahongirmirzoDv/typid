@@ -82,3 +82,51 @@ describe("resolveHint", () => {
     expect(resolveHint("auto", { e: known("e", 3) }, ["e"])).toBe("hidden");
   });
 });
+
+describe("shareKeyLights", () => {
+  const lit = { streak: 3, lastDay: DAY, lit: true };
+  const half = { streak: 1, lastDay: DAY, lit: false };
+
+  it("gives a capital its lower-case letter's Place and Finger lights", async () => {
+    const { shareKeyLights } = await import("./knowledge");
+    const { getLayout } = await import("@/content/layouts");
+    const e: KeyKnowledge = { ...newKnowledge("e", NOW), place: lit, finger: lit };
+    const E: KeyKnowledge = newKnowledge("E", NOW);
+    const out = shareKeyLights(getLayout("qwerty"), [e, E]);
+    const cap = out.find((k) => k.key === "E")!;
+    expect(cap.place.lit).toBe(true);
+    expect(cap.finger.lit).toBe(true);
+  });
+
+  it("works both ways, so a symbol learned before its digit lights the digit's key too", async () => {
+    const { shareKeyLights } = await import("./knowledge");
+    const { getLayout } = await import("@/content/layouts");
+    const bang: KeyKnowledge = { ...newKnowledge("!", NOW), place: lit, finger: half };
+    const one: KeyKnowledge = newKnowledge("1", NOW);
+    const out = shareKeyLights(getLayout("qwerty"), [one, bang]);
+    const digit = out.find((k) => k.key === "1")!;
+    expect(digit.place.lit).toBe(true);
+    expect(digit.finger).toEqual(half);
+  });
+
+  it("never shares Fluency: each character has to be typed well itself", async () => {
+    const { shareKeyLights } = await import("./knowledge");
+    const { getLayout } = await import("@/content/layouts");
+    const e: KeyKnowledge = { ...newKnowledge("e", NOW), fluency: { recent: [true], days: [DAY, DAY], lit: true } };
+    const E: KeyKnowledge = newKnowledge("E", NOW);
+    const out = shareKeyLights(getLayout("qwerty"), [e, E]);
+    expect(out.find((k) => k.key === "E")!.fluency.lit).toBe(false);
+  });
+
+  it("leaves keys on other physical keys untouched and does not change its input", async () => {
+    const { shareKeyLights } = await import("./knowledge");
+    const { getLayout } = await import("@/content/layouts");
+    const e: KeyKnowledge = { ...newKnowledge("e", NOW), place: lit };
+    const i: KeyKnowledge = newKnowledge("i", NOW);
+    const input = [e, i];
+    const copy = structuredClone(input);
+    const out = shareKeyLights(getLayout("qwerty"), input);
+    expect(out.find((k) => k.key === "i")!.place.lit).toBe(false);
+    expect(input).toEqual(copy);
+  });
+});

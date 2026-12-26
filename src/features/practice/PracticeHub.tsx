@@ -1,0 +1,223 @@
+"use client";
+
+import {
+  ArrowLeftRight,
+  AtSign,
+  BookOpen,
+  Brain,
+  Calculator,
+  CalendarDays,
+  CaseSensitive,
+  Code,
+  Combine,
+  Copy,
+  Crosshair,
+  Ear,
+  Eye,
+  EyeOff,
+  FileText,
+  Flag,
+  Gauge,
+  GraduationCap,
+  Hand,
+  Hash,
+  Keyboard,
+  Layers,
+  Lightbulb,
+  Link2,
+  ListX,
+  Pilcrow,
+  Quote,
+  Rows3,
+  ShieldCheck,
+  Sparkles,
+  Target,
+  Timer,
+  Trophy,
+  Undo2,
+  Zap,
+  type LucideIcon,
+} from "lucide-react";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { useCourse } from "@/features/learn/useCourse";
+import { canSpeak } from "@/features/recall/speech";
+import { useSettingsReady } from "@/features/test/useTestData";
+import { useHydrated } from "@/lib/useHydrated";
+import { db } from "@/store/db";
+import { useProgress } from "@/store/progress";
+import { useSettings } from "@/store/settings";
+import { PageHeader, Switch } from "@/ui";
+import { GROUPS, entriesOfGroup, isLink, resultModeOf } from "./catalog";
+import { STARTER_ENTRIES, bestByMode, showsEverything } from "./hub";
+import type { CatalogEntry } from "./types";
+
+const ICON: Readonly<Record<string, LucideIcon>> = {
+  sprint: Zap,
+  "top-words": Timer,
+  bursts: Sparkles,
+  race: Trophy,
+  "zero-mistake": ShieldCheck,
+  "must-correct": Undo2,
+  "slow-steady": Gauge,
+  blind: EyeOff,
+  trainer: Target,
+  "missed-words": ListX,
+  "slow-pairs": Link2,
+  "pick-key": Crosshair,
+  finger: Hand,
+  row: Rows3,
+  "known-keys": GraduationCap,
+  bigrams: Combine,
+  trigrams: Layers,
+  doubles: Copy,
+  "one-hand": ArrowLeftRight,
+  capitals: CaseSensitive,
+  punctuation: Pilcrow,
+  numbers: Hash,
+  symbols: AtSign,
+  numpad: Calculator,
+  quotes: Quote,
+  books: BookOpen,
+  "own-text": FileText,
+  code: Code,
+  dictation: Ear,
+  "read-ahead": Eye,
+  memory: Lightbulb,
+  daily: CalendarDays,
+  // The four things a beginner sees.
+  recall: Brain,
+  test: Keyboard,
+};
+
+const CARD = "group flex h-full flex-col gap-3 rounded-theme bg-surface p-5 hover:bg-surface-2";
+
+function Card({ id, title, about, href, foot }: { id: string; title: string; about: string; href: string; foot?: React.ReactNode }) {
+  const Icon = ICON[id] ?? Flag;
+  return (
+    <Link href={href} className={CARD}>
+      <Icon aria-hidden size={22} className="text-main" />
+      <span className="text-lg font-medium text-text">{title}</span>
+      <span className="flex-1 text-sm text-sub">{about}</span>
+      {foot}
+    </Link>
+  );
+}
+
+function ModeCard({ entry, best }: { entry: CatalogEntry; best: number | undefined }) {
+  return (
+    <Card
+      id={entry.id}
+      title={entry.title}
+      about={entry.about}
+      href={isLink(entry) ? entry.href : `/practice/${entry.id}/`}
+      foot={
+        <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-sub">
+          <span>{entry.trains}</span>
+          {best !== undefined && (
+            <span>
+              Best <span className="font-mono tabular-nums text-text">{Math.round(best)}</span> wpm
+            </span>
+          )}
+        </span>
+      }
+    />
+  );
+}
+
+/**
+ * The practice hub: every mode as a card, in five groups. Before the alphabet
+ * checkpoint it shows four things and a switch to show the rest.
+ */
+export function PracticeHub() {
+  const hydrated = useHydrated();
+  const settingsReady = useSettingsReady();
+  const course = useCourse();
+  const profile = useProgress((s) => s.profile);
+  const showAll = useSettings((s) => s.showAllPractice);
+  const setSetting = useSettings((s) => s.set);
+  const [bests, setBests] = useState<Record<string, number>>({});
+
+  // Until saved progress is read the page shows the beginner's view, as the prerendered page does.
+  const known = hydrated && settingsReady && course.ready;
+  const who = { completed: course.completedUnitIds, profile };
+  const everything = known && showsEverything({ ...who, showAll });
+  /** True when the learner still has the choice: the alphabet checkpoint is not passed. */
+  const canChoose = known && !showsEverything({ ...who, showAll: false });
+  const speech = hydrated ? canSpeak() : true;
+
+  useEffect(() => {
+    if (!hydrated) return;
+    let live = true;
+    db()
+      .results.where("kind")
+      .equals("practice")
+      .toArray()
+      .then((rows) => live && setBests(bestByMode(rows)))
+      .catch(() => {
+        // No stored results to show: the cards simply have no best yet.
+      });
+    return () => {
+      live = false;
+    };
+  }, [hydrated]);
+
+  const showEverything = (
+    <Switch
+      checked={showAll}
+      onChange={(on) => setSetting("showAllPractice", on)}
+      label="Show everything"
+      hint={everything ? undefined : "Every practice mode, including ones that use keys you have not learned yet."}
+    />
+  );
+
+  return (
+    <div className="flex flex-1 flex-col pb-16">
+      <PageHeader
+        title="Practice"
+        lead={
+          everything
+            ? "Pick what you want to work on. Every mode is a short run, and each one saves your best."
+            : "A few good ways to practise the keys you know so far."
+        }
+      >
+        {everything && canChoose && <div className="w-full max-w-xs">{showEverything}</div>}
+      </PageHeader>
+
+      {!everything && (
+        <>
+          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+            {STARTER_ENTRIES.map((entry) => (
+              <li key={entry.id}>
+                <Card id={entry.id} title={entry.title} about={entry.about} href={entry.href} />
+              </li>
+            ))}
+          </ul>
+          <p className="mb-4 mt-8 text-text">More practice unlocks after the alphabet checkpoint.</p>
+          <div className="max-w-md">{showEverything}</div>
+        </>
+      )}
+
+      {everything &&
+        GROUPS.map((group) => {
+          const entries = entriesOfGroup(group.id).filter((e) => speech || e.id !== "dictation");
+          return (
+            <section key={group.id} aria-labelledby={`group-${group.id}`} className="mb-12">
+              <h2 id={`group-${group.id}`} className="text-xl font-semibold tracking-tight text-text">
+                {group.title}
+              </h2>
+              <p className="mb-4 mt-1 text-sm text-sub">{group.about}</p>
+              <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+                {entries.map((entry) => (
+                  <li key={entry.id}>
+                    <ModeCard entry={entry} best={bests[resultModeOf(entry)]} />
+                  </li>
+                ))}
+              </ul>
+            </section>
+          );
+        })}
+
+    </div>
+  );
+}

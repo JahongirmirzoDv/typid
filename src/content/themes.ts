@@ -44,21 +44,26 @@ export interface Theme {
   fingers: FingerColors;
 }
 
+// Five hues spaced well apart (rose, orange, lime, cyan, violet) so neighbouring
+// fingers are easy to tell apart; every finger is also named wherever it is shown.
 const DARK_FINGERS: FingerColors = {
   pinky: "#e87ba0",
   ring: "#f0a35c",
-  middle: "#e6d05c",
-  index: "#7fd08c",
-  thumb: "#7fb6e8",
+  middle: "#a6d65c",
+  index: "#5cc9d6",
+  thumb: "#a99cf0",
 };
 
 const LIGHT_FINGERS: FingerColors = {
   pinky: "#b83a6e",
   ring: "#b45f12",
-  middle: "#7d6a00",
-  index: "#277a3d",
-  thumb: "#2468a8",
+  middle: "#4f7d12",
+  index: "#12788a",
+  thumb: "#5b4bc4",
 };
+
+/** Finger colours that stay readable on dark and on light backgrounds. */
+export const FINGERS_BY_SCHEME: Readonly<Record<"dark" | "light", FingerColors>> = { dark: DARK_FINGERS, light: LIGHT_FINGERS };
 
 export const DEFAULT_THEME_ID = "ember";
 
@@ -121,7 +126,7 @@ export const THEMES: readonly Theme[] = [
       errorExtra: "#ffa8a8",
       success: "#6bff95",
     },
-    fingers: { pinky: "#ff8fb8", ring: "#ffb061", middle: "#ffe45c", index: "#7dffa0", thumb: "#8fcbff" },
+    fingers: { pinky: "#ff8fb8", ring: "#ffb061", middle: "#c8ff5c", index: "#6fe8ff", thumb: "#b9a8ff" },
   },
   {
     id: "midnight",

@@ -1,6 +1,14 @@
 import { awardForRun, type Award } from "@/features/motivation/award";
 import type { FinishedRun } from "@/features/typing";
-import { bestResult, learnFromRun, requestPersistence, saveRun, type ResultRow, type RunKind } from "@/store/db";
+import {
+  bestResult,
+  learnFluencyFromRun,
+  learnFromRun,
+  requestPersistence,
+  saveRun,
+  type ResultRow,
+  type RunKind,
+} from "@/store/db";
 import { getProgress, useProgress } from "@/store/progress";
 import { getSettings } from "@/store/settings";
 
@@ -13,6 +21,12 @@ export interface CompleteInput {
   info?: ResultRow["info"];
   /** Feed the keystrokes into per-key statistics. Default true. */
   learn?: boolean;
+  /**
+   * Count the keystrokes towards the Fluency light of keys already taught.
+   * Default: true for tests and practice, which show no hints. Lessons and
+   * reviews record their own presses and pass false.
+   */
+  fluency?: boolean;
   /** Keep the per-second series for a result chart. Default: only for tests. */
   keepSeconds?: boolean;
   /** Epoch ms when the run ended. Default: now. */
@@ -50,7 +64,12 @@ export async function completeRun(input: CompleteInput): Promise<Completed> {
     xp: award.xp,
     keepSeconds: input.keepSeconds,
   });
-  if (input.learn !== false) await learnFromRun(record, stats, layout, at);
+  if (input.learn !== false) {
+    await learnFromRun(record, stats, layout, at);
+    if (input.fluency ?? (input.kind === "test" || input.kind === "practice")) {
+      await learnFluencyFromRun(record, layout, at);
+    }
+  }
 
   if (getProgress().firstSeenAt === null) {
     useProgress.getState().patch({ firstSeenAt: at });
