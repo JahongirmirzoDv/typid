@@ -1,36 +1,89 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# Typid
 
-## Getting Started
+A free touch-typing school. It teaches where every key is and which finger presses it, checks that
+you remember, and then gives practice for all of it: a course of 81 units, recall exercises on a
+blank keyboard, a daily session with timed reviews, a typing test, practice modes, games and
+statistics.
 
-First, run the development server:
+- No accounts, no ads, no tracking. Progress stays in the browser, with backup and restore.
+- A static site: the build writes plain files, and the pages make no requests to other sites.
+- English. The course teaches QWERTY; Dvorak, Colemak, Colemak-DH and Workman work in the test
+  and in practice.
+
+## Run it
+
+Needs Node.js 22.19 or newer.
 
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Then open http://localhost:3000.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Check it
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+npm test             # unit tests (Vitest)
+npm run typecheck
+npm run lint
+npm run e2e          # end-to-end tests (Playwright): builds the site, then drives it in Chromium
+```
 
-## Learn More
+The end-to-end tests need a browser once: `npx playwright install chromium`.
 
-To learn more about Next.js, take a look at the following resources:
+## Build and preview
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+```bash
+npm run build        # writes out/ and stamps the service worker
+npm start            # serves out/ at http://127.0.0.1:4173 as a plain static host would
+npm run preview      # serves out/ at http://127.0.0.1:8787 as Cloudflare does
+```
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+`npm run preview` applies the same redirects, 404 page and headers as the published site, so it
+is the one to use before publishing.
 
-## Deploy on Vercel
+## Publish
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The site is published on Cloudflare Workers as static files. No server code runs.
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+- `wrangler.jsonc`: which folder is served, and how unknown addresses are answered.
+- `public/_headers`: the Content-Security-Policy and caching rules Cloudflare adds.
+- `.env.production`: the site's public address, `NEXT_PUBLIC_SITE_URL`. The sitemap and
+  robots.txt are built from it.
+
+Sign in once on the computer you publish from:
+
+```bash
+npx wrangler login
+```
+
+Then, each time you want to publish:
+
+```bash
+npm run deploy
+```
+
+When the site moves to its own domain, change the address in `.env.production` and publish
+again. The build prints a warning if the address is still the placeholder.
+
+## Where things are
+
+| Folder | What is in it |
+|---|---|
+| `docs/PLAN.md` | The product plan: what the site teaches and how. |
+| `src/engine/` | The typing engine and the learning rules. Pure TypeScript, fully unit-tested. |
+| `src/content/` | Keys and fingers, layouts, the course, word lists, sentences, books, themes. |
+| `src/features/` | One folder per feature: lessons, recall, today, test, practice, games, stats, settings. |
+| `src/store/` | Settings, course progress, stored history, backup. |
+| `src/app/` | The pages. |
+| `e2e/` | End-to-end tests. |
+| `scripts/` | Word-list and quote builders, the service-worker stamp, the static preview server. |
+| `data-src/` | The raw sources of the word lists and books, with their licences. |
+
+`CLAUDE.md` holds the conventions the code follows.
+
+## Sources
+
+Word lists and book texts come from openly licensed and public-domain sources. Each one is listed
+on the site's Credits page, which is built from `src/content/credits.ts`.

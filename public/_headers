@@ -6,9 +6,13 @@
 # so nothing here can send data anywhere else, whatever code it runs.
 # Scripts and styles allow 'unsafe-inline' because a static export has inline
 # scripts (the theme set before first paint, Next's page data) with no nonce.
+#
+# Strict-Transport-Security: a workers.dev address also answers plain http and
+# does not redirect it. After one https visit the browser uses https for a year.
 
 /*
   Content-Security-Policy: default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self'; connect-src 'self'; worker-src 'self'; manifest-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'
+  Strict-Transport-Security: max-age=31536000
   X-Content-Type-Options: nosniff
   X-Frame-Options: DENY
   Referrer-Policy: no-referrer

@@ -24,15 +24,10 @@
     },
     {
       "name": "typid-cloudflare",
-      "runtimeExecutable": "npx",
+      "runtimeExecutable": "npm",
       "runtimeArgs": [
-        "--yes",
-        "wrangler@4.177.0",
-        "dev",
-        "--port",
-        "8787",
-        "--ip",
-        "127.0.0.1"
+        "run",
+        "preview"
       ],
       "port": 8787
     }

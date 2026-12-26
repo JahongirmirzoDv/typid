@@ -32,6 +32,8 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+# The site's public address: not a secret, and the build needs it.
+!.env.production
 
 # vercel
 .vercel

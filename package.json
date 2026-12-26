@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build && node scripts/stamp-sw.mjs",
     "start": "node scripts/serve-out.mjs",
+    "preview": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy": "npm run build && wrangler deploy",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -32,6 +34,7 @@
     "jsdom": "^31.3.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.177.0"
   }
 }
