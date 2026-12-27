@@ -25,8 +25,9 @@
     {
       "binding": "DB",
       "database_name": "typid-sync",
-      // Filled in when the database is made: npx wrangler d1 create typid-sync
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      // From `npx wrangler d1 create typid-sync`. It is a name and no secret: it opens nothing without
+      // signing in to the account. For another account, make a database there and put its id here.
+      "database_id": "8a83519b-0240-4ded-8ae8-2e41f707b3be",
       "migrations_dir": "migrations"
     }
   ],
