@@ -32,6 +32,9 @@ npm run e2e          # end-to-end tests (Playwright): builds the site, then driv
 
 The end-to-end tests need a browser once: `npx playwright install chromium`.
 
+GitHub runs the same checks on every push and pull request (`.github/workflows/check.yml`), with
+the Node.js version named in `.node-version`.
+
 ## Build and preview
 
 ```bash
