@@ -9,7 +9,7 @@
     "preview": "wrangler d1 migrations apply typid-sync --local && wrangler dev --port 8787 --ip 127.0.0.1",
     "deploy": "npm run build && wrangler d1 migrations apply typid-sync --remote && wrangler deploy",
     "lint": "eslint",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
     "e2e": "playwright test"
