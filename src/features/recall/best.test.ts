@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { setValue, wipeData } from "@/store/db";
+import { db, setValue, updateValue, wipeData } from "@/store/db";
 import { bestKey, getAllKeysPref, getBest, getBests, saveBest, setAllKeysPref } from "./best";
 
 const NOON = Date.UTC(2026, 11, 26, 12);
@@ -50,6 +50,28 @@ describe("best scores", () => {
     await setValue(bestKey("qwerty", "place"), { correct: "many", total: 20 }, NOON);
     await setValue(bestKey("qwerty", "name"), { correct: 3, total: 0, avgMs: null, at: NOON }, NOON);
     expect(await getBests("qwerty")).toEqual({});
+  });
+
+  it("does not write over a better round that arrives from another device at the same moment", async () => {
+    await saveBest("qwerty", "find", { correct: 12, total: 20, avgMs: 1400 }, NOON);
+    const theirs = { correct: 20, total: 20, avgMs: 900, at: NOON + 1 };
+    // Both are asked for in one breath: the round that arrives is stored before this one can be.
+    const [saved] = await Promise.all([
+      saveBest("qwerty", "find", { correct: 15, total: 20, avgMs: 1400 }, NOON + 2),
+      updateValue(bestKey("qwerty", "find"), () => theirs, NOON + 1),
+    ]);
+    expect(await getBest("qwerty", "find")).toEqual(theirs);
+    // What it says matches what was stored when it was compared.
+    expect(saved).toMatchObject({ isNew: true, previous: { correct: 12 }, best: { correct: 15 } });
+
+    const late = await saveBest("qwerty", "find", { correct: 16, total: 20, avgMs: 1400 }, NOON + 3);
+    expect(late).toEqual({ isNew: false, previous: theirs, best: theirs });
+  });
+
+  it("writes nothing for a round that is not better", async () => {
+    await saveBest("qwerty", "find", { correct: 17, total: 20, avgMs: 1400 }, NOON);
+    await saveBest("qwerty", "find", { correct: 12, total: 20, avgMs: 1400 }, NOON + 5);
+    expect((await db().kv.get(bestKey("qwerty", "find")))?.updatedAt).toBe(NOON);
   });
 
   it("does not save a round with no questions", async () => {

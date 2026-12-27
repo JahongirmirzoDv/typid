@@ -18,7 +18,7 @@ import { practiceText } from "@/features/test/practice";
 import { Result, type ResultMeta } from "@/features/test/Result";
 import { useSettingsReady } from "@/features/test/useTestData";
 import { useHydrated } from "@/lib/useHydrated";
-import { forgiveMissedWord, getBookmark, getValue, localDay, setBookmark, setValue } from "@/store/db";
+import { forgiveMissedWord, getBookmark, getValue, localDay, setBookmark, setValue, updateValue } from "@/store/db";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink, EmptyState, toast } from "@/ui";
 import { leftOutBefore, leftOutNote, pageAfter, pageBefore, pageToType, parseBook } from "./books";
@@ -426,14 +426,23 @@ function Player({ mode }: { mode: PracticeMode }) {
     }
     if (normal && mode.id === "daily" && !run.failed) {
       const day = typeof built.info?.day === "string" ? built.info.day : localDay(at);
+      const mine: DailyResult = { wpm: run.stats.wpm, accuracy: run.stats.accuracy, at };
+      let counted = false;
       jobs.push(
-        getValue<unknown>(DAILY_KEY)
+        // Only the first finished try of a day is kept, also when that one was typed in another tab or on another device.
+        updateValue<unknown>(
+          DAILY_KEY,
+          (stored) => {
+            const tried = recordDaily(sanitizeDaily(stored), day, mine);
+            counted = tried.counted;
+            return counted ? tried.log : undefined;
+          },
+          at,
+        )
           .then((stored) => {
-            // Only the first finished try of a day is kept.
-            const { log, counted } = recordDaily(sanitizeDaily(stored), day, { wpm: run.stats.wpm, accuracy: run.stats.accuracy, at });
+            const log = sanitizeDaily(stored);
             setDailyLog(log);
             patch({ daily: { counted, streak: dailyStreak(log, day), today: log[day] ?? null } });
-            return counted ? setValue(DAILY_KEY, log, at) : undefined;
           })
           .catch(() => {}),
       );

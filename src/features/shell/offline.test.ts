@@ -84,6 +84,10 @@ const ROUTES: Route[] = [
     strategy: "network-first",
     key: `${ORIGIN}/learn/__next._tree.txt`,
   },
+  // The learner's synced progress: an old copy from the cache would be taken for the latest one.
+  { name: "the sync service", url: `${ORIGIN}/api/sync`, strategy: "bypass" },
+  { name: "anything else the server works out", url: `${ORIGIN}/api/other?x=1`, strategy: "bypass" },
+  { name: "a page about an api, which is a file like any other", url: `${ORIGIN}/api-guide.json`, strategy: "stale-while-revalidate", key: `${ORIGIN}/api-guide.json` },
   // Everything else of ours: answer from the cache, refresh behind the scenes.
   {
     name: "a book",

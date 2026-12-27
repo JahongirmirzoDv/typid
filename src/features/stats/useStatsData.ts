@@ -5,6 +5,7 @@ import { getLayout } from "@/content/layouts";
 import type { Layout } from "@/content/types";
 import type { KeyStat } from "@/engine/adaptive";
 import { loadToday } from "@/features/motivation/today";
+import { useSyncStatus } from "@/features/sync/status";
 import { useHydrated } from "@/lib/useHydrated";
 import {
   deleteResult,
@@ -94,9 +95,10 @@ function looksLikeMac(): boolean {
 }
 
 /**
- * Everything the stats page shows, read once after hydration: settings and
- * course progress from their stores, and results, daily activity, per-key and
- * per-pair statistics and missed words from IndexedDB.
+ * Everything the stats page shows, read after hydration, and again when syncing
+ * brought something in: settings and course progress from their stores, and
+ * results, daily activity, per-key and per-pair statistics and missed words
+ * from IndexedDB.
  */
 export function useStatsData(): StatsData {
   const hydrated = useHydrated();
@@ -116,6 +118,7 @@ export function useStatsData(): StatsData {
   const xp = useProgress((s) => s.xp);
   const streak = useProgress((s) => s.streak);
   const units = useProgress((s) => s.units);
+  const arrived = useSyncStatus((s) => s.arrived);
 
   const [stored, setStored] = useState<Stored | null>(null);
   const [failed, setFailed] = useState(false);
@@ -126,7 +129,9 @@ export function useStatsData(): StatsData {
     const now = Date.now();
     Promise.all([recentResults(), getDays(), getKeyStats(layoutId), getPairStats(layoutId), getMissedWords(MISSED_WORDS)])
       .then(([results, days, keyStats, pairStats, missed]) => {
-        if (live) setStored({ layoutId, results, days, keyStats, pairStats, missed, now, today: localDay(now) });
+        if (!live) return;
+        setStored({ layoutId, results, days, keyStats, pairStats, missed, now, today: localDay(now) });
+        setFailed(false);
       })
       .catch(() => {
         if (live) setFailed(true);
@@ -134,7 +139,7 @@ export function useStatsData(): StatsData {
     return () => {
       live = false;
     };
-  }, [hydrated, settingsReady, layoutId]);
+  }, [hydrated, settingsReady, layoutId, arrived]);
 
   const removeResult = useCallback(async (row: ResultRow) => {
     const change = await deleteResult(row.id);

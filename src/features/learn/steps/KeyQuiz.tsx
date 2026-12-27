@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { useUi } from "@/store/ui";
 import { fingerLabel } from "@/content/keyboard";
 import type { Finger } from "@/content/types";
 import { PLACE_MAX_MS } from "@/engine/mastery";
@@ -131,6 +132,12 @@ export function KeyQuiz({
     },
     [],
   );
+
+  // Answers are timed: work that can wait, such as syncing, waits until the quiz is over.
+  useEffect(() => {
+    useUi.getState().setHandsOn(true);
+    return () => useUi.getState().setHandsOn(false);
+  }, []);
 
   // Without a mouse: an arrow key steps onto the picture, so nobody has to Tab past the whole page to answer.
   const picture = useRef<HTMLDivElement>(null);

@@ -5,7 +5,7 @@ import { getLayout } from "@/content/layouts";
 import { isLearned } from "@/engine/mastery";
 import { levelFor, nextStreak, xpForRun } from "@/engine/motivation";
 import type { Stats } from "@/engine/types";
-import { db, getDays, getValue, localDay, setValue, type RunKind } from "@/store/db";
+import { db, getDays, localDay, updateValue, type RunKind } from "@/store/db";
 import { getProgress, useProgress, type StreakState } from "@/store/progress";
 import { getSettings } from "@/store/settings";
 import { toast } from "@/ui/toast";
@@ -81,9 +81,9 @@ export function syncBadges(at: number = Date.now()): Promise<string[]> {
   return inTurn(async () => {
     if (!useProgress.getState().hydrated) return [];
     const stored = await readStored();
-    if (stored.recounted) await setValue(TOTALS_KEY, stored.totals, at);
+    const totals = await changeTotals((now, recounted) => (recounted ? now : undefined), at);
     const progress = getProgress();
-    const fresh = newBadges(contextFor(stored, stored.totals, stored.days, progress.streak.best), progress.badges);
+    const fresh = newBadges(contextFor(stored, totals, stored.days, progress.streak.best), progress.badges);
     for (const badge of fresh) useProgress.getState().earnBadge(badge.id, at);
     announce(null, fresh);
     return fresh.map((b) => b.id);
@@ -108,11 +108,11 @@ async function award(input: AwardInput): Promise<Award> {
     failed: input.failed,
   };
 
-  // Everything that can fail comes first; nothing is earned until it has all worked.
+  // Everything that can fail comes first; nothing is earned until it has all worked. The totals
+  // come last of it, so that they never hold a run that then earned nothing.
   const stored = await readStored();
   // Totals counted afresh from the saved results already hold a run that was saved first.
-  const totals = stored.recounted && input.saved ? stored.totals : foldRun(stored.totals, run);
-  await setValue(TOTALS_KEY, totals, input.at);
+  const totals = await changeTotals((now, recounted) => (recounted && input.saved ? now : foldRun(now, run)), input.at);
 
   // From here on nothing waits, so the learner's progress cannot change under us.
   const before = getProgress();
@@ -136,10 +136,38 @@ async function award(input: AwardInput): Promise<Award> {
   return { xp, level, leveledUp: level > levelBefore, streak, newBadges: fresh.map((b) => b.id) };
 }
 
+/**
+ * Changes the running totals from what is stored at that moment, and returns
+ * what is stored afterwards. Another tab or a round of syncing may write them
+ * at any time, so they are never read in one step and written in another. When
+ * they are missing or not usable they are counted from the saved results:
+ * `change` is then told so with `recounted`. It may return `undefined` to leave
+ * the totals as they are.
+ */
+async function changeTotals(change: (now: Totals, recounted: boolean) => Totals | undefined, at: number): Promise<Totals> {
+  const keep = async (counted: Totals | null) =>
+    sanitizeTotals(
+      await updateValue<unknown>(
+        TOTALS_KEY,
+        (old) => {
+          const kept = sanitizeTotals(old);
+          if (kept) return change(kept, false);
+          return counted ? change(counted, true) : undefined;
+        },
+        at,
+      ),
+    );
+
+  const d = db();
+  const totals =
+    (await keep(null)) ??
+    // In one step with the counting, so that no result can arrive after it and be left out.
+    (await d.transaction("rw", d.results, d.kv, async () => keep(await countTotals())));
+  if (!totals) throw new Error("The totals could not be counted.");
+  return totals;
+}
+
 interface Stored {
-  totals: Totals;
-  /** True when the totals were missing and have just been counted from the saved results. */
-  recounted: boolean;
   days: { day: string; activeMs: number }[];
   /** Keys of the learner's layout with all three lights. */
   learnedKeys: string[];
@@ -150,18 +178,14 @@ interface Stored {
 
 async function readStored(): Promise<Stored> {
   const layoutId = getSettings().layout;
-  const [rawTotals, days, knowledge, scores, course] = await Promise.all([
-    getValue<unknown>(TOTALS_KEY),
+  const [days, knowledge, scores, course] = await Promise.all([
     getDays(),
     loadKnowledge(layoutId),
     db().scores.toArray(),
     loadCourse(),
   ]);
-  const saved = sanitizeTotals(rawTotals);
   const layout = getLayout(layoutId);
   return {
-    totals: saved ?? (await countTotals()),
-    recounted: saved === null,
     days,
     learnedKeys: knowledge.filter(isLearned).map((k) => k.key),
     homeChars: HOME_CODES.flatMap((code) => layout.chars[code]?.[0] ?? []),
@@ -170,7 +194,11 @@ async function readStored(): Promise<Stored> {
   };
 }
 
-/** Counts the totals from every saved result, oldest first. Needed once: after that they are kept up to date. */
+/**
+ * Counts the totals from every saved result, oldest first. Needed the first
+ * time, and after a round of syncing that left them out because two devices had
+ * changed them; from then on they are kept up to date.
+ */
 async function countTotals(): Promise<Totals> {
   const runs: RunFact[] = [];
   await db()

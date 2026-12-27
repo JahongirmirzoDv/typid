@@ -4,6 +4,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TypingSession } from "@/engine/session";
 import type { Token } from "@/engine/types";
+import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
+import { useUi } from "@/store/ui";
 import { TypingArea } from "./TypingArea";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -263,5 +265,109 @@ describe("Caps Lock", () => {
     press(field, "k", false);
 
     expect(host.textContent).not.toContain("Caps Lock");
+  });
+});
+
+// Work that can be felt between two keys, such as syncing, waits for `handsOn`.
+describe("busy hands", () => {
+  const busy = () => useUi.getState().handsOn;
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  beforeEach(() => {
+    vi.useFakeTimers();
+    useUi.setState({ handsOn: false, typing: false });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    useSettings.setState({ ...DEFAULT_SETTINGS });
+  });
+
+  it("are reported from the first key of a run to its end", () => {
+    const onFinish = vi.fn(() => expect(busy()).toBe(false));
+    const field = show(<TypingArea session={new TypingSession(tokens("own up"))} onFinish={onFinish} />);
+    expect(busy()).toBe(false);
+    // A space before any letter is no part of the run.
+    typeChar(field, " ");
+    expect(busy()).toBe(false);
+
+    for (const ch of "own u") {
+      typeChar(field, ch);
+      expect(busy()).toBe(true);
+      wait(300);
+      expect(busy()).toBe(true);
+    }
+    typeChar(field, "p");
+    expect(onFinish).toHaveBeenCalledTimes(1);
+    expect(busy()).toBe(false);
+  });
+
+  it("are reported whatever the focus mode is, and change nothing on the page", () => {
+    useSettings.setState({ focusMode: false });
+    const field = show(<TypingArea session={new TypingSession(tokens("own up"))} onFinish={() => {}} />);
+    typeChar(field, "o");
+    expect(busy()).toBe(true);
+    expect(useUi.getState().typing).toBe(false);
+
+    act(() => root.unmount());
+    root = createRoot(host);
+    const again = show(<TypingArea session={new TypingSession(tokens("own up"))} onFinish={() => {}} focusMode={false} />);
+    typeChar(again, "o");
+    expect(busy()).toBe(true);
+    expect(useUi.getState().typing).toBe(false);
+  });
+
+  it("are free again once no key was pressed for two seconds, and busy again at the next one", () => {
+    const field = show(<TypingArea session={new TypingSession(tokens("own up"))} onFinish={() => {}} />);
+    typeChar(field, "o");
+    wait(1900);
+    expect(busy()).toBe(true);
+    // A key that is wrong, or taken back, is a key all the same.
+    typeChar(field, "x");
+    wait(1900);
+    backspace(field);
+    wait(1900);
+    expect(busy()).toBe(true);
+    wait(300);
+    expect(busy()).toBe(false);
+    typeChar(field, "w");
+    expect(busy()).toBe(true);
+  });
+
+  it("are free when the time of a timed run is up", () => {
+    const session = new TypingSession(tokens("own up"), { end: { kind: "time", seconds: 1 } });
+    const field = show(<TypingArea session={session} onFinish={() => {}} />);
+    typeChar(field, "o");
+    wait(900);
+    expect(busy()).toBe(true);
+    wait(200);
+    expect(session.status).toBe("finished");
+    expect(busy()).toBe(false);
+  });
+
+  it("are free when the learner leaves the field, starts over or goes to another page", () => {
+    const field = show(<TypingArea session={new TypingSession(tokens("own up"))} onFinish={() => {}} />);
+    typeChar(field, "o");
+    act(() => field.blur());
+    expect(busy()).toBe(false);
+
+    act(() => field.focus());
+    typeChar(field, "w");
+    expect(busy()).toBe(true);
+    show(<TypingArea session={new TypingSession(tokens("up own"))} onFinish={() => {}} />);
+    expect(busy()).toBe(false);
+
+    typeChar(field, "u");
+    expect(busy()).toBe(true);
+    act(() => root.render(<p>Another page</p>));
+    expect(busy()).toBe(false);
+  });
+
+  it("cost no timer for each key", () => {
+    const field = show(<TypingArea session={new TypingSession(tokens("own up and away"))} onFinish={() => {}} />);
+    typeChar(field, "o");
+    const timers = vi.getTimerCount();
+    for (const ch of "wn up and") typeChar(field, ch);
+    expect(vi.getTimerCount()).toBe(timers);
   });
 });

@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
 import type { Stats } from "@/engine/types";
 import * as store from "@/store/db";
-import { getValue, localDay, saveRun, saveScore, setValue, updateKnowledge, wipeData } from "@/store/db";
+import { getValue, joinData, localDay, saveRun, saveScore, setValue, updateKnowledge, wipeData, type ResultRow } from "@/store/db";
 import { getProgress, useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { TOTALS_KEY, awardForRun, syncBadges, type AwardInput } from "./award";
@@ -21,8 +21,15 @@ const course = vi.hoisted(() => ({
     finalExamPassed: false,
   } as CourseFacts,
 }));
+/** Something else that happens while an award waits for the course to load. */
+const meanwhile = vi.hoisted(() => ({ do: null as null | (() => Promise<unknown>) }));
 vi.mock("./courseData", () => ({
-  loadCourse: async () => ({ facts: () => course.facts, checkpointIds: new Set<string>() }),
+  loadCourse: async () => {
+    const { do: job } = meanwhile;
+    meanwhile.do = null;
+    await job?.();
+    return { facts: () => course.facts, checkpointIds: new Set<string>() };
+  },
 }));
 
 const NOON = new Date(2026, 2, 10, 12).getTime(); // 10 March 2026, midday, local time
@@ -65,6 +72,7 @@ beforeEach(async () => {
     courseComplete: false,
     finalExamPassed: false,
   };
+  meanwhile.do = null;
   vi.restoreAllMocks();
 });
 
@@ -298,7 +306,104 @@ describe("awardForRun: a run that was saved first", () => {
   });
 });
 
+describe("awardForRun: a round of syncing at the same moment", () => {
+  const testRow = (id: string, at: number): ResultRow => ({
+    id,
+    at,
+    kind: "test",
+    mode: "time-60",
+    wpm: 40,
+    raw: 42,
+    accuracy: 90,
+    consistency: 80,
+    durationMs: 60_000,
+    chars: [200, 0, 0, 0],
+    updatedAt: at,
+  });
+  const totalsOf = (tests: number): Totals => ({ ...EMPTY_TOTALS, runs: { ...EMPTY_TOTALS.runs, test: tests } });
+  const noteOf = (tests: number) => ({ key: TOTALS_KEY, value: totalsOf(tests), updatedAt: NOON });
+  const testsCounted = async () => (await getValue<Totals>(TOTALS_KEY))?.runs.test;
+
+  /** Both devices had met at 2 tests. The other one has done 3 more since. */
+  const met = async () => {
+    await joinData(() => ({
+      put: { results: [testRow("a", NOON - 9000), testRow("b", NOON - 8000)], kv: [noteOf(2)] },
+      drop: {},
+      past: null,
+      result: null,
+    }));
+  };
+
+  /** What a round does with those 3: totals changed on one side only are taken over, and left out when both changed them. */
+  const round = () =>
+    joinData((mine) => {
+      const note = (mine.kv as { key: string; value: Totals }[]).find((row) => row.key === TOTALS_KEY);
+      const changedHere = note?.value.runs.test !== 2;
+      return {
+        put: { results: ["c", "d", "e"].map((id, i) => testRow(id, NOON - 7000 + i)), ...(changedHere ? {} : { kv: [noteOf(5)] }) },
+        drop: changedHere ? { kv: [TOTALS_KEY] } : {},
+        past: null,
+        result: null,
+      };
+    });
+
+  it("adds the run to the totals as they are then, not to those read earlier", async () => {
+    await met();
+    // The round begins and ends while the award is still reading what it needs.
+    meanwhile.do = round;
+    await awardForRun(run({}, { accuracy: 90 }));
+    // 5 tests on the other device + this one
+    expect(await testsCounted()).toBe(6);
+  });
+
+  it("counts the totals afresh when the round left them out meanwhile, and this run once", async () => {
+    await met();
+    await setValue(TOTALS_KEY, totalsOf(3), NOON);
+    await saveRun({ kind: "test", mode: "time-60", stats: stats({ accuracy: 90 }), at: NOON - 5000 });
+    await saveRun({ kind: "test", mode: "time-60", stats: stats({ accuracy: 90 }), at: NOON });
+    meanwhile.do = round;
+    await awardForRun({ ...run({}, { accuracy: 90 }), saved: true });
+    // a and b, one more done here, 3 from the other device, and this run
+    expect(await testsCounted()).toBe(7);
+  });
+
+  it("loses nothing and counts nothing twice, whenever in between the round comes", async () => {
+    for (let turns = 0; turns < 24; turns++) {
+      await wipeData();
+      useProgress.getState().reset();
+      await met();
+      await saveRun({ kind: "test", mode: "time-60", stats: stats({ accuracy: 90 }), at: NOON });
+      const awarded = awardForRun({ ...run({}, { accuracy: 90 }), saved: true });
+      for (let i = 0; i < turns; i++) await new Promise((resolve) => setImmediate(resolve));
+      await round();
+      expect((await awarded).xp, `round after ${turns} turns`).toBeGreaterThan(0);
+      // Left out by the round, they are counted again the next time they are needed.
+      await syncBadges(NOON + 1);
+      expect(await testsCounted(), `round after ${turns} turns`).toBe(6);
+    }
+  });
+
+  it("does not touch the totals when it only looks for badges", async () => {
+    await met();
+    const put = vi.fn();
+    store.db().kv.hook("updating", put);
+    store.db().kv.hook("creating", put);
+    await syncBadges(NOON);
+    store.db().kv.hook("updating").unsubscribe(put);
+    store.db().kv.hook("creating").unsubscribe(put);
+    expect(put).not.toHaveBeenCalled();
+    expect(await testsCounted()).toBe(2);
+  });
+});
+
 describe("awardForRun: when something goes wrong", () => {
+  it("counts the run in no total when it could not earn anything", async () => {
+    await setValue(TOTALS_KEY, { ...EMPTY_TOTALS, runs: { ...EMPTY_TOTALS.runs, test: 4 } }, NOON);
+    meanwhile.do = () => Promise.reject(new Error("the course could not be loaded"));
+    expect((await awardForRun(run())).xp).toBe(0);
+    expect((await getValue<Totals>(TOTALS_KEY))?.runs.test).toBe(4);
+  });
+
   it("does not throw, earns nothing and reports the learner's standing", async () => {
     useProgress.getState().addXp(350); // level 3
     useProgress.getState().setStreak({ current: 4, best: 6, lastDay: "2026-03-09", freezes: 1 });

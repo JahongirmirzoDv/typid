@@ -4,11 +4,13 @@
  * is a defect, the same as a wrong number.
  */
 import { readFileSync } from "node:fs";
+import { KEEP_DAYS, KEEP_UNUSED_DAYS } from "../../../worker/sync";
 import path from "node:path";
 import type { ReactElement, ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { CREDITS } from "@/content/credits";
+import { SYNCED_TABLES } from "@/features/sync/merge";
 import {
   FINGER_DAYS,
   FLUENCY_DAYS,
@@ -185,10 +187,106 @@ describe("PrivacyPage", () => {
   it("tells a child that the name box can stay empty", () => {
     expect(text).toContain("A child can use every part of the site without giving a name.");
     expect(text).toMatch(/certificate has a box for a name\. It can stay empty/);
+    // Handing in results to a teacher is the one place that does ask.
+    expect(text).toContain("The file with results for a teacher needs a name, and a nickname is enough.");
   });
 
   it("names every kind of source the credits page links to", () => {
     expect(text).toMatch(/the sources of the word lists, the books, the typefaces, the icons and the software/);
+  });
+});
+
+describe("PrivacyPage on syncing", () => {
+  const text = textOf(<PrivacyPage />);
+  const items = itemsOf(<PrivacyPage />);
+
+  it("no longer promises that nothing ever leaves the browser, now that a learner can choose otherwise", () => {
+    expect(text).not.toMatch(/and nowhere else/);
+    expect(text).not.toMatch(/no server that could receive it/);
+    expect(text).not.toMatch(/never a copy anywhere else/);
+    expect(text).toContain("Nothing you do here leaves your device unless you turn on syncing or share something yourself.");
+  });
+
+  it("says that syncing is off until the learner turns it on, and that the copy is locked first", () => {
+    expect(text).toMatch(/Syncing is off until you turn it on in Settings\s?\./);
+    expect(text).toContain("locked on your device before it is sent");
+    expect(text).toContain("The key is made from your sync code, which is never sent.");
+  });
+
+  it("names everything that is in a copy", () => {
+    // Every table that is sent, in words. `kv` is the box of small things: the text last pasted into the test
+    // (test.customText) and into practice (practice.ownText), practice choices, and assignments (teacher-assignments, assignment).
+    const words: Record<string, string> = {
+      results: "your history",
+      days: "your history",
+      keyStats: "your key statistics",
+      pairStats: "your key statistics",
+      knowledge: "your key statistics",
+      missedWords: "the words you missed",
+      texts: "the texts you saved",
+      bookmarks: "your places in books",
+      scores: "your game scores",
+      kv: "the text you last pasted into the test or into practice",
+    };
+    const holds = items.find((item) => item.startsWith("The copy holds your progress"));
+    for (const table of SYNCED_TABLES) {
+      expect(words[table], `a table this page does not name: ${table}`).toBeDefined();
+      expect(holds).toContain(words[table]);
+    }
+    expect(holds).toContain("your practice choices");
+    expect(holds).toContain("the name on your certificate");
+    expect(holds).toContain("The assignments you made as a teacher, or opened as a pupil, are in it too, with their notes.");
+    expect(holds).toContain("It does not hold your settings.");
+  });
+
+  it("names everything the site keeps for a copy", () => {
+    const sql = readFileSync(path.resolve(import.meta.dirname, "../../../migrations/0001_copies.sql"), "utf8");
+    const columns = [.../CREATE TABLE copies \(([\s\S]*?)\n\);/.exec(sql)![1].matchAll(/^  (\w+) +(?:TEXT|INTEGER)/gm)].map((m) => m[1]);
+    // In words, in the order of the table.
+    expect(columns).toEqual(["address", "version", "body", "size", "used_day", "returned", "hour", "writes"]);
+    expect(text).toContain(
+      "For each copy the site keeps: the locked copy and its size, a scrambled form of its address, a version number that goes up by one with each save, " +
+        "the day it was last used, whether it was used on more than one day, the hour in which it was last saved, and how often it was saved in that hour.",
+    );
+    expect(text).toContain("It does not keep a name, an email address or an IP address.");
+  });
+
+  it("gives the times after which a copy is deleted, as the service does it", () => {
+    expect([KEEP_UNUSED_DAYS, KEEP_DAYS]).toEqual([60, 400]);
+    expect(text).toContain("A copy that no device comes back for on another day is deleted after 60 days. Any other copy is deleted after 400 days without use.");
+  });
+
+  it("says that the code is kept in this browser, and who can see it there", () => {
+    expect(text).toContain("While syncing is on, your sync code is kept in this browser. Anyone who uses this browser on this device can see it in Settings.");
+    expect(items.find((item) => item.startsWith("Local storage"))).toContain("your sync code while syncing is on");
+  });
+
+  it("says how to have the copy deleted, and what stays for how long after that", () => {
+    expect(text).toContain("choose Turn sync off in Settings, then Turn off everywhere and delete the copy");
+    expect(text).toContain("Turning sync off on one device only does not delete the copy.");
+    expect(text).toContain("an empty mark stays for up to 400 days");
+    expect(text).toContain("Nothing you did on Typid is in that mark.");
+    expect(text).toContain("can bring back deleted data for a few days. The copy is still locked then.");
+  });
+
+  it("says that neither erasing a device nor clearing its site data deletes the copy", () => {
+    const erasing = text.slice(text.indexOf("Erasing everything Open"), text.indexOf("Links to other sites"));
+    expect(erasing).toContain("It deletes all your settings, progress and history from this browser. Clearing the site data for Typid in your browser's own settings does the same.");
+    expect(erasing).toContain("Erasing and clearing both turn syncing off on this device. Neither deletes the copy on the site.");
+    // "The same" must follow what erasing does, and not how to have the copy deleted.
+    expect(erasing.indexOf("does the same")).toBeLessThan(erasing.indexOf("the copy on the site"));
+  });
+
+  it("does not call the site plain files only: one small service runs on the server", () => {
+    expect(text).toContain("Typid is a set of plain files and one small service for syncing.");
+    // The rate limits in wrangler.jsonc: counted by the host for 60 seconds, by IP address.
+    expect(readFileSync(path.resolve(import.meta.dirname, "../../../wrangler.jsonc"), "utf8")).toMatch(/"SYNC_LIMIT".*"period": 60/);
+    expect(text).toContain("The syncing service counts the requests from each IP address for a minute");
+  });
+
+  it("explains what is in a link the learner shares", () => {
+    expect(text).toMatch(/after the # sign/);
+    expect(text).toContain("Browsers do not send that part to the site.");
   });
 });
 

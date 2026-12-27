@@ -5,6 +5,8 @@ import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
 import { loadToday } from "@/features/motivation/today";
 import { downloadBackup, eraseEverything, parseBackup, restoreBackup, type Backup } from "@/store/backup";
 import { localDay, recentResults, requestPersistence } from "@/store/db";
+import { SyncRow } from "@/features/sync/SyncRow";
+import { useSyncStatus } from "@/features/sync/engine";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, Dialog, toast } from "@/ui";
@@ -52,9 +54,9 @@ function StorageNote() {
   return (
     <div className="max-w-2xl space-y-3 text-sm text-sub">
       <p>
-        Your settings, your progress and your history are saved in this browser and nowhere else. Other websites
-        cannot read them, but anyone who uses this browser on this device can open Typid and see them. They do not
-        follow you to another browser or device. Browsers can clear saved data: when the device runs low on space,
+        Your settings, your progress and your history are saved in this browser. Other websites cannot read them, but
+        anyone who uses this browser on this device can open Typid and see them. They do not follow you to another
+        browser or device unless you turn on syncing below. Browsers can clear saved data: when the device runs low on space,
         when you clear your browsing data, and in Safari after about a week without a visit. A backup file is the
         sure way to keep it.
       </p>
@@ -77,6 +79,7 @@ type Persist = "unknown" | "asking" | "kept" | "refused";
 
 /** The backup, restore, export, keep-safe and erase tools. */
 export function DataRows() {
+  const syncing = useSyncStatus((s) => s.on);
   const [busy, setBusy] = useState<"backup" | "restore" | "csv" | "erase" | null>(null);
   const [pending, setPending] = useState<Backup | null>(null);
   const [persist, setPersist] = useState<Persist>("unknown");
@@ -196,6 +199,8 @@ export function DataRows() {
         <StorageNote />
       </Row>
 
+      <SyncRow />
+
       <Row id="backup">
         <Button onClick={backup} disabled={busy === "backup"}>
           <Download aria-hidden size={16} />
@@ -233,6 +238,12 @@ export function DataRows() {
                 Restoring it replaces everything saved in this browser now: your settings, your course progress, points
                 and badges, and your history and key statistics. This cannot be undone.
               </p>
+              {syncing && (
+                <p className="text-text">
+                  Sync is on. What your other devices have is added to the backup again the next time they sync. If you
+                  do not want that, turn sync off first.
+                </p>
+              )}
             </div>
           )}
           <div className="mt-6 flex flex-wrap justify-end gap-2">
@@ -288,6 +299,12 @@ export function DataRows() {
               This deletes your settings, your course progress, points and badges, and your whole history from this
               browser. It cannot be undone. Download a backup first if you might want it back.
             </p>
+            {syncing && (
+              <p className="mt-3 text-sm text-text">
+                Sync is on. It is turned off on this device first, so your other devices keep what they have. To delete
+                the copy on the site too, turn sync off everywhere before you erase.
+              </p>
+            )}
             <label htmlFor={wordId} className="mt-4 block text-sm text-text">
               Type <span className="font-mono text-error">erase</span> to go ahead
             </label>

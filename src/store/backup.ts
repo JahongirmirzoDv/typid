@@ -1,6 +1,8 @@
 import { DATA_VERSION, exportData, importData, localDay, wipeData, type DataBackup } from "./db";
 import { DEFAULT_PROGRESS, PROGRESS_VERSION, sanitizeProgress, useProgress } from "./progress";
 import { DEFAULT_SETTINGS, SETTINGS_VERSION, useSettings } from "./settings";
+import { soundTables } from "./rows";
+import { forgetPast, stopSync } from "./syncState";
 
 /** Bump when the backup file's own shape changes. */
 export const BACKUP_VERSION = 1;
@@ -93,7 +95,13 @@ export async function downloadBackup(now: number): Promise<void> {
  * first: if it cannot be imported, nothing has changed at all.
  */
 export async function restoreBackup(backup: Backup): Promise<void> {
-  await importData(backup.data ?? { version: DATA_VERSION, tables: {} });
+  // A file can be damaged, or made by someone else: a row that would break a page stays out.
+  const { tables, sound } = soundTables(backup.data?.tables);
+  // Nothing in it is whole: better to keep what is here.
+  if (!sound && Object.values(tables).every((rows) => rows.length === 0)) throw new Error("This backup is damaged.");
+  await importData({ version: DATA_VERSION, tables });
+  // With sync on, the next round must not take what the file does not hold for something deleted.
+  forgetPast();
   useSettings.getState().replace((backup.settings ?? {}) as never);
   const progress = sanitizeProgress(backup.progress);
   // The file is a backup itself, and it was put together before its own
@@ -104,8 +112,13 @@ export async function restoreBackup(backup: Backup): Promise<void> {
   useProgress.getState().replace(progress);
 }
 
-/** Erases all saved progress, history and settings. */
+/**
+ * Erases all saved progress, history and settings. Sync is turned off first:
+ * an empty device that went on syncing would look like one where everything
+ * was deleted, or fill up again from the shared copy.
+ */
 export async function eraseEverything(): Promise<void> {
+  stopSync();
   useSettings.getState().reset();
   useProgress.getState().reset();
   await wipeData();

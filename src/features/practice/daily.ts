@@ -1,7 +1,7 @@
 /**
  * The daily challenge's bookkeeping: one counted result per calendar day, and
- * the streak of days played. Pure; the player reads and writes the log with
- * `getValue` / `setValue` under `DAILY_KEY`.
+ * the streak of days played. Pure; the player reads the log with `getValue`
+ * and adds to it with `updateValue`, under `DAILY_KEY`.
  */
 
 /** Where the log is kept in the key-value store. */

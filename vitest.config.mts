@@ -9,7 +9,7 @@ export default defineConfig({
     // Engine and content tests are pure logic and run in Node.
     // A test that needs the DOM opts in with `// @vitest-environment jsdom`.
     environment: "node",
-    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "src/**/*.test.tsx", "scripts/**/*.test.ts", "worker/**/*.test.ts"],
     exclude: ["node_modules", ".next", "out", "e2e"],
   },
 });

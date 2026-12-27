@@ -44,7 +44,7 @@ export function GamesIndex() {
 
   return (
     <div className="pb-12">
-      <PageHeader title="Games" lead="Five small games for a change of pace. Each one is real typing practice, and your best scores stay on this device." />
+      <PageHeader title="Games" lead="Five small games for a change of pace. Each one is real typing practice, and your best scores are saved." />
       {allowed?.learning && (
         <p className="-mt-4 mb-6 text-sm text-sub">
           The games use the {allowed.letters.length} {allowed.letters.length === 1 ? "letter" : "letters"} you have learned so far, and grow as you learn more.

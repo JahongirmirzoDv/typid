@@ -118,6 +118,8 @@ class TypidDB extends Dexie {
   bookmarks!: Table<BookmarkRow, string>;
   scores!: Table<ScoreRow, string>;
   kv!: Table<KvRow, string>;
+  /** What this device last had in common with the learner's other devices. Belongs to this browser: never in a backup. */
+  sync!: Table<{ key: string; value: unknown }, string>;
 
   constructor() {
     super("typid");
@@ -133,6 +135,7 @@ class TypidDB extends Dexie {
       scores: "id, game",
       kv: "key",
     });
+    this.version(2).stores({ sync: "key" });
   }
 }
 
@@ -599,6 +602,26 @@ export async function setValue(key: string, value: unknown, at: number): Promise
   await writing(() => db().kv.put({ key, value, updatedAt: at }));
 }
 
+/**
+ * Changes a stored value from what it is at that moment, in one step. Use it
+ * wherever the new value depends on the old one: between a `getValue` and a
+ * `setValue` another tab or a round of syncing may have written. `change` gives
+ * the new value, or `undefined` to leave things as they are. Returns what is
+ * stored afterwards.
+ */
+export async function updateValue<T>(key: string, change: (old: unknown) => T | undefined, at: number): Promise<T | undefined> {
+  const d = db();
+  return writing(() =>
+    d.transaction("rw", d.kv, async () => {
+      const old = (await d.kv.get(key))?.value;
+      const next = change(old);
+      if (next === undefined) return old as T | undefined;
+      await d.kv.put({ key, value: next, updatedAt: at });
+      return next;
+    }),
+  );
+}
+
 // ------------------------------------------------------------------- backup
 
 export interface DataBackup {
@@ -623,7 +646,9 @@ export async function importData(backup: DataBackup): Promise<Record<string, num
   const d = db();
   const counts: Record<string, number> = {};
   const source = (backup && typeof backup === "object" && backup.tables) || {};
-  await d.transaction("rw", TABLES.map((n) => d.table(n)), async () => {
+  await d.transaction("rw", [...TABLES.map((n) => d.table(n)), d.sync], async () => {
+    // Other data took this one's place: what it once had in common with other devices says nothing any more.
+    await d.sync.clear();
     for (const name of TABLES) {
       const rows = (source as Record<string, unknown>)[name];
       await d.table(name).clear();
@@ -639,11 +664,46 @@ export async function importData(backup: DataBackup): Promise<Record<string, num
   return counts;
 }
 
+/** The rows to write and the rows to remove, by table. A key of two parts is a list of both. */
+export interface DataChanges {
+  put: Partial<Record<TableName, unknown[]>>;
+  drop: Partial<Record<TableName, (string | string[])[]>>;
+}
+
+const PAST = "past";
+
+/**
+ * Reads everything stored, lets `join` work out what should change, and makes
+ * the change, all in one step: a run that is saved meanwhile comes before or
+ * after it, never in between. `past` is what `join` asked to be remembered the
+ * last time. If anything fails, nothing has changed.
+ */
+export async function joinData<T>(join: (mine: DataBackup["tables"], past: unknown) => DataChanges & { past: unknown; result: T }): Promise<T> {
+  const d = db();
+  return d.transaction("rw", [...TABLES.map((n) => d.table(n)), d.sync], async () => {
+    const mine: DataBackup["tables"] = {};
+    for (const name of TABLES) mine[name] = await d.table(name).toArray();
+    const { put, drop, past, result } = join(mine, (await d.sync.get(PAST))?.value);
+    for (const name of TABLES) {
+      if (drop[name]?.length) await d.table(name).bulkDelete(drop[name]);
+      if (put[name]?.length) await d.table(name).bulkPut(put[name]);
+    }
+    await d.sync.put({ key: PAST, value: past });
+    return result;
+  });
+}
+
+/** Forgets what this device last had in common with the learner's others. For when sync is turned off: it is a second copy of everything. */
+export async function clearPast(): Promise<void> {
+  await db().sync.clear();
+}
+
 /** Deletes all stored data. */
 export async function wipeData(): Promise<void> {
   const d = db();
-  await d.transaction("rw", TABLES.map((n) => d.table(n)), async () => {
+  await d.transaction("rw", [...TABLES.map((n) => d.table(n)), d.sync], async () => {
     for (const name of TABLES) await d.table(name).clear();
+    await d.sync.clear();
   });
 }
 

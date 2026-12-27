@@ -9,7 +9,7 @@ export function PrivacyPage() {
   return (
     <ProsePage
       title="Privacy"
-      lead="Typid has no accounts, no analytics and no cookies. Everything you do here stays in your own browser."
+      lead="Typid has no accounts, no analytics and no cookies. What you do here stays in your own browser, unless you choose to sync your devices."
     >
       <ProseSection title="The short version">
         <ProseList>
@@ -18,7 +18,10 @@ export function PrivacyPage() {
           <li>No cookies.</li>
           <li>No ads.</li>
           <li>No requests to other companies. Every file the site needs comes from the site itself.</li>
-          <li>What you do is saved in this browser, on this device, and nowhere else.</li>
+          <li>
+            What you do is saved in this browser, on this device. Nothing you do here leaves your device unless you turn
+            on syncing or share something yourself.
+          </li>
         </ProseList>
       </ProseSection>
 
@@ -30,20 +33,79 @@ export function PrivacyPage() {
         <ProseList>
           <li>
             <strong className="font-semibold">Local storage</strong> holds the small things: your settings, the units
-            you have finished and their stars, your XP and level, your streak, your badges, and the name on your
-            certificate, if you add one.
+            you have finished and their stars, your XP and level, your streak, your badges, the name on your
+            certificate, if you add one, and your sync code while syncing is on.
           </li>
           <li>
             <strong className="font-semibold">IndexedDB</strong> holds the longer records: your test results, how
             quickly and how accurately you type each key and pair of letters, what you know about each key and when
-            it is due for review, words you missed, your daily activity, texts you saved, your place in books, and
-            game scores.
+            it is due for review, words you missed, your daily activity, texts you saved or pasted, your places in
+            books, game scores, practice choices and assignments.
           </li>
         </ProseList>
         <p>
           Anything you type into Typid is treated the same way, including your own practice text and the name on a
-          certificate. None of it leaves your device. Typid has no server that could receive it.
+          certificate.
         </p>
+      </ProseSection>
+
+      <ProseSection title="Syncing your devices" id="syncing">
+        <p>
+          Syncing is off until you turn it on in <TextLink href={DATA_SETTINGS}>Settings</TextLink>. It keeps the same
+          progress on your devices, and for that a copy has to be kept on the site.
+        </p>
+        <ProseList>
+          <li>
+            The copy holds your progress, your history, your key statistics, the words you missed, your places in books,
+            your game scores, your practice choices and the name on your certificate. It also holds the texts you saved,
+            and the text you last pasted into the test or into practice. The assignments you made as a teacher, or
+            opened as a pupil, are in it too, with their notes. It does not hold your settings.
+          </li>
+          <li>
+            It is locked on your device before it is sent. The key is made from your sync code, which is never sent. So
+            the people who run Typid, and the company that hosts it, cannot read the copy.
+          </li>
+          <li>
+            Anyone who has your sync code can see and change your progress. Keep it to yourself. While syncing is on,
+            your sync code is kept in this browser. Anyone who uses this browser on this device can see it in Settings.
+          </li>
+          <li>
+            For each copy the site keeps: the locked copy and its size, a scrambled form of its address, a version number
+            that goes up by one with each save, the day it was last used, whether it was used on more than one day, the
+            hour in which it was last saved, and how often it was saved in that hour. It does not keep a name, an email
+            address or an IP address.
+          </li>
+          <li>
+            A copy that no device comes back for on another day is deleted after 60 days. Any other copy is deleted after
+            400 days without use.
+          </li>
+          <li>
+            To delete it yourself, choose Turn sync off in Settings, then Turn off everywhere and delete the copy. What is
+            on your devices stays there. Turning sync off on one device only does not delete the copy.
+          </li>
+          <li>
+            When you delete the copy, an empty mark stays for up to 400 days. It tells your other devices to stop
+            syncing. It holds only what the site kept about the copy, such as the scrambled address and the day it was
+            last used. Nothing you did on Typid is in that mark.
+          </li>
+          <li>
+            The company that hosts the site can bring back deleted data for a few days. The copy is still locked then.
+          </li>
+        </ProseList>
+      </ProseSection>
+
+      <ProseSection title="Things you share" id="sharing">
+        <ProseList>
+          <li>
+            A challenge to a friend and a teacher&apos;s assignment are links. What is in them stands after the # sign of
+            the address. Browsers do not send that part to the site. Only the people who have the link can read it: your
+            speed, your accuracy and the name you typed, or the lessons and the note of the teacher.
+          </li>
+          <li>
+            A result you share as a picture, and the file with results for a teacher, are made on your device. They go
+            only where you send them.
+          </li>
+        </ProseList>
       </ProseSection>
 
       <ProseSection title="Fonts, sounds and voices">
@@ -67,15 +129,18 @@ export function PrivacyPage() {
 
       <ProseSection title="The web server">
         <p>
-          Typid is a set of plain files. The computer that sends them to you may keep an ordinary access log, as almost
+          Typid is a set of plain files and one small service for syncing. The computer that sends them to you may keep an ordinary access log, as almost
           every web server does: the time, the file that was asked for and your IP address. Such a log belongs to the
-          hosting service, not to Typid&apos;s code. Nothing you type and nothing about your progress is ever in it.
+          hosting service, not to Typid&apos;s code. Nothing you type and nothing about your progress is ever in it. If you
+          turn on syncing, the log can also show that your device asked for its copy, but not what is in it. The syncing
+          service counts the requests from each IP address for a minute, so that nobody can overload it. Typid does not
+          save that count.
         </p>
       </ProseSection>
 
       <ProseSection title="Backing up" id="backing-up">
         <p>
-          Because your data lives in one browser, it can be lost. A browser may clear saved data when the device is
+          If your data lives in one browser only, it can be lost. A browser may clear saved data when the device is
           short of space, and it does when you clear your browsing data. Safari clears it after about a week without a
           visit. A backup file is the sure way to keep your progress.
         </p>
@@ -97,11 +162,12 @@ export function PrivacyPage() {
         <p>
           Open <TextLink href={DATA_SETTINGS}>Settings</TextLink>, find Your data and choose Erase everything. Typid
           asks you to type the word &quot;erase&quot; first, so it cannot happen by accident. It deletes all your
-          settings, progress and history from this browser.
+          settings, progress and history from this browser. Clearing the site data for Typid in your browser&apos;s own
+          settings does the same.
         </p>
         <p>
-          There was never a copy anywhere else, so once it is erased it is gone, unless you kept a backup file.
-          Clearing the site data for Typid in your browser&apos;s own settings does the same thing.
+          Once it is erased it is gone, unless you kept a backup file or had syncing on. Erasing and
+          clearing both turn syncing off on this device. Neither deletes the copy on the site. To delete that as well, turn sync off everywhere first.
         </p>
       </ProseSection>
 
@@ -115,9 +181,9 @@ export function PrivacyPage() {
 
       <ProseSection title="Children">
         <p>
-          Nothing you type leaves your device, so Typid has no personal information about anyone of any age. A child
+          Typid cannot read anything you type, so it has no personal information about anyone of any age. A child
           can use every part of the site without giving a name. The certificate has a box for a name. It can stay
-          empty or hold a nickname.
+          empty or hold a nickname. The file with results for a teacher needs a name, and a nickname is enough.
         </p>
       </ProseSection>
 

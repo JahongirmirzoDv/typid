@@ -6,6 +6,7 @@ import { BOOT_SCRIPT } from "@/features/settings/theme";
 import { Footer } from "@/features/shell/Footer";
 import { Header } from "@/features/shell/Header";
 import { OfflineSupport } from "@/features/shell/Offline";
+import { SyncMount } from "@/features/sync/SyncMount";
 import { PaletteMount } from "@/features/shell/PaletteMount";
 import { StoreHydrator } from "@/features/shell/StoreHydrator";
 import { Toaster } from "@/ui/toast";
@@ -78,6 +79,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         </main>
         <Footer />
         <OfflineSupport />
+        <SyncMount />
         <PaletteMount />
         <Toaster />
       </body>

@@ -70,6 +70,8 @@ export function strategyFor({ method, url, origin, mode }: RequestFacts): Strate
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return "bypass";
   if (target.origin !== origin) return "bypass";
+  // What the server works out (syncing) is never stored: an old answer would pass for the latest.
+  if (target.pathname.startsWith("/api/")) return "bypass";
   if (mode === "navigate") return "network-first";
   if (target.pathname.startsWith("/_next/static/")) return "cache-first";
   if (target.searchParams.has("_rsc")) return "network-first";

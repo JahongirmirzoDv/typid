@@ -255,12 +255,11 @@ export function CertificatePage() {
           What it does and does not prove
         </h2>
         <p className="mt-2 text-sm text-sub">
-          Typid has no accounts and never sends your results anywhere, so nobody can check who did the typing. That is
-          why every certificate carries this line:
+          Typid has no accounts and cannot see your results, so nobody can check who did the typing. That is why every certificate carries this line:
         </p>
         <p className="mt-3 border-l-2 border-main pl-4 text-sm text-text">{CERT_DISCLAIMER}</p>
         <p className="mt-3 text-sm text-sub">
-          Your name is saved only in this browser, so it is there the next time you come back.
+          Your name is saved in this browser, so it is there the next time you come back.
         </p>
       </section>
     </div>

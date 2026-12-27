@@ -3,7 +3,7 @@
  * exercise (per keyboard layout) and the "All keys" choice. Both live in the
  * key-value table of the browser database, so they travel with a backup.
  */
-import { getValue, setValue } from "@/store/db";
+import { getValue, setValue, updateValue } from "@/store/db";
 import { EXERCISE_IDS, type ExerciseId } from "./exercises";
 import { isBetter, type BestScore } from "./score";
 
@@ -41,8 +41,10 @@ export async function getBests(layout: string): Promise<Partial<Record<ExerciseI
 }
 
 /**
- * Stores a finished round as the best one if it beats the stored best.
- * Returns the best after saving, the one before, and whether it changed.
+ * Stores a finished round as the best one if it beats the best that is stored
+ * at that moment, which may have come from another tab or device since it was
+ * last shown. Returns the best after saving, the one before, and whether it
+ * changed.
  */
 export async function saveBest(
   layout: string,
@@ -50,11 +52,18 @@ export async function saveBest(
   score: Pick<BestScore, "correct" | "total" | "avgMs">,
   at: number,
 ): Promise<{ best: BestScore | undefined; previous: BestScore | undefined; isNew: boolean }> {
-  const previous = await getBest(layout, id);
-  if (!isBetter(score, previous)) return { best: previous, previous, isNew: false };
-  const best: BestScore = { correct: score.correct, total: score.total, avgMs: score.avgMs, at };
-  await setValue(bestKey(layout, id), best, at);
-  return { best, previous, isNew: true };
+  const mine: BestScore = { correct: score.correct, total: score.total, avgMs: score.avgMs, at };
+  let previous: BestScore | undefined;
+  await updateValue<BestScore>(
+    bestKey(layout, id),
+    (old) => {
+      previous = asBest(old);
+      return isBetter(mine, previous) ? mine : undefined;
+    },
+    at,
+  );
+  const isNew = isBetter(mine, previous);
+  return { best: isNew ? mine : previous, previous, isNew };
 }
 
 /** Whether the learner asked for every letter instead of only the keys taught so far. */

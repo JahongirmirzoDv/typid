@@ -1,0 +1,433 @@
+import { describe, expect, it } from "vitest";
+import { createRng } from "@/engine/rng";
+import type { DayRow, KeyStatRow, ResultRow } from "@/store/db";
+import { DEFAULT_PROGRESS, type Progress } from "@/store/progress";
+import { sameTables, type Tables } from "./merge";
+import { NEVER_MET, joinProgress, joinTables, readSnapshot, syncRound, type LocalPort, type Past, type RemotePort, type Snapshot } from "./round";
+
+const NOON = Date.UTC(2026, 11, 26, 12);
+const DAYS = ["2026-12-24", "2026-12-25", "2026-12-26"];
+
+/** A server that keeps one copy, and a network that can fail before or after the server has done its part. */
+class Server {
+  copy: { version: number; text: string } | null = null;
+  versions = 0;
+}
+
+type Fault = "none" | "down" | "answer lost";
+
+class Device implements LocalPort {
+  tables: Tables = { results: [], days: [], keyStats: [], texts: [] };
+  progress: Progress = { ...DEFAULT_PROGRESS };
+  pastTables: Past<Tables> = NEVER_MET;
+  pastProgress: Past<Progress> = NEVER_MET;
+  revs = 0;
+  fault: () => Fault = () => "none";
+
+  constructor(
+    public device: string,
+    readonly server: Server,
+  ) {}
+
+  /** Waits for a quiet moment: how often it was asked, and what it waits for. */
+  asked = 0;
+  hold: Promise<void> = Promise.resolve();
+  quiet() {
+    this.asked++;
+    return this.hold;
+  }
+
+  /** The browser's memory as it is now, for a crash or a copied profile. */
+  photo() {
+    return { tables: this.tables, progress: this.progress, pastTables: this.pastTables, pastProgress: this.pastProgress, device: this.device };
+  }
+
+  async join(theirs: Snapshot | null) {
+    const rev = `${this.device}${++this.revs}`;
+    const t = joinTables(this.pastTables, this.tables, theirs, { rev, device: this.device, line: `line-${rev}`, spare: `spare${rev}` });
+    this.tables = t.merged;
+    this.pastTables = t.past;
+    // Storage writes of the two halves are apart in a browser too.
+    await Promise.resolve();
+    const p = joinProgress(this.pastProgress, this.progress, theirs, (t.merged.days ?? []) as DayRow[], t.stamp);
+    this.progress = p.merged;
+    this.pastProgress = p.past;
+    this.device = t.stamp.name;
+    return { next: { app: "typid-sync" as const, version: 1 as const, savedAt: NOON, ...t.stamp.marks, tables: t.sent, progress: p.merged }, changed: t.changed || p.changed };
+  }
+
+  remote: RemotePort = {
+    fetch: async () => {
+      await Promise.resolve();
+      if (this.fault() !== "none") throw new Error("offline");
+      const copy = this.server.copy;
+      return copy ? { version: String(copy.version), snapshot: readSnapshot(JSON.parse(copy.text)) } : null;
+    },
+    store: async (snapshot, version) => {
+      await Promise.resolve();
+      const fault = this.fault();
+      if (fault === "down") throw new Error("offline");
+      if ((this.server.copy ? String(this.server.copy.version) : null) !== version) return "conflict";
+      this.server.copy = { version: ++this.server.versions, text: JSON.stringify(snapshot) };
+      if (fault === "answer lost") throw new Error("offline");
+      return "stored";
+    },
+  };
+
+  sync() {
+    return syncRound(this, this.remote);
+  }
+
+  // What the site does when a learner practises.
+  run(id: string, day: string, ms: number, xp: number) {
+    const row = { id, at: NOON, day, kind: "test", mode: "time-30", wpm: 50, raw: 50, accuracy: 96, consistency: 1, durationMs: ms, chars: [10, 0, 0, 0], updatedAt: NOON } as ResultRow;
+    const days = this.tables.days as DayRow[];
+    const old = days.find((d) => d.day === day) ?? { day, activeMs: 0, runs: 0, chars: 0, xp: 0 };
+    const stats = this.tables.keyStats as KeyStatRow[];
+    const key = stats.find((s) => s.key === "e") ?? ({ layout: "qwerty", key: "e", n: 0, emaMs: 200, emaErr: 0, lastSeen: 0, updatedAt: 0 } as KeyStatRow);
+    this.tables = {
+      ...this.tables,
+      results: [...(this.tables.results as ResultRow[]), row],
+      days: [...days.filter((d) => d.day !== day), { ...old, activeMs: old.activeMs + ms, runs: old.runs + 1, chars: old.chars + 10, xp: old.xp + xp }],
+      keyStats: [{ ...key, n: key.n + 3 }],
+    } as Tables;
+    this.progress = { ...this.progress, xp: this.progress.xp + xp };
+  }
+
+  delete(id: string) {
+    const results = this.tables.results as ResultRow[];
+    const row = results.find((r) => r.id === id);
+    if (!row) return;
+    this.tables = {
+      ...this.tables,
+      results: results.filter((r) => r !== row),
+      days: (this.tables.days as DayRow[]).map((d) =>
+        d.day === row.day ? { ...d, activeMs: d.activeMs - row.durationMs, runs: d.runs - 1, chars: d.chars - 10 } : d,
+      ),
+    } as Tables;
+  }
+
+  get ids() {
+    return (this.tables.results as ResultRow[]).map((r) => r.id).sort();
+  }
+  get xp() {
+    return this.progress.xp;
+  }
+  get day() {
+    return (this.tables.days as DayRow[]).find((d) => d.day === DAYS[2]);
+  }
+}
+
+const two = () => {
+  const server = new Server();
+  return { server, a: new Device("a", server), b: new Device("b", server) };
+};
+
+describe("syncRound", () => {
+  it("brings one device's progress to another", async () => {
+    const { a, b } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    expect([b.ids, b.xp, b.day?.runs]).toEqual([["r1"], 5, 1]);
+  });
+
+  it("puts together what both did, and settles", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    a.run("r2", DAYS[2], 2000, 7);
+    b.run("r3", DAYS[2], 4000, 11);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const d of [a, b]) expect([d.ids, d.xp, d.day]).toEqual([["r1", "r2", "r3"], 23, { day: DAYS[2], activeMs: 7000, runs: 3, chars: 30, xp: 23 }]);
+    // Nothing new to say: nothing is written.
+    const written = server.versions;
+    await a.sync();
+    await b.sync();
+    expect(server.versions).toBe(written);
+  });
+
+  it("counts nothing twice when the server stored a copy but its answer was lost", async () => {
+    const { a, b } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    a.run("r2", DAYS[2], 1000, 7);
+    let calls = 0;
+    a.fault = () => (++calls === 2 ? "answer lost" : "none");
+    await expect(a.sync()).rejects.toThrow("offline");
+    a.fault = () => "none";
+    a.run("r3", DAYS[2], 1000, 9);
+
+    // Another device has built on that copy before the first one asks again.
+    b.run("r4", DAYS[2], 1000, 100);
+    await b.sync();
+    await a.sync();
+    await b.sync();
+    for (const d of [a, b]) expect([d.xp, d.day?.runs]).toEqual([121, 4]);
+  });
+
+  it("starts over when another device was quicker", async () => {
+    const { a, b } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    b.run("r2", DAYS[2], 1000, 7);
+    await Promise.all([a.sync(), b.sync()]);
+    await Promise.all([a.sync(), b.sync()]);
+    // They met with no common past: the larger number of points, or the sum of the days if that is more.
+    expect([a.ids, b.ids]).toEqual([["r1", "r2"], ["r1", "r2"]]);
+    expect(a.day?.runs).toBe(2);
+    expect(a.xp).toBe(b.xp);
+  });
+
+  it("carries a delete, and counts it once when both devices deleted the same result", async () => {
+    const { a, b } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    a.run("r2", DAYS[2], 2000, 5);
+    await a.sync();
+    await b.sync();
+    a.delete("r1");
+    b.delete("r1");
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    for (const d of [a, b]) expect([d.ids, d.day?.runs, d.day?.activeMs, d.xp]).toEqual([["r2"], 1, 2000, 10]);
+  });
+
+  it("deletes nothing when the copy on the server was removed and started again by a device that was behind", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    a.run("r2", DAYS[2], 1000, 5);
+    await a.sync();
+    // Once more, so that the first device has seen its own second run in the copy.
+    await a.sync();
+    server.copy = null;
+    await b.sync();
+    await a.sync();
+    await b.sync();
+    expect([a.ids, b.ids]).toEqual([["r1", "r2"], ["r1", "r2"]]);
+    expect([a.xp, b.xp]).toEqual([10, 10]);
+  });
+
+  it("carries a change to the progress alone", async () => {
+    const { a, b } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    a.progress = { ...a.progress, certificateName: "Sam" };
+    expect(await a.sync()).toBe("stored");
+    await b.sync();
+    expect(b.progress.certificateName).toBe("Sam");
+  });
+
+  it("counts points once after a crash that took back what the browser had not yet written down", async () => {
+    const { a, b } = two();
+    await a.sync();
+    a.run("r1", DAYS[2], 1000, 21);
+    await a.sync();
+    const { progress, pastProgress } = a.photo();
+    a.run("r2", DAYS[2], 1000, 6);
+    await a.sync();
+    // The database is on the disk; localStorage is as it was one round ago.
+    Object.assign(a, { progress, pastProgress });
+    await a.sync();
+    await b.sync();
+    for (const d of [a, b]) expect([d.xp, d.day?.xp, d.day?.runs]).toEqual([27, 27, 2]);
+  });
+
+  it("gives lost points back once at most, when two devices crashed before either had synced again", async () => {
+    const { a, b } = two();
+    const c = new Device("c", a.server);
+    for (const d of [a, b, c]) await d.sync();
+    const [memoryOfB, memoryOfC] = [b.photo(), c.photo()];
+    // Points that only the days still know of: the browser of `a` lost them from its progress.
+    const before = a.progress;
+    a.run("r1", DAYS[2], 1000, 27);
+    a.progress = before;
+    a.run("r2", DAYS[2], 1000, 10);
+    // These two stored something after the moment their browser falls back to.
+    b.run("b1", DAYS[2], 1000, 1);
+    c.run("c1", DAYS[2], 1000, 1);
+    for (const d of [a, b, c, a, b, c]) await d.sync();
+    for (const [d, memory] of [[b, memoryOfB], [c, memoryOfC]] as const) Object.assign(d, { progress: memory.progress, pastProgress: memory.pastProgress });
+    b.run("r3", DAYS[2], 1000, 5);
+    let calls = 0;
+    b.fault = () => (++calls === 2 ? "down" : "none");
+    await expect(b.sync()).rejects.toThrow();
+    b.fault = () => "none";
+    await c.sync();
+    for (const d of [b, a, c, b]) await d.sync();
+    // 27 + 10 + 1 + 1 + 5 were earned.
+    for (const d of [a, b, c]) expect(d.xp).toBeLessThanOrEqual(44);
+    expect(new Set([a.xp, b.xp, c.xp]).size).toBe(1);
+  });
+
+  it("counts everything once when a browser was copied to a new computer, and gives the copy a name of its own", async () => {
+    const { a, server } = two();
+    await a.sync();
+    a.run("r1", DAYS[2], 1000, 100);
+    await a.sync();
+    const copy = new Device("a", server);
+    Object.assign(copy, structuredClone(a.photo()));
+    copy.revs = 1000;
+    a.run("r2", DAYS[2], 1000, 10);
+    copy.run("r3", DAYS[2], 1000, 7);
+    for (let i = 0; i < 4; i++) for (const d of [a, copy]) await d.sync();
+    expect(copy.device).not.toBe(a.device);
+    expect([a.ids, copy.ids]).toEqual([["r1", "r2", "r3"], ["r1", "r2", "r3"]]);
+    // The first time the two meet the larger count stays; no count is ever added twice.
+    expect(a.xp).toBe(copy.xp);
+    expect(a.xp).toBeGreaterThanOrEqual(110);
+    expect(a.xp).toBeLessThanOrEqual(117);
+    a.run("r4", DAYS[2], 1000, 5);
+    copy.run("r5", DAYS[2], 1000, 5);
+    const before = a.xp - 5;
+    for (let i = 0; i < 3; i++) for (const d of [a, copy]) await d.sync();
+    expect([a.xp, copy.xp]).toEqual([before + 10, before + 10]);
+  });
+
+  it("deletes nothing and takes no points back when the server returns an older copy", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    const old = structuredClone(server.copy);
+    for (let i = 2; i < 9; i++) a.run(`r${i}`, DAYS[2], 1000, 5);
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    server.copy = { ...old!, version: ++server.versions };
+    for (const d of [a, b, a, b]) await d.sync();
+    for (const d of [a, b]) expect([d.ids.length, d.xp]).toEqual([8, 40]);
+    // And from there on a delete is a delete again.
+    a.delete("r1");
+    for (const d of [a, b, a]) await d.sync();
+    expect([a.ids.length, b.ids.length]).toEqual([7, 7]);
+  });
+
+  it("waits for a quiet moment before the work that can be felt while typing", async () => {
+    const { a, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    let go: () => void = () => undefined;
+    a.hold = new Promise((resolve) => (go = resolve));
+    const round = a.sync();
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+    expect([a.asked, server.copy, a.pastTables.line]).toEqual([1, null, null]);
+    go();
+    await round;
+    // Once before putting together, and once before locking.
+    expect(a.asked).toBe(2);
+  });
+
+  it("gives up after a few tries when others are always quicker, with nothing lost", async () => {
+    const { a } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    a.remote.store = async () => "conflict";
+    await expect(a.sync()).rejects.toThrow(/busy/);
+    expect([a.ids, a.xp]).toEqual([["r1"], 5]);
+  });
+});
+
+describe("many devices, a bad network, and a long time", () => {
+  /** Plays out one story from a seed and checks that every device ends with exactly what was done. */
+  async function story(seed: string) {
+    const random = createRng(seed);
+    const rng = () => random.next();
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+    const server = new Server();
+    const devices = ["a", "b", "c"].map((name) => new Device(name, server));
+    // They meet before anyone practises, so all points have one common past.
+    for (const d of devices) await d.sync();
+
+    const made = new Map<string, { day: string; ms: number }>();
+    let points = 0;
+    let presses = 0;
+    let n = 0;
+    for (const d of devices) {
+      d.fault = () => {
+        const x = rng();
+        return x < 0.12 ? "down" : x < 0.24 ? "answer lost" : "none";
+      };
+    }
+    const running: Promise<unknown>[] = [];
+    for (let step = 0; step < 120; step++) {
+      const d = pick(devices);
+      const what = rng();
+      if (what < 0.45) {
+        const id = `r${++n}`;
+        const [day, ms, xp] = [pick(DAYS), 1000 + Math.floor(rng() * 9000), Math.floor(rng() * 50)];
+        d.run(id, day, ms, xp);
+        made.set(id, { day, ms });
+        points += xp;
+        presses += 3;
+      } else if (what < 0.52 && d.ids.length > 0) {
+        const id = pick(d.ids);
+        d.delete(id);
+        made.delete(id);
+      } else if (!busy.has(d)) {
+        // Not waited for: rounds of different devices run through each other, and through practice.
+        busy.add(d);
+        running.push(d.sync().catch(() => undefined).finally(() => busy.delete(d)));
+      }
+      for (let i = Math.floor(rng() * 6); i > 0; i--) await Promise.resolve();
+    }
+    await Promise.all(running);
+    for (const d of devices) d.fault = () => "none";
+    for (let i = 0; i < 2; i++) for (const d of devices) await d.sync();
+
+    const [first] = devices;
+    for (const d of devices) {
+      expect(d.ids, `${seed} ${d.device} results`).toEqual([...made.keys()].sort());
+      expect(d.xp, `${seed} ${d.device} points`).toBe(points);
+      expect((d.tables.keyStats as KeyStatRow[])[0]?.n ?? 0, `${seed} ${d.device} presses`).toBe(presses);
+      for (const day of DAYS) {
+        const mine = [...made.values()].filter((r) => r.day === day);
+        const row = (d.tables.days as DayRow[]).find((x) => x.day === day);
+        expect([row?.runs ?? 0, row?.activeMs ?? 0], `${seed} ${d.device} ${day}`).toEqual([mine.length, mine.reduce((s, r) => s + r.ms, 0)]);
+      }
+      expect(sameTables(d.tables, first.tables), `${seed} ${d.device} same`).toBe(true);
+    }
+  }
+  const busy = new Set<Device>();
+
+  it("ends with every device holding exactly what was done, in 300 different stories", async () => {
+    for (let i = 0; i < 300; i++) {
+      busy.clear();
+      await story(`story ${i}`);
+    }
+  }, 60_000);
+});
+
+describe("readSnapshot", () => {
+  const good = { app: "typid-sync", version: 1, savedAt: NOON, rev: "a1", line: "l", turn: 3, seen: { a: "a1" }, tables: {}, progress: {} };
+
+  it("leaves out rows that would break a page, and then deletes nothing for lacking them", () => {
+    const { a, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    a.run("r2", DAYS[2], 1000, 5);
+    const [ok, bad] = a.tables.results as ResultRow[];
+    const read = readSnapshot({ ...good, tables: { results: [ok, { ...bad, chars: "no", wpm: "fast" }, null], days: [{ day: 5 }], texts: "x" } });
+    expect((read.tables.results as ResultRow[]).map((r) => r.id)).toEqual(["r1"]);
+    expect(read.sound).toBe(false);
+    expect(readSnapshot({ ...good, tables: a.tables }).sound).toBe(true);
+
+    const past: Past<Tables> = { line: "l", turn: 2, known: "a1", base: a.tables, sent: null };
+    const { merged } = joinTables(past, a.tables, read, { rev: "a2", device: "a", line: "x", spare: "s" });
+    expect((merged.results as ResultRow[]).map((r) => r.id).sort()).toEqual(["r1", "r2"]);
+    expect(server.copy).toBeNull();
+  });
+
+
+  it("fills in progress that is missing parts, and drops what it does not know", () => {
+    expect(readSnapshot({ ...good, progress: { xp: 5, units: "no" }, extra: 1 })).toMatchObject({ rev: "a1", seen: { a: "a1" }, progress: { xp: 5, units: {} } });
+  });
+
+  it("refuses a copy from a newer version, and something that is not a copy", () => {
+    expect(() => readSnapshot({ ...good, version: 2 })).toThrow(/newer/);
+    for (const bad of [null, [], {}, { ...good, app: "typid" }, { ...good, tables: [] }, { ...good, rev: 5 }, { ...good, turn: "9" }]) expect(() => readSnapshot(bad)).toThrow(/not a copy/);
+  });
+});

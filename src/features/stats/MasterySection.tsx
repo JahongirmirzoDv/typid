@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { Component, type ReactNode } from "react";
+import { useSyncStatus } from "@/features/sync/status";
 import { LINKS } from "./links";
 import { CardLink, Section } from "./Section";
 
@@ -39,6 +40,8 @@ class MapBoundary extends Component<{ children: ReactNode }, { broken: boolean }
 
 /** The mastery map: three lights for every key. */
 export function MasterySection() {
+  // The map reads what is known about the keys once. When syncing brought something in, it starts afresh.
+  const arrived = useSyncStatus((s) => s.arrived);
   return (
     <Section
       id="mastery"
@@ -46,7 +49,7 @@ export function MasterySection() {
       lead="Do you really know each key? Three lights say so: where it is, which finger presses it, and typing it without looking."
     >
       <MapBoundary>
-        <MasteryMap />
+        <MasteryMap key={arrived} />
       </MapBoundary>
     </Section>
   );

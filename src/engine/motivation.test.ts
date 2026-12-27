@@ -100,6 +100,15 @@ describe("levelFor", () => {
     expect(levelFor(Number.NaN)).toEqual({ level: 1, into: 0, needed: 100 });
   });
 
+  // Past about 1e33 points a level more or less is lost in rounding, and a loop that counts levels never ends.
+  it("ends for any number of points, however absurd", () => {
+    // n × (n − 1) ≤ 1e9 / 50 = 20 000 000 gives n = 4472: 4472 × 4471 = 19 994 312, and 4473 × 4472 = 20 003 256.
+    // Level 4472 starts at 50 × 19 994 312 = 999 715 600, so 1e9 is 284 400 into it, and it takes 447 200.
+    const most = { level: 4472, into: 284_400, needed: 447_200 };
+    expect(levelFor(1e9)).toEqual(most);
+    for (const xp of [1e9 + 1, 1e35, 1e300, Number.MAX_VALUE]) expect(levelFor(xp)).toEqual(most);
+  });
+
   it("agrees with xpForLevel", () => {
     expect(xpForLevel(1)).toBe(0);
     expect(xpForLevel(2)).toBe(100);

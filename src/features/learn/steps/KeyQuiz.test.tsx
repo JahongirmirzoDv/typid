@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useUi } from "@/store/ui";
 import { KeyQuiz, QuizSummary, type FirstTry, type Question } from "./KeyQuiz";
 import { keyDown, learner, notices, openStage, type Stage } from "./testing";
 
@@ -209,5 +210,15 @@ describe("the summary of a round of keys", () => {
     const fingers: FirstTry[] = [{ kind: "finger", key: "f", correct: true, ms: 9000 }];
     stage.show(<QuizSummary first={fingers} what="fingers" />);
     expect(stage.text()).not.toContain("3 seconds");
+  });
+});
+
+describe("while the quiz is on", () => {
+  it("says that hands are busy, because answers are timed, and that they are free again when it is left", () => {
+    expect(useUi.getState().handsOn).toBe(false);
+    quiz([PLACE_F]);
+    expect(useUi.getState().handsOn).toBe(true);
+    stage.show(null);
+    expect(useUi.getState().handsOn).toBe(false);
   });
 });

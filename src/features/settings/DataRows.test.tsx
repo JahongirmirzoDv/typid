@@ -27,8 +27,8 @@ describe("the note on where the data is kept", () => {
   });
 
   it("still says where the data is, that it stays behind, and that a browser can clear it", () => {
-    expect(text).toContain("Your settings, your progress and your history are saved in this browser and nowhere else.");
-    expect(text).toContain("They do not follow you to another browser or device.");
+    expect(text).toContain("Your settings, your progress and your history are saved in this browser.");
+    expect(text).toContain("They do not follow you to another browser or device unless you turn on syncing below.");
     expect(text).toContain("Browsers can clear saved data:");
     expect(text).toContain("A backup file is the sure way to keep it.");
   });

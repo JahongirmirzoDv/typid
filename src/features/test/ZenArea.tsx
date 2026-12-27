@@ -11,6 +11,15 @@ export type ZenResult = ReturnType<typeof zenRun>;
 
 const LIVE_EVERY_MS = 250;
 
+/** A pause this long means the learner has stopped typing for now. */
+const IDLE_MS = 2000;
+
+/** The learner stopped typing: the page comes back, and work that waited may go on. */
+function handsFree(): void {
+  useUi.getState().setTyping(false);
+  useUi.getState().setHandsOn(false);
+}
+
 /**
  * Zen mode: no text to copy, just a place to type. The box is a plain text
  * field the browser handles itself; this component only notes how long the
@@ -33,20 +42,24 @@ export function ZenArea({
 
   useEffect(() => {
     boxRef.current?.focus({ preventScroll: true });
-    return () => useUi.getState().setTyping(false);
+    return handsFree;
   }, []);
 
   // While typing, refresh the counters a few times a second rather than on every key.
   useEffect(() => {
     if (!started) return;
-    const timer = window.setInterval(() => setLive(zenLive(samples.current, performance.now())), LIVE_EVERY_MS);
+    const timer = window.setInterval(() => {
+      const now = performance.now();
+      setLive(zenLive(samples.current, now));
+      if (now - (samples.current.at(-1)?.t ?? 0) > IDLE_MS) useUi.getState().setHandsOn(false);
+    }, LIVE_EVERY_MS);
     return () => window.clearInterval(timer);
   }, [started]);
 
   const finish = () => {
     if (done.current || samples.current.length === 0) return;
     done.current = true;
-    useUi.getState().setTyping(false);
+    handsFree();
     onFinish(zenRun(samples.current));
   };
 
@@ -58,6 +71,7 @@ export function ZenArea({
     el.style.height = "auto";
     el.style.height = `${el.scrollHeight}px`;
     if (!started) setStarted(true);
+    useUi.getState().setHandsOn(true);
     if (getSettings().focusMode) useUi.getState().setTyping(true);
   };
 
@@ -87,7 +101,7 @@ export function ZenArea({
           autoCorrect="off"
           spellCheck={false}
           onInput={onInput}
-          onBlur={() => useUi.getState().setTyping(false)}
+          onBlur={handsFree}
           onPaste={(e) => e.preventDefault()}
           onDrop={(e) => e.preventDefault()}
           onKeyDown={(e) => {

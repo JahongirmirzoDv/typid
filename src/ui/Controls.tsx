@@ -91,6 +91,8 @@ export function Dialog({
   wide?: boolean;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
+  /** The last press began on the backdrop, not in the dialog. */
+  const pressedBeside = useRef(false);
   const titleId = useId();
 
   useEffect(() => {
@@ -105,9 +107,13 @@ export function Dialog({
       ref={ref}
       aria-labelledby={titleId}
       onClose={onClose}
+      // A press on the backdrop lands on the dialog element itself. So does a click that began on text in the
+      // dialog and ended beside it, which is how people select text: that one must not close it.
+      onPointerDown={(e) => {
+        pressedBeside.current = e.target === ref.current;
+      }}
       onClick={(e) => {
-        // A click on the backdrop lands on the dialog element itself.
-        if (e.target === ref.current) onClose();
+        if (e.target === ref.current && pressedBeside.current) onClose();
       }}
       className={`m-auto w-[calc(100%-2rem)] rounded-theme border border-line bg-bg p-0 text-text backdrop:bg-black/60 ${
         wide ? "max-w-3xl" : "max-w-lg"

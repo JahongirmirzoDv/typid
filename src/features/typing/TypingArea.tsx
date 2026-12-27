@@ -62,6 +62,8 @@ export interface TypingAreaProps {
 
 const LIVE_EVERY_MS = 250;
 const TICK_MS = 100;
+/** With no key for this long the learner has stopped, and their hands are free. */
+const HANDS_OFF_MS = 2000;
 /** The textarea always holds this, so a backspace always has something to delete. */
 const SENTINEL = " ";
 
@@ -133,6 +135,7 @@ export function TypingArea({
 
     let ticker: number | null = null;
     let lastLive = 0;
+    let lastKeyAt = 0;
     let done = false;
     let lastCode: string | undefined;
     let shift: "left" | "right" | undefined;
@@ -162,12 +165,20 @@ export function TypingArea({
       ticker = null;
     };
 
+    /** A key of the run was pressed. The ticker, which runs from the first one, notices when no more come. */
+    const handsOn = () => {
+      lastKeyAt = now();
+      useUi.getState().setHandsOn(true);
+    };
+    const handsOff = () => useUi.getState().setHandsOn(false);
+
     const finish = () => {
       if (done) return;
       done = true;
       stopTicker();
       host.dataset.state = "finished";
       useUi.getState().setTyping(false);
+      handsOff();
       const record = session.record();
       cb.current.onLive?.(liveOf(session, record.endedAt ?? now()));
       cb.current.onFinish({ record, stats: computeStats(record), failed: session.status === "failed" });
@@ -177,6 +188,7 @@ export function TypingArea({
       const t = now();
       const u = session.tick(t);
       if (u.ended) return finish();
+      if (t - lastKeyAt >= HANDS_OFF_MS) handsOff();
       if (cb.current.onLive && t - lastLive >= LIVE_EVERY_MS) {
         lastLive = t;
         cb.current.onLive(liveOf(session, t));
@@ -190,6 +202,7 @@ export function TypingArea({
         ticker = window.setInterval(tick, TICK_MS);
         cb.current.onStart?.();
       }
+      handsOn();
       if (cb.current.focusMode ?? getSettings().focusMode) useUi.getState().setTyping(true);
       surface.update(u);
       const last = session.log.at(-1);
@@ -221,6 +234,7 @@ export function TypingArea({
       if (done) return;
       const u = session.backspace(now(), word);
       if (!u.accepted) return;
+      handsOn();
       surface.update(u);
       cb.current.onErase?.(session.expected());
     };
@@ -341,6 +355,7 @@ export function TypingArea({
       held.left = held.right = false;
       shift = undefined;
       useUi.getState().setTyping(false);
+      handsOff();
       // Wait a moment: focus often returns straight away (Tab to restart, a click on the text).
       blurTimer = window.setTimeout(() => setFocused(false), 600);
     };
@@ -391,6 +406,7 @@ export function TypingArea({
       host.removeEventListener("mousedown", onHostMouseDown);
       window.removeEventListener("keydown", onWindowKeyDown);
       useUi.getState().setTyping(false);
+      handsOff();
       surface.destroy();
       surfaceRef.current = null;
     };

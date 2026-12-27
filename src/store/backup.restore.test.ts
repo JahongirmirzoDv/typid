@@ -13,7 +13,8 @@ vi.stubGlobal("localStorage", {
 const { useProgress } = await import("./progress");
 const { useSettings } = await import("./settings");
 const { createBackup, eraseEverything, parseBackup, restoreBackup } = await import("./backup");
-const { db, wipeData } = await import("./db");
+const { db, joinData, wipeData } = await import("./db");
+const { readSync, startSync, stopSync, updateSync } = await import("./syncState");
 
 const NOW = Date.UTC(2026, 11, 26, 12);
 
@@ -103,5 +104,37 @@ describe("restoreBackup", () => {
 
     await restoreBackup(fileWith({ progress: { xp: 10 } }));
     expect(useProgress.getState().lastBackupAt).toBeNull();
+  });
+});
+
+describe("a damaged or hostile backup file", () => {
+  it("brings back what is whole, and leaves out rows that would break a page", async () => {
+    const bad = [{ ...result("a", 40), chars: "no" }, { ...result("b", 40), wpm: null }, null, 7];
+    await restoreBackup(fileWith({ data: { version: 1, tables: { results: [result("ok", 41), ...bad], days: "no", strange: [{ id: 1 }] } } }));
+    expect((await db().results.toArray()).map((r) => r.id)).toEqual(["ok"]);
+    expect(await db().days.count()).toBe(0);
+  });
+});
+
+describe("with sync turned on", () => {
+  const CODE = "0123456789ABCDEFGHJK0000";
+  const past = () => joinData((_mine, value) => ({ put: {}, drop: {}, past: value, result: value }));
+  beforeEach(async () => {
+    stopSync();
+    startSync(CODE);
+    updateSync({ past: { line: "l", turn: 1, known: null, base: null, sent: null }, version: "7", dirty: false });
+    await joinData(() => ({ put: {}, drop: {}, past: "in common", result: null }));
+  });
+
+  it("a restored backup starts with no past, so nothing it lacks is taken for deleted", async () => {
+    await restoreBackup(fileWith({ exportedAt: NOW, data: { version: 1, tables: {} } }));
+    expect(readSync()).toMatchObject({ code: CODE, past: null, version: null, dirty: true });
+    expect(await past()).toBeUndefined();
+  });
+
+  it("erasing everything turns sync off first, so the other devices keep what they have", async () => {
+    await eraseEverything();
+    expect(readSync()).toBeNull();
+    expect(await past()).toBeUndefined();
   });
 });

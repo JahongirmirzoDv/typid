@@ -2,6 +2,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useUi } from "@/store/ui";
 import { ZenArea } from "./ZenArea";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -62,5 +63,33 @@ describe("ZenArea", () => {
 
     const finish = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes("Finish"));
     expect(finish).toBeDefined();
+  });
+});
+
+describe("ZenArea: busy hands", () => {
+  const busy = () => useUi.getState().handsOn;
+
+  it("are reported from the first key, and not two seconds after the last", () => {
+    vi.useFakeTimers();
+    act(() => root.render(<ZenArea onFinish={onFinish} onRestart={onRestart} showWpm />));
+    expect(busy()).toBe(false);
+    typeText("a");
+    expect(busy()).toBe(true);
+    act(() => void vi.advanceTimersByTime(1500));
+    expect(busy()).toBe(true);
+    act(() => void vi.advanceTimersByTime(1000));
+    expect(busy()).toBe(false);
+    typeText("ab");
+    expect(busy()).toBe(true);
+    act(() => box().dispatchEvent(new FocusEvent("focusout", { bubbles: true })));
+    expect(busy()).toBe(false);
+    vi.useRealTimers();
+  });
+
+  it("are free when the run is finished or left", () => {
+    act(() => root.render(<ZenArea onFinish={onFinish} onRestart={onRestart} showWpm />));
+    typeText("a");
+    act(() => root.render(null));
+    expect(busy()).toBe(false);
   });
 });

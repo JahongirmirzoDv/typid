@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { MAX_FREEZES, XP_LIMIT, dayDiff } from "@/engine/motivation";
 import { safeStorage } from "./storage";
 
 /** How the learner described themselves on the first visit. */
@@ -107,28 +108,98 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v);
 }
 
-/** Keeps only known keys of the right shape and fills the rest from a fresh start. */
+/** The most a saved number can be. Anything above comes from a damaged or made-up copy. */
+const MOST = {
+  wpm: 1000,
+  accuracy: 100,
+  attempts: 1e6,
+  /** A hundred years of days. */
+  streak: 36_500,
+  /** The last moment a browser can write as a date. */
+  time: 8.64e15,
+  /** Characters in the name on the certificate; its field takes 60. */
+  name: 80,
+} as const;
+
+/** A number from 0 to `most`: a larger one is brought down to it. `fallback` for a negative one, or something that is not a number. */
+function upTo<T>(most: number, v: unknown, fallback: T): number | T {
+  return typeof v === "number" && Number.isFinite(v) && v >= 0 ? Math.min(v, most) : fallback;
+}
+
+/** A moment in epoch ms. One that is no date at all is not brought down but left out. */
+function timeOf<T>(v: unknown, fallback: T): number | T {
+  return typeof v === "number" && v >= 0 && v <= MOST.time ? v : fallback;
+}
+
+/** The entries of a saved map that `read` makes something of. */
+function mapOf<T>(v: unknown, read: (value: unknown) => T | null): Record<string, T> {
+  const out: Record<string, T> = {};
+  if (!isRecord(v)) return out;
+  for (const [id, value] of Object.entries(v)) {
+    // "__proto__", "constructor" and the like mean something to every object, and are no id of ours.
+    if (id in Object.prototype) continue;
+    const entry = read(value);
+    if (entry !== null) out[id] = entry;
+  }
+  return out;
+}
+
+function unitOf(v: unknown): UnitProgress | null {
+  if (!isRecord(v)) return null;
+  return {
+    stars: Math.floor(upTo(3, v.stars, 0)) as UnitProgress["stars"],
+    checkPassed: v.checkPassed === true,
+    bestAccuracy: upTo(MOST.accuracy, v.bestAccuracy, 0),
+    bestWpm: upTo(MOST.wpm, v.bestWpm, 0),
+    attempts: upTo(MOST.attempts, v.attempts, 0),
+    completedAt: timeOf(v.completedAt, null),
+  };
+}
+
+function lessonOf(v: unknown): LessonProgress | null {
+  if (!isRecord(v)) return null;
+  return {
+    done: v.done === true,
+    accuracy: upTo(MOST.accuracy, v.accuracy, 0),
+    wpm: upTo(MOST.wpm, v.wpm, 0),
+    at: timeOf(v.at, 0),
+  };
+}
+
+/** The name, no longer than it may be, and not cut through the middle of a character. */
+function nameOf(v: unknown): string {
+  if (typeof v !== "string") return "";
+  return v.length <= MOST.name ? v : v.slice(0, MOST.name).replace(/[\uD800-\uDBFF]$/, "");
+}
+
+/**
+ * Makes saved progress safe to use, whatever it holds: it may come from an
+ * older version, a backup file someone edited, or another device. Only known
+ * keys of the right shape stay, and numbers only within what they can be. What
+ * is missing is filled in as at a fresh start, so nothing else is lost by it.
+ */
 export function sanitizeProgress(input: unknown): Progress {
   const src = isRecord(input) ? input : {};
-  const num = (v: unknown, fallback: number | null) => (typeof v === "number" && Number.isFinite(v) ? v : fallback);
   const streak = isRecord(src.streak) ? src.streak : {};
+  const { lastDay } = streak;
   return {
     profile: PROFILES.includes(src.profile as Profile) ? (src.profile as Profile) : null,
-    onboardedAt: num(src.onboardedAt, null),
-    placementWpm: num(src.placementWpm, null),
-    units: isRecord(src.units) ? (src.units as Progress["units"]) : {},
-    lessons: isRecord(src.lessons) ? (src.lessons as Progress["lessons"]) : {},
-    xp: num(src.xp, 0) ?? 0,
+    onboardedAt: timeOf(src.onboardedAt, null),
+    placementWpm: upTo(MOST.wpm, src.placementWpm, null),
+    units: mapOf(src.units, unitOf),
+    lessons: mapOf(src.lessons, lessonOf),
+    xp: upTo(XP_LIMIT, src.xp, 0),
     streak: {
-      current: num(streak.current, 0) ?? 0,
-      best: num(streak.best, 0) ?? 0,
-      lastDay: typeof streak.lastDay === "string" ? streak.lastDay : null,
-      freezes: num(streak.freezes, 0) ?? 0,
+      current: upTo(MOST.streak, streak.current, 0),
+      best: upTo(MOST.streak, streak.best, 0),
+      // Something that is not a day is no number of days away from itself.
+      lastDay: typeof lastDay === "string" && dayDiff(lastDay, lastDay) === 0 ? lastDay : null,
+      freezes: upTo(MAX_FREEZES, streak.freezes, 0),
     },
-    badges: isRecord(src.badges) ? (src.badges as Progress["badges"]) : {},
-    firstSeenAt: num(src.firstSeenAt, null),
-    lastBackupAt: num(src.lastBackupAt, null),
-    certificateName: typeof src.certificateName === "string" ? src.certificateName : "",
+    badges: mapOf(src.badges, (at) => timeOf(at, null)),
+    firstSeenAt: timeOf(src.firstSeenAt, null),
+    lastBackupAt: timeOf(src.lastBackupAt, null),
+    certificateName: nameOf(src.certificateName),
   };
 }
 

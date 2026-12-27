@@ -24,6 +24,8 @@ export const XP_COURSE_BONUS = 1.2;
 export const XP_FAILED_SHARE = 0.5;
 /** The first level costs this much XP; each later level costs this much more than the one before. */
 export const XP_LEVEL_STEP = 100;
+/** The most XP that is counted: more than a lifetime of typing gives (2 XP a second, day and night, for 15 years). */
+export const XP_LIMIT = 1e9;
 
 /** Days of streak that earn one freeze. */
 export const FREEZE_EVERY_DAYS = 7;
@@ -73,9 +75,11 @@ export function xpForLevel(level: number): number {
 /**
  * The level reached with `xp` in total, and how far into it the learner is.
  * Level n takes 100 × n XP, so each level costs 100 more than the last.
+ * Points above `XP_LIMIT` are not counted: with a number so large that adding
+ * 1 to the level changes nothing, the loops below would never end.
  */
 export function levelFor(xp: number): LevelInfo {
-  const total = Number.isFinite(xp) && xp > 0 ? Math.floor(xp) : 0;
+  const total = Number.isFinite(xp) && xp > 0 ? Math.floor(Math.min(xp, XP_LIMIT)) : 0;
   // Largest n with 50·n·(n − 1) ≤ total, from the quadratic formula; the two
   // loops correct any rounding in the square root.
   let level = Math.max(1, Math.floor((1 + Math.sqrt(1 + (8 * total) / XP_LEVEL_STEP)) / 2));

@@ -147,12 +147,14 @@ export function AboutPage() {
       <ProseSection title="Where your progress is kept">
         <p>
           Because there are no accounts, your settings, your progress and your history are saved in your own browser,
-          on this device. Nothing is sent anywhere.
+          on this device.
         </p>
         <p>
-          That has a price. Your progress does not follow you to another device by itself, and a browser can clear
-          what it has saved. Download a backup file from the <TextLink href="/settings/">settings</TextLink> now and
-          then. You can restore it in any browser. The <TextLink href="/privacy/">privacy page</TextLink> explains
+          That has a price. A browser can clear what it has saved, and your progress does not follow you to another
+          device by itself. If you use more than one, turn on syncing in the{" "}
+          <TextLink href="/settings/#settings-data">settings</TextLink>. You get a secret code that joins your devices,
+          and your progress is locked before it is sent. If you use only one, download a backup file there now and then.
+          You can restore it in any browser. The <TextLink href="/privacy/">privacy page</TextLink> explains
           exactly what is saved.
         </p>
       </ProseSection>

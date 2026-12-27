@@ -251,8 +251,11 @@ export const ROWS: readonly SettingRow[] = [
   ),
 
   // ------------------------------------------------------------------ data
-  custom("storage", "data", "Where your data is kept", "In this browser, on this device. Nothing is sent anywhere.", {
+  custom("storage", "data", "Where your data is kept", "In this browser, on this device. Only syncing, if you turn it on, sends a copy.", {
     keywords: "privacy stored saved local",
+  }),
+  custom("sync", "data", "Sync your devices", "Keep the same progress on your laptop, tablet and phone. No account needed.", {
+    keywords: "synchronise sync cloud phone tablet laptop devices code share account",
   }),
   custom("backup", "data", "Download a backup", "One file with your settings, progress and history.", {
     keywords: "export save file",

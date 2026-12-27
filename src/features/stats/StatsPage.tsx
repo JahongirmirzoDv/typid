@@ -31,7 +31,7 @@ const SECTIONS: readonly (readonly [id: string, label: string])[] = [
 ];
 
 /**
- * The statistics page. Everything stored is read once, after hydration, by
+ * The statistics page. Everything stored is read after hydration, and again when syncing brought something in, by
  * `useStatsData`; until then (and in the prerendered page) every section shows
  * what a new visitor sees.
  */
@@ -42,7 +42,7 @@ export function StatsPage() {
     <div className="pb-16">
       <PageHeader
         title="Stats"
-        lead="How fast and how accurate you are, which keys and fingers need work, and how often you practise. Everything stays in this browser."
+        lead="How fast and how accurate you are, which keys and fingers need work, and how often you practise. Everything here is worked out in this browser."
       />
 
       <nav aria-label="Sections of this page" className="mb-6">

@@ -184,7 +184,7 @@ export function planSession(input: PlanInput): Plan {
 
 // ------------------------------------------------------------ the day's record
 
-/** The key the day's record is saved under (`setValue` in src/store/db.ts). */
+/** The key the day's record is saved under (`updateValue` in src/store/db.ts). */
 export function stateKey(day: string): string {
   return `today.${day}`;
 }

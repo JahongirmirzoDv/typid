@@ -12,10 +12,11 @@ import { TypingSession } from "@/engine/session";
 import { computeStats } from "@/engine/stats";
 import type { Token } from "@/engine/types";
 import { completeRun } from "@/features/progress/complete";
-import { wipeData } from "@/store/db";
+import { getValue, localDay, updateValue, wipeData } from "@/store/db";
 import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { MODE_IDS, SLOW_MISSED_RESULT, defaultOptions } from "./catalog";
+import { DAILY_KEY, dayBefore, type DailyLog } from "./daily";
 import { MODES, getMode } from "./modes";
 import { PracticePlayer, TEXT_KIND, countsMissedWords } from "./PracticePlayer";
 import type { Plan, Run, RunExtras } from "./Runner";
@@ -296,6 +297,47 @@ describe("PracticePlayer: recording a finished run", () => {
     await press("finish");
     expect(saved).toHaveBeenCalledTimes(2);
     expect(lastSave()).toMatchObject({ mode: SLOW_MISSED_RESULT, missedWords: true });
+  });
+});
+
+describe("PracticePlayer: the daily challenge", () => {
+  const today = localDay(Date.now());
+  const elsewhere = (wpm: number) => ({ wpm, accuracy: 97, at: 5 });
+  /** A round of syncing stores a day played on another device, at the very moment the run ends here. */
+  const finishAsItArrives = async (day: string, result: ReturnType<typeof elsewhere>) => {
+    const button = host.querySelector<HTMLButtonElement>('[data-do="finish"]');
+    expect(button).toBeTruthy();
+    act(() => button!.click());
+    await updateValue(DAILY_KEY, (old) => ({ ...(old as DailyLog | undefined), [day]: result }), 5);
+    await settle();
+  };
+  const log = () => getValue<DailyLog>(DAILY_KEY);
+
+  it("keeps the first finished try of the day", async () => {
+    await open("daily");
+    await press("finish");
+    const first = (await log())?.[today];
+    expect(first?.accuracy).toBe(100);
+    act(() => root.unmount());
+    root = createRoot(host);
+    await open("daily");
+    await press("finish");
+    expect(await log()).toEqual({ [today]: first });
+  });
+
+  it("loses no day that another device played", async () => {
+    await open("daily");
+    await finishAsItArrives(dayBefore(today), elsewhere(50));
+    const days = await log();
+    expect(Object.keys(days ?? {}).sort()).toEqual([dayBefore(today), today]);
+    expect(days?.[dayBefore(today)]).toEqual(elsewhere(50));
+  });
+
+  it("does not count today a second time when it was played on another device while the page was open", async () => {
+    await open("daily");
+    await updateValue(DAILY_KEY, () => ({ [today]: elsewhere(61) }), 5);
+    await press("finish");
+    expect(await log()).toEqual({ [today]: elsewhere(61) });
   });
 });
 

@@ -6,6 +6,7 @@ import { session, type } from "@/engine/testing";
 import {
   addDayXp,
   bestResult,
+  clearPast,
   db,
   deleteResult,
   exportData,
@@ -14,7 +15,9 @@ import {
   getKnowledge,
   getMissedWords,
   getPairStats,
+  getValue,
   importData,
+  joinData,
   learnFromRun,
   listTexts,
   localDay,
@@ -26,6 +29,7 @@ import {
   saveText,
   topScores,
   updateKnowledge,
+  updateValue,
   wipeData,
 } from "./db";
 
@@ -421,5 +425,82 @@ describe("learnFluencyFromRun", () => {
     await learnFluencyFromRun(run.record, "qwerty", NOON);
     const [a] = await getKnowledge("qwerty");
     expect(a.fluency.recent).toEqual([false]);
+  });
+});
+
+describe("joinData", () => {
+  const nothing = { put: {}, drop: {}, past: "p1" };
+
+  it("shows everything stored, and what was remembered the last time", async () => {
+    await saveRun({ kind: "test", mode: "time-30", stats: finishedRun("cat", "cat").stats, at: NOON });
+    const first = await joinData((mine, past) => ({ ...nothing, result: [mine.results?.length, past] }));
+    expect(first).toEqual([1, undefined]);
+    expect(await joinData((_mine, past) => ({ ...nothing, result: past }))).toBe("p1");
+  });
+
+  it("writes and removes rows, in tables with one key and with two", async () => {
+    const row = await saveRun({ kind: "test", mode: "time-30", stats: finishedRun("cat", "cat").stats, at: NOON });
+    await learnFromRun(finishedRun("cat", "cat").record, finishedRun("cat", "cat").stats, "qwerty", NOON);
+    await joinData(() => ({
+      put: { results: [{ ...row, id: "new" }] },
+      drop: { results: [row.id], keyStats: [["qwerty", "a"]] },
+      past: null,
+      result: null,
+    }));
+    expect((await recentResults({})).map((r) => r.id)).toEqual(["new"]);
+    expect(Object.keys(await getKeyStats("qwerty")).sort()).toEqual(["c", "t"]);
+  });
+
+  it("changes nothing at all when the work in the middle fails", async () => {
+    await joinData(() => ({ ...nothing, result: null }));
+    await expect(joinData(() => { throw new Error("no"); })).rejects.toThrow("no");
+    await expect(joinData(() => ({ put: { days: [{ day: "2026-12-26" }], results: [{ noId: 1 }] }, drop: {}, past: "p2", result: null }))).rejects.toThrow();
+    expect(await getDays()).toEqual([]);
+    expect(await joinData((_mine, past) => ({ ...nothing, result: past }))).toBe("p1");
+  });
+
+  it("forgets what it remembered when a backup is put in its place or everything is erased", async () => {
+    for (const clear of [() => importData({ version: 1, tables: {} }), () => wipeData()]) {
+      await joinData(() => ({ ...nothing, result: null }));
+      await clear();
+      expect(await joinData((_mine, past) => ({ ...nothing, result: past }))).toBeUndefined();
+    }
+  });
+
+  it("is no part of a backup", async () => {
+    await joinData(() => ({ ...nothing, past: { secret: 1 }, result: null }));
+    expect(JSON.stringify(await exportData())).not.toContain("secret");
+  });
+});
+
+describe("updateValue", () => {
+  it("changes a stored value from what it is at that moment, however many changes come at once", async () => {
+    await Promise.all(Array.from({ length: 20 }, (_, i) => updateValue<number>("n", (old) => (typeof old === "number" ? old : 0) + 1, i)));
+    expect(await getValue("n")).toBe(20);
+  });
+
+  it("gives what is stored afterwards, and writes nothing when there is nothing to change", async () => {
+    expect(await updateValue("list", () => [1], 5)).toEqual([1]);
+    expect(await updateValue("list", () => undefined, 9)).toEqual([1]);
+    expect((await db().kv.get("list"))?.updatedAt).toBe(5);
+  });
+
+  it("does not run through a round of syncing", async () => {
+    await updateValue("totals", () => 10, 1);
+    const [, after] = await Promise.all([
+      joinData(() => ({ put: { kv: [{ key: "totals", value: 500, updatedAt: 2 }] }, drop: {}, past: null, result: null })),
+      updateValue<number>("totals", (old) => (old as number) + 1, 3),
+    ]);
+    expect(after).toBe(501);
+  });
+});
+
+describe("clearPast", () => {
+  it("forgets what this device had in common with the others, and nothing else", async () => {
+    const row = await saveRun({ kind: "test", mode: "time-30", stats: finishedRun("cat", "cat").stats, at: NOON });
+    await joinData(() => ({ put: {}, drop: {}, past: { texts: "secret diary" }, result: null }));
+    await clearPast();
+    expect(await db().sync.count()).toBe(0);
+    expect((await recentResults({})).map((r) => r.id)).toEqual([row.id]);
   });
 });

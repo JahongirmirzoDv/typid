@@ -25,6 +25,10 @@ vi.mock("@/features/settings/BackupReminder", async () => {
 });
 vi.mock("@/features/shell/Offline", () => ({ OfflineSupport: () => null }));
 vi.mock("@/features/shell/PaletteMount", () => ({ PaletteMount: () => null }));
+vi.mock("@/features/sync/SyncMount", async () => {
+  const { createElement } = await import("react");
+  return { SyncMount: () => createElement("i", { "data-part": "sync" }) };
+});
 vi.mock("@/features/shell/StoreHydrator", () => ({ StoreHydrator: () => null }));
 vi.mock("@/ui/toast", () => ({ Toaster: () => null }));
 
@@ -91,6 +95,10 @@ describe("the browser's theme colour", () => {
 describe("the page shell", () => {
   const page = new DOMParser().parseFromString(`<!doctype html>${html}`, "text/html");
   const part = (name: string) => page.querySelector(`[data-part="${name}"]`);
+
+  it("syncs on every page, for learners who turned it on", () => {
+    expect(html).toContain('data-part="sync"');
+  });
 
   it("shows the backup reminder on every page, straight under the header", () => {
     expect(part("header")).not.toBeNull();

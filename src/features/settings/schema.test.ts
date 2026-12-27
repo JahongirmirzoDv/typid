@@ -106,7 +106,7 @@ describe("ROWS", () => {
   });
 
   it("has the data tools and the reset", () => {
-    expect(rowsIn("data").map((r) => r.id)).toEqual(["storage", "backup", "restore", "csv", "persist", "erase"]);
+    expect(rowsIn("data").map((r) => r.id)).toEqual(["storage", "sync", "backup", "restore", "csv", "persist", "erase"]);
     expect(rowsIn("reset").map((r) => r.id)).toEqual(["reset"]);
   });
 });

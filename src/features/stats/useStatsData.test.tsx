@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import { useToday } from "@/features/motivation/today";
+import { useSyncStatus } from "@/features/sync/engine";
 import { addDayXp, getDays, localDay, recentResults, saveRun, wipeData, type DayRow, type ResultRow } from "@/store/db";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
@@ -70,6 +71,15 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
 });
+
+/** Lets the database answer until `done`, or gives up. */
+async function until(done: () => boolean) {
+  for (let i = 0; i < 50 && !done(); i++) {
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 5));
+    });
+  }
+}
 
 describe("withDayChange", () => {
   const days: DayRow[] = [
@@ -167,5 +177,32 @@ describe("the stats page after a result is deleted", () => {
     expect(data.days).toEqual(before);
     expect(await getDays()).toEqual(before);
     expect(useToday.getState().activeMs).toBe(1200);
+  });
+});
+
+describe("the stats page while syncing brings something in", () => {
+  /** A round changed what is stored here. */
+  const arrive = () => act(async () => useSyncStatus.setState((s) => ({ arrived: s.arrived + 1 })));
+
+  it("shows the results that arrived from another device, without a blank page in between", async () => {
+    const today = localDay(Date.now());
+    await showPage();
+    expect(data.results).toEqual([]);
+    const theirs = await saveRun({ kind: "test", mode: "time-30", stats: stats("cat dog"), at: Date.now() - 1000, xp: 12 });
+    const seen: boolean[] = [];
+    await act(async () => root.render(<Page onData={(d) => { data = d; seen.push(d.ready); }} />));
+    await arrive();
+    await until(() => data.results.length > 0);
+    expect(data.results.map((r) => r.id)).toEqual([theirs.id]);
+    expect(data.days).toEqual([{ day: today, activeMs: 900, runs: 1, chars: 7, xp: 12 }]);
+    expect(seen).not.toContain(false);
+  });
+
+  it("reads nothing again when a round brought nothing", async () => {
+    await showPage();
+    const before = data.results;
+    await act(async () => useSyncStatus.setState({ working: true, syncedAt: Date.now() }));
+    await until(() => data.results !== before);
+    expect(data.results).toBe(before);
   });
 });

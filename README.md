@@ -6,7 +6,10 @@ blank keyboard, a daily session with timed reviews, a typing test, practice mode
 statistics.
 
 - No accounts, no ads, no tracking. Progress stays in the browser, with backup and restore.
-- A static site: the build writes plain files, and the pages make no requests to other sites.
+- Optional syncing between a learner's devices, with a secret code in place of an account. The copy
+  is encrypted in the browser, so the server cannot read it.
+- A static site: the build writes plain files, and the pages make no requests to other sites. One
+  small script (`worker/`) runs on the server, for syncing only.
 - English. The course teaches QWERTY; Dvorak, Colemak, Colemak-DH and Workman work in the test
   and in practice.
 
@@ -43,14 +46,17 @@ npm start            # serves out/ at http://127.0.0.1:4173 as a plain static ho
 npm run preview      # serves out/ at http://127.0.0.1:8787 as Cloudflare does
 ```
 
-`npm run preview` applies the same redirects, 404 page and headers as the published site, so it
-is the one to use before publishing.
+`npm run preview` applies the same redirects, 404 page and headers as the published site and runs
+the sync service with a local database, so it is the one to use before publishing. The end-to-end
+tests use it too.
 
 ## Publish
 
-The site is published on Cloudflare Workers as static files. No server code runs.
+The site is published on Cloudflare Workers: static files, and the sync service under `/api/` with
+a D1 database. Both fit Cloudflare's free plan.
 
-- `wrangler.jsonc`: which folder is served, and how unknown addresses are answered.
+- `wrangler.jsonc`: which folder is served, how unknown addresses are answered, and the database.
+- `worker/` and `migrations/`: the sync service and its one table.
 - `public/_headers`: the Content-Security-Policy and caching rules Cloudflare adds.
 - `.env.production`: the site's public address, `NEXT_PUBLIC_SITE_URL`. The sitemap and
   robots.txt are built from it.
@@ -59,6 +65,13 @@ Sign in once on the computer you publish from:
 
 ```bash
 npx wrangler login
+```
+
+Once for a new Cloudflare account, make the database and put the `database_id` it prints into
+`wrangler.jsonc`:
+
+```bash
+npx wrangler d1 create typid-sync
 ```
 
 Then, each time you want to publish:
@@ -79,6 +92,8 @@ again. The build prints a warning if the address is still the placeholder.
 | `src/content/` | Keys and fingers, layouts, the course, word lists, sentences, books, themes. |
 | `src/features/` | One folder per feature: lessons, recall, today, test, practice, games, stats, settings. |
 | `src/store/` | Settings, course progress, stored history, backup. |
+| `src/features/sync/` | Syncing: the code, encryption, merging. Start with the note at the top of `round.ts`. |
+| `worker/` | The sync service, the only code that runs on a server. |
 | `src/app/` | The pages. |
 | `e2e/` | End-to-end tests. |
 | `scripts/` | Word-list and quote builders, the service-worker stamp, the static preview server. |

@@ -11,7 +11,7 @@ import { CALM, useFocusSoon } from "@/features/learn/steps/shared";
 import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type CourseUnit } from "@/features/learn/useCourse";
 import type { FinishedRun } from "@/features/typing";
 import { useHydrated } from "@/lib/useHydrated";
-import { db, getValue, localDay, setValue } from "@/store/db";
+import { db, localDay, updateValue } from "@/store/db";
 import { getProgress, useProgress, type Progress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink, Card, PageHeader } from "@/ui";
@@ -35,7 +35,7 @@ import {
   type ReviewProgress,
 } from "./plan";
 import { Recap } from "./RecapPart";
-import { endOfDay, sessionDue } from "./review";
+import { endOfDay, reviewQueue, sessionDue } from "./review";
 import { ReviewPart } from "./ReviewPart";
 import { TextPart, WeakPart } from "./TypedParts";
 
@@ -76,21 +76,59 @@ function planFromProgress(progress: Progress, state: DayState): Plan {
   });
 }
 
+type Change = (state: DayState) => DayState;
+
 /**
- * Reads today's record and brings it up to date with the course: the unit the
- * session offers is fixed the first time the day's session is opened, and a
- * unit learned on its own page since then is marked as done.
+ * Makes a change to a day's record as it is stored at that moment: another tab
+ * or a round of syncing may have written it since it was last read. Gives the
+ * record as it then is, and whether it could be read and stored.
  */
-async function loadDay(now: number): Promise<DayState> {
-  const day = localDay(now);
-  let saved: unknown;
+async function changeDay(day: string, change: Change): Promise<{ state: DayState; saved: boolean }> {
+  let state = change(freshDay(day));
   try {
-    saved = await getValue<unknown>(stateKey(day));
+    await updateValue<unknown>(
+      stateKey(day),
+      (value) => {
+        const stored = dayStateFrom(value, day);
+        state = change(stored);
+        return state === stored ? undefined : state;
+      },
+      Date.now(),
+    );
+    return { state, saved: true };
   } catch {
-    // The browser would not open its storage: the session still runs, it just will not survive a reload.
+    // The browser would not open its storage, or it is full: the session still runs, it just will not survive a reload.
+    return { state, saved: false };
   }
-  const stored = dayStateFrom(saved, day);
-  let state = stored;
+}
+
+/** The review marked as done once every key of its round has been gone through, wherever that was. */
+function closeReview(state: DayState, at: number): DayState {
+  if (!state.review || state.done.review || reviewQueue(state.review).length > 0) return state;
+  return markDone(state, "review", { at, skipped: false });
+}
+
+/**
+ * The review as it stands on this page, with the answers another device gave
+ * meanwhile. The first go at a key is what counts, so an answer that is stored
+ * already stays.
+ */
+function joinReview(stored: ReviewProgress | null, mine: ReviewProgress): ReviewProgress {
+  if (!stored) return mine;
+  return {
+    keys: [...new Set([...mine.keys, ...Object.keys(stored.first)])],
+    first: { ...mine.first, ...stored.first },
+    again: [...new Set([...stored.again, ...mine.again])],
+  };
+}
+
+/**
+ * Brings today's record up to date with the course: the unit the session
+ * offers is fixed the first time the day's session is opened, and a unit
+ * learned on its own page since then is marked as done.
+ */
+function upToDate(record: DayState): DayState {
+  let state = record;
   const progress = getProgress();
 
   const plan = planFromProgress(progress, state);
@@ -99,9 +137,7 @@ async function loadDay(now: number): Promise<DayState> {
 
   const learnedAt = state.unit ? (progress.units[state.unit.id]?.completedAt ?? null) : null;
   state = markUnitLearned(state, learnedAt === null ? null : { at: learnedAt, day: localDay(learnedAt) });
-
-  if (state !== stored) void setValue(stateKey(day), state, now).catch(() => {});
-  return state;
+  return closeReview(state, Date.now());
 }
 
 /** Clears day records that are too old to matter, so the saved data does not grow for ever. */
@@ -213,19 +249,62 @@ export function TodayPage() {
   const [screen, setScreen] = useState<Screen>({ kind: "overview" });
   /** Counts the new days that began with the page open: each one reads the day's record afresh. */
   const [dayTurn, setDayTurn] = useState(0);
+  /** Changes made here that are not known to be stored. They are made again on whatever is read next. */
+  const unsaved = useRef<Change | null>(null);
+  /** Counts the changes to the record: only the outcome of the latest one is shown. */
+  const changes = useRef(0);
+  /** Counts the times something done on another device was found. A review under way then begins its key again. */
+  const [arrivals, setArrivals] = useState(0);
+  const reloadKnowledge = knowledge.reload;
+
+  /** Shows a record. True when it says something else than the one on screen. */
+  const show = useCallback((record: DayState): boolean => {
+    const next = dayStateFrom(record, record.day);
+    if (JSON.stringify(next) === JSON.stringify(stateRef.current)) return false;
+    stateRef.current = next;
+    setState(next);
+    return true;
+  }, []);
+
+  /**
+   * Changes today's record: at once on screen, and in what is stored, which may
+   * hold parts done on another device by now. The page then shows those too.
+   */
+  const update = useCallback(
+    (change: Change) => {
+      const current = stateRef.current;
+      if (!current) return;
+      const earlier = unsaved.current;
+      const all: Change = earlier ? (state) => change(earlier(state)) : change;
+      unsaved.current = all;
+      show(change(current));
+      const turn = ++changes.current;
+      void changeDay(current.day, all).then(({ state: stored, saved }) => {
+        if (!saved || turn !== changes.current) return;
+        unsaved.current = null;
+        if (!show(stored)) return;
+        setArrivals((n) => n + 1);
+        // What was learned there came along with it.
+        reloadKnowledge();
+      });
+    },
+    [show, reloadKnowledge],
+  );
 
   // Today's record, read once saved progress is in, and again when a new day begins.
   useEffect(() => {
     if (!live) return;
     let alive = true;
     const now = Date.now();
-    void loadDay(now)
+    void changeDay(localDay(now), upToDate)
       // Whatever went wrong, a session with nothing done yet is still a session.
-      .catch(() => freshDay(localDay(now)))
-      .then((loaded) => {
+      .catch(() => ({ state: freshDay(localDay(now)), saved: true }))
+      .then(({ state: loaded, saved }) => {
         if (!alive) return;
-        stateRef.current = loaded;
-        setState(loaded);
+        // A change to the day before that is still being saved has no say in this one.
+        changes.current++;
+        unsaved.current = saved ? null : upToDate;
+        show(loaded);
         setClock({ now, day: loaded.day });
         // A new day opens on its list of parts, not on whatever yesterday left on screen.
         setScreen({ kind: "overview" });
@@ -234,12 +313,12 @@ export function TodayPage() {
     return () => {
       alive = false;
     };
-  }, [live, dayTurn]);
+  }, [live, dayTurn, show]);
 
   // A page left open past midnight moves on to the new day's session, as the header does
-  // (`useTodaySync`): looked at once a minute, and when the tab comes back into view.
+  // (`useTodaySync`): looked at once a minute, and when the tab comes back into view. Then the
+  // record is read again too: parts of it may have been done on another device.
   const shownDay = clock?.day ?? null;
-  const reloadKnowledge = knowledge.reload;
   useEffect(() => {
     if (shownDay === null) return;
     let lastInput = 0;
@@ -254,7 +333,9 @@ export function TodayPage() {
       setDayTurn((n) => n + 1);
     };
     const onVisible = () => {
-      if (document.visibilityState === "visible") check();
+      if (document.visibilityState !== "visible") return;
+      check();
+      update(upToDate);
     };
     window.addEventListener("keydown", onInput, true);
     window.addEventListener("pointerdown", onInput, true);
@@ -266,7 +347,7 @@ export function TodayPage() {
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
     };
-  }, [shownDay, reloadKnowledge]);
+  }, [shownDay, reloadKnowledge, update]);
 
   // More real words for the drills, so a rare letter has more than one word to offer; the 200 that
   // ship with the page do until they arrive.
@@ -280,17 +361,6 @@ export function TodayPage() {
     return () => {
       alive = false;
     };
-  }, []);
-
-  /** Changes today's record and saves it. */
-  const update = useCallback((change: (state: DayState) => DayState) => {
-    const current = stateRef.current;
-    if (!current) return;
-    const next = change(current);
-    if (next === current) return;
-    stateRef.current = next;
-    setState(next);
-    void setValue(stateKey(next.day), next, Date.now()).catch(() => {});
   }, []);
 
   const layout = getLayout(layoutId);
@@ -371,7 +441,9 @@ export function TodayPage() {
   }
 
   const finishPart = (id: PartId, done: Omit<PartDone, "at">) => {
-    update((s) => markDone(s, id, { at: Date.now(), ...done }));
+    const part: PartDone = { at: Date.now(), ...done };
+    // Skipping a part here does not undo that it was done on another device.
+    update((s) => (part.skipped && s.done[id]?.skipped === false ? s : markDone(s, id, part)));
   };
   const skip = (id: PartId) => {
     finishPart(id, { skipped: true });
@@ -379,6 +451,8 @@ export function TodayPage() {
     window.scrollTo(0, 0);
   };
   const carryOn = () => {
+    // One more look at the record: the part that is next here may be done by now.
+    update(upToDate);
     setScreen({ kind: "run" });
     window.scrollTo(0, 0);
   };
@@ -394,12 +468,16 @@ export function TodayPage() {
       case "review":
         return round ? (
           <ReviewPart
+            key={arrivals}
             progress={round}
             allowed={allowed}
             pool={pool}
             day={clock.day}
             knowledge={byKey}
-            onProgress={(next) => update((s) => ({ ...s, review: next }))}
+            onProgress={(next) => {
+              const at = Date.now();
+              update((s) => closeReview({ ...s, review: joinReview(s.review, next) }, at));
+            }}
             onSaved={knowledge.reload}
             onDone={() => {
               finishPart("review", { skipped: false });

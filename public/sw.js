@@ -13,6 +13,7 @@
  *   /_next/static/... (hashed names)   cache-first: such a file never changes
  *   our other files (books, icons)     stale-while-revalidate
  *   another site, or anything but GET  not touched, never cached
+ *   /api/... (syncing)                 not touched, never cached
  *
  *   A page asked for offline that is not stored: a short note that says so,
  *   with a link to the home page. Never another page in its place.
@@ -121,6 +122,8 @@ function strategyFor({ method, url, origin, mode }) {
   }
   if (target.protocol !== "http:" && target.protocol !== "https:") return "bypass";
   if (target.origin !== origin) return "bypass";
+  // What the server works out (syncing) is never stored: an old answer would pass for the latest.
+  if (target.pathname.startsWith("/api/")) return "bypass";
   if (mode === "navigate") return "network-first";
   if (target.pathname.startsWith("/_next/static/")) return "cache-first";
   if (target.searchParams.has("_rsc")) return "network-first";

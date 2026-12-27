@@ -180,6 +180,13 @@ export function GameShell<S extends BaseState>({
     if (rect.top < 0 || rect.bottom > visible) window.scrollBy({ top: rect.top - 8 });
   }, [phase, visible]);
 
+  // A round needs both hands: work that can wait, waits.
+  useEffect(() => {
+    if (phase !== "playing") return;
+    useUi.getState().setHandsOn(true);
+    return () => useUi.getState().setHandsOn(false);
+  }, [phase]);
+
   // While a round is on, the rest of the page steps back, as it does for a typing test.
   useEffect(() => {
     if (phase !== "playing" || !getSettings().focusMode) return;

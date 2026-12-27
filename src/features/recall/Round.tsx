@@ -5,6 +5,7 @@ import { useEffect, useRef, useState, type ComponentType } from "react";
 import type { KeyKnowledge } from "@/engine/mastery";
 import { KnowledgeRecorder, type KnowledgeEvent } from "@/features/learn/knowledge";
 import { completeRun } from "@/features/progress/complete";
+import { useUi } from "@/store/ui";
 import type { Exercise, ExerciseId } from "./exercises";
 import { allLetters } from "./keyset";
 import { reviewEvents, roundRun, runMode, scoreRound, type Answer, type RoundScore } from "./score";
@@ -103,6 +104,7 @@ export function Round({
   const finish: ViewProps["finish"] = (unreached = []) => {
     if (finished.current) return;
     finished.current = true;
+    useUi.getState().setHandsOn(false);
     const at = Date.now();
     const durationMs = Math.max(0, Math.round(performance.now() - startedAt));
     const given = answers.current;
@@ -137,6 +139,12 @@ export function Round({
       onSaved();
     })();
   };
+
+  // The answers are timed: work that can wait, waits until the round is over or left.
+  useEffect(() => {
+    useUi.getState().setHandsOn(true);
+    return () => useUi.getState().setHandsOn(false);
+  }, []);
 
   // A round left half way still keeps what its answers showed.
   useEffect(() => {

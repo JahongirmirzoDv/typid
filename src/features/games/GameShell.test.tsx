@@ -3,6 +3,8 @@ import { act, useMemo, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { ScoreRow } from "@/store/db";
+import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
+import { useUi } from "@/store/ui";
 import { Segmented } from "@/ui";
 import { gameBySlug, type GameInfo } from "./catalog";
 import type { GameDef } from "./engine";
@@ -344,5 +346,38 @@ describe("GameShell: Enter on other controls", () => {
     const enter = await pressEnter();
     expect(enter.defaultPrevented).toBe(true);
     expect(round()).toBe("a-z");
+  });
+});
+
+describe("GameShell: busy hands", () => {
+  const busy = () => useUi.getState().handsOn;
+
+  afterEach(() => useSettings.setState({ ...DEFAULT_SETTINGS }));
+
+  it("are reported while a round is played, whatever the focus mode is", async () => {
+    for (const focusMode of [true, false]) {
+      useSettings.setState({ focusMode });
+      act(() => root.unmount());
+      root = createRoot(host);
+      await mount();
+      expect(busy()).toBe(false);
+      await click(button("Start"));
+      expect(busy()).toBe(true);
+      expect(useUi.getState().typing).toBe(focusMode);
+      await type("a");
+      expect(text()).toContain("Done: a-z");
+      expect(busy()).toBe(false);
+    }
+  });
+
+  it("are free during a pause and after leaving the page", async () => {
+    await mount();
+    await click(button("Start"));
+    await click(button("Pause"));
+    expect(busy()).toBe(false);
+    await click(button("Resume") ?? button("Carry on") ?? button("Continue"));
+    expect(busy()).toBe(true);
+    act(() => root.render(null));
+    expect(busy()).toBe(false);
   });
 });
