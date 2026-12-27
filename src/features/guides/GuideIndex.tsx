@@ -1,12 +1,16 @@
 import Link from "next/link";
 import { GUIDES } from "@/content/guides";
 import { PageHeader } from "@/ui";
+import { StructuredData } from "./StructuredData";
+import { guideIndexBreadcrumbsLd, guideListLd } from "./jsonLd";
 import { guidePath } from "./site";
 
 /** The list of every guide, in reading order. */
 export function GuideIndex() {
   return (
     <div className="pb-16">
+      <StructuredData data={guideIndexBreadcrumbsLd()} />
+      <StructuredData data={guideListLd()} />
       <PageHeader
         title="Guides"
         lead={`${GUIDES.length} short guides on how to learn to type and how to practise. Each one takes two or three minutes to read.`}

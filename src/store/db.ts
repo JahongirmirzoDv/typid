@@ -33,6 +33,11 @@ export interface ResultRow {
   /** Free-form details: word tier, punctuation, quote id, layout… */
   info?: Record<string, string | number | boolean>;
   failed?: boolean;
+  /**
+   * The local day ("YYYY-MM-DD") whose activity this run was added to. A result
+   * saved before this was kept has none: read it with `resultDay`.
+   */
+  day?: string;
   updatedAt: number;
 }
 
@@ -59,6 +64,11 @@ export interface MissedWordRow {
   lastAt: number;
 }
 
+/**
+ * One day of practice. The typing time, the runs and the characters are those
+ * of the results saved for the day (`resultDay`), and are counted again when
+ * one is deleted. The XP is what was earned that day and only ever goes up.
+ */
 export interface DayRow {
   /** "YYYY-MM-DD" in the learner's local time. */
   day: string;
@@ -213,6 +223,7 @@ export interface SaveRunInput {
 /** Saves one finished run and adds it to that day's activity. */
 export async function saveRun(input: SaveRunInput): Promise<ResultRow> {
   const { stats } = input;
+  const day = input.day ?? localDay(input.at);
   const row: ResultRow = {
     id: uid(),
     at: input.at,
@@ -226,6 +237,7 @@ export async function saveRun(input: SaveRunInput): Promise<ResultRow> {
     chars: [stats.chars.correct, stats.chars.incorrect, stats.chars.extra, stats.chars.missed],
     info: input.info,
     failed: input.failed || undefined,
+    day,
     updatedAt: input.at,
   };
   if (input.keepSeconds ?? input.kind === "test") {
@@ -235,8 +247,6 @@ export async function saveRun(input: SaveRunInput): Promise<ResultRow> {
       errors: stats.perSecond.map((s) => s.errors),
     };
   }
-  const typed = stats.chars.correct + stats.chars.incorrect + stats.chars.extra;
-  const day = input.day ?? localDay(input.at);
   const d = db();
   await writing(() =>
     d.transaction("rw", d.results, d.days, async () => {
@@ -244,14 +254,25 @@ export async function saveRun(input: SaveRunInput): Promise<ResultRow> {
       const cur = (await d.days.get(day)) ?? { day, activeMs: 0, runs: 0, chars: 0, xp: 0 };
       await d.days.put({
         day,
-        activeMs: cur.activeMs + stats.durationMs,
+        activeMs: cur.activeMs + row.durationMs,
         runs: cur.runs + 1,
-        chars: cur.chars + typed,
+        chars: cur.chars + typedChars(row),
         xp: cur.xp + (input.xp ?? 0),
       });
     }),
   );
   return row;
+}
+
+/** A stored amount as a number to add up: a restored backup may hold a damaged row, and one must not spoil a day's total. */
+function amount(value: unknown): number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? value : 0;
+}
+
+/** The characters a result adds to its day: every one typed, right or wrong. Missed ones were never typed. */
+function typedChars(row: Pick<ResultRow, "chars">): number {
+  const chars: readonly unknown[] = Array.isArray(row.chars) ? row.chars : [];
+  return amount(chars[0]) + amount(chars[1]) + amount(chars[2]);
 }
 
 /** Results, newest first, optionally narrowed to a kind or a mode. */
@@ -262,14 +283,109 @@ export async function recentResults(q: { kind?: RunKind; mode?: string; limit?: 
   return q.limit ? rows.slice(0, q.limit) : rows;
 }
 
-/** The fastest completed result for a mode, or undefined if it was never run. */
-export async function bestResult(mode: string): Promise<ResultRow | undefined> {
-  const rows = (await db().results.where("mode").equals(mode).toArray()).filter((r) => !r.failed);
-  return rows.reduce<ResultRow | undefined>((best, r) => (!best || r.wpm > best.wpm ? r : best), undefined);
+/**
+ * The fastest completed result among those saved under `modes` that `same`
+ * accepts, or undefined if there is none. Two equally fast ones give the
+ * earlier: that is when the best was set.
+ *
+ * A mode id alone does not say that two results can be compared: a 30-second
+ * test on the 200 easiest words and one on the big list with punctuation share
+ * "time-30". The caller says which results count; for a finished run that is
+ * `comparable` in `features/test/config`.
+ */
+export async function bestResult(modes: readonly string[], same: (row: ResultRow) => boolean): Promise<ResultRow | undefined> {
+  const rows = await db()
+    .results.where("mode")
+    .anyOf([...modes])
+    .filter((r) => !r.failed && same(r))
+    .toArray();
+  return rows.reduce<ResultRow | undefined>(
+    (best, r) => (!best || r.wpm > best.wpm || (r.wpm === best.wpm && r.at < best.at) ? r : best),
+    undefined,
+  );
 }
 
-export async function deleteResult(id: string): Promise<void> {
-  await db().results.delete(id);
+const DAY_FORM = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * The local day a saved result counts towards: the day it was added to when it
+ * was saved, or, for a result from before that was kept, the day it ended on
+ * as this device now tells the time.
+ */
+export function resultDay(row: Pick<ResultRow, "at" | "day">): string {
+  return typeof row.day === "string" && DAY_FORM.test(row.day) ? row.day : localDay(row.at);
+}
+
+/** A day after one of its results was deleted or put back. */
+export interface DayChange {
+  /** "YYYY-MM-DD". */
+  day: string;
+  /** The day as it is stored now; `null` when nothing is left of it. */
+  row: DayRow | null;
+}
+
+/**
+ * Works a day's typing time, runs and characters out again from the results
+ * saved for it, and stores the day. Its XP stays as it is: points are earned
+ * once and never taken back. A day with no results and no points is removed.
+ * Call inside a transaction on `results` and `days`.
+ */
+async function recountDay(d: TypidDB, day: string): Promise<DayRow | null> {
+  const [year, month, date] = day.split("-").map(Number);
+  // A result is found by when it ended. That can be outside its day as this device now tells the
+  // time (the learner has travelled since), but never by more than the 26 hours time zones span.
+  const from = new Date(year, month - 1, date - 2).getTime();
+  const to = new Date(year, month - 1, date + 3).getTime();
+  const rows = await d.results
+    .where("at")
+    .between(from, to, true, false)
+    .filter((r) => resultDay(r) === day)
+    .toArray();
+  const xp = (await d.days.get(day))?.xp ?? 0;
+  if (rows.length === 0 && !(xp > 0)) {
+    await d.days.delete(day);
+    return null;
+  }
+  const next: DayRow = { day, activeMs: 0, runs: rows.length, chars: 0, xp };
+  for (const r of rows) {
+    next.activeMs += amount(r.durationMs);
+    next.chars += typedChars(r);
+  }
+  await d.days.put(next);
+  return next;
+}
+
+/**
+ * Deletes one result, and works its day's typing time, runs and characters out
+ * again from the results that remain. Returns the day as it now stands, or
+ * `null` when there was no such result.
+ *
+ * What the run earned stays: the day's XP here, and the learner's points,
+ * streak and badges in their own stores. So does what the keys learned from it
+ * (key and pair statistics, missed words, the lights of the mastery map):
+ * those are running averages, and one run cannot be taken back out of them.
+ */
+export async function deleteResult(id: string): Promise<DayChange | null> {
+  const d = db();
+  return d.transaction("rw", d.results, d.days, async () => {
+    const row = await d.results.get(id);
+    if (!row) return null;
+    await d.results.delete(id);
+    const day = resultDay(row);
+    return { day, row: await recountDay(d, day) };
+  });
+}
+
+/** Puts a deleted result back, and works its day out again with it. Returns the day as it now stands. */
+export async function restoreResult(row: ResultRow): Promise<DayChange> {
+  const d = db();
+  return writing(() =>
+    d.transaction("rw", d.results, d.days, async () => {
+      await d.results.put(row);
+      const day = resultDay(row);
+      return { day, row: await recountDay(d, day) };
+    }),
+  );
 }
 
 /** Activity per day, oldest first. */

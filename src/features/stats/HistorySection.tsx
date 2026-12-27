@@ -6,7 +6,7 @@ import { resultsFileName } from "@/features/settings/csv";
 import { formatDuration } from "@/features/test/config";
 import { RunChart } from "@/features/test/RunChart";
 import { localDay, type ResultRow } from "@/store/db";
-import { Segmented, toast } from "@/ui";
+import { Button, Dialog, Segmented, toast } from "@/ui";
 import { useWidth } from "./charts/parts";
 import { formatDateTime, kindLabel, modeLabel, percent } from "./format";
 import {
@@ -66,13 +66,19 @@ function nameOf(row: ResultRow): string {
   return `${kindLabel(row.kind).toLowerCase()} from ${formatDateTime(row.at)}`;
 }
 
-/** Every saved result: sortable, filtered by kind, in pages, with delete (and undo) and a CSV export. */
+/**
+ * Every saved result: sortable, filtered by kind, in pages, with a CSV export.
+ * A result can be deleted: the learner is asked first, in words that say what
+ * goes with it and what stays, and can undo it for a few seconds afterwards.
+ */
 export function HistorySection({ data }: { data: StatsData }) {
   const { results, removeResult, restoreResult } = data;
   const [kind, setKind] = useState<KindFilter>("all");
   const [sort, setSort] = useState<Sort>(DEFAULT_SORT);
   const [page, setPage] = useState(1);
   const [open, setOpen] = useState<string | null>(null);
+  /** The result the learner is being asked about, while the question is open. */
+  const [asking, setAsking] = useState<ResultRow | null>(null);
   const [undo, setUndo] = useState<ResultRow | null>(null);
 
   const timer = useRef<number | null>(null);
@@ -117,6 +123,13 @@ export function HistorySection({ data }: { data: StatsData }) {
     stopTimer();
     setUndo(row);
     timer.current = window.setTimeout(leaveUndo, UNDO_MS);
+  };
+
+  /** The learner said yes. */
+  const confirmDelete = () => {
+    const row = asking;
+    setAsking(null);
+    if (row) void remove(row);
   };
 
   const restore = async () => {
@@ -164,6 +177,29 @@ export function HistorySection({ data }: { data: StatsData }) {
           </>
         )}
       </div>
+
+      <Dialog open={asking !== null} onClose={() => setAsking(null)} title="Delete this result?">
+        {asking && (
+          <div className="space-y-3 text-sm text-sub">
+            <p>
+              <span className="text-text">The {nameOf(asking)}</span> is taken out of your history. That day&apos;s typing
+              time and number of runs go down with it.
+            </p>
+            <p>
+              Your points and your streak stay as they are: you earned them. Your keys keep what they learned from this
+              run. You can undo this for a few seconds.
+            </p>
+          </div>
+        )}
+        <div className="mt-6 flex flex-wrap justify-end gap-2">
+          <Button variant="ghost" onClick={() => setAsking(null)}>
+            Cancel
+          </Button>
+          <Button variant="danger" onClick={confirmDelete}>
+            Delete result
+          </Button>
+        </div>
+      </Dialog>
 
       {none ? (
         <Empty title="No results yet">Every test, lesson, practice run and game you finish is listed here.</Empty>
@@ -262,7 +298,7 @@ export function HistorySection({ data }: { data: StatsData }) {
                               type="button"
                               aria-label={`Delete the ${nameOf(r)}`}
                               title="Delete"
-                              onClick={() => void remove(r)}
+                              onClick={() => setAsking(r)}
                               className={`${ICON_BUTTON} hover:text-error`}
                             >
                               <Trash2 aria-hidden size={16} />

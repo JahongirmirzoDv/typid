@@ -1,5 +1,6 @@
 import { awardForRun, type Award, type AwardInput } from "@/features/motivation/award";
 import { loadToday } from "@/features/motivation/today";
+import { comparable, comparableModes, ownTextKey, type Comparable } from "@/features/test/config";
 import type { FinishedRun } from "@/features/typing";
 import {
   addDayXp,
@@ -48,9 +49,15 @@ export interface CompleteInput {
 export interface Completed {
   row: ResultRow;
   award: Award;
-  /** The best earlier result for this mode, if any. */
+  /**
+   * The fastest earlier result this run can be compared with, if any: the same
+   * test taken with the same settings (`comparable` in the test feature).
+   */
   previousBest: ResultRow | undefined;
-  /** True when this run beat it (or was the first), and did not fail. */
+  /**
+   * True when this run beat it (or was the first of its kind), and did not
+   * fail. Never true for a run that nothing can be compared with.
+   */
   isBest: boolean;
 }
 
@@ -119,13 +126,19 @@ export function completeRun(input: CompleteInput): Promise<Completed> {
 async function record(input: CompleteInput, at: number, layout: string): Promise<Completed> {
   const { stats, failed } = input.run;
 
-  const previousBest = await bestResult(input.mode);
+  const info: NonNullable<ResultRow["info"]> = { ...input.info, layout };
+  // The learner's own text is compared only with the same text typed before, so its result says which text it was.
+  const text = ownTextKey({ kind: input.kind, mode: input.mode, info }, input.run.record.words);
+  if (text !== undefined) info.text = text;
+  // A best is set only against results of the same test with the same settings.
+  const like: Comparable = { kind: input.kind, mode: input.mode, info };
+  const previousBest = await bestResult(comparableModes(input.mode), (earlier) => comparable(earlier, like));
   const row = await saveRun({
     kind: input.kind,
     mode: input.mode,
     stats,
     at,
-    info: { ...input.info, layout },
+    info,
     failed,
     keepSeconds: input.keepSeconds,
   });
@@ -157,5 +170,7 @@ async function record(input: CompleteInput, at: number, layout: string): Promise
     void requestPersistence();
   }
 
-  return { row, award, previousBest, isBest: !failed && (!previousBest || row.wpm > previousBest.wpm) };
+  // A run that cannot be compared even with itself (slow and missed words: a new text every time) has no best.
+  const isBest = !failed && comparable(like, like) && (!previousBest || row.wpm > previousBest.wpm);
+  return { row, award, previousBest, isBest };
 }

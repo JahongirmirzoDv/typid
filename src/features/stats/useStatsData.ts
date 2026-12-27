@@ -4,9 +4,9 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import { getLayout } from "@/content/layouts";
 import type { Layout } from "@/content/types";
 import type { KeyStat } from "@/engine/adaptive";
+import { loadToday } from "@/features/motivation/today";
 import { useHydrated } from "@/lib/useHydrated";
 import {
-  db,
   deleteResult,
   getDays,
   getKeyStats,
@@ -14,6 +14,8 @@ import {
   getPairStats,
   localDay,
   recentResults,
+  restoreResult as putResultBack,
+  type DayChange,
   type DayRow,
   type MissedWordRow,
   type ResultRow,
@@ -65,10 +67,25 @@ export interface StatsData extends Omit<Stored, "layoutId"> {
   xp: number;
   streak: Progress["streak"];
   units: Progress["units"];
-  /** Deletes a result and takes it off the page. */
+  /**
+   * Deletes a result and takes it off the page: out of the history, and out of
+   * its day's typing time and runs, which are counted again from the results
+   * that remain. Points, streak and key statistics stay as they are.
+   */
   removeResult(row: ResultRow): Promise<void>;
-  /** Puts a deleted result back. */
+  /** Puts a deleted result back, and its day's typing time and runs with it. */
   restoreResult(row: ResultRow): Promise<void>;
+}
+
+/**
+ * The days, oldest first, after one of them was counted again: the day as it
+ * now stands takes the old one's place, or leaves the list when nothing is
+ * left of it.
+ */
+export function withDayChange(days: readonly DayRow[], change: DayChange): DayRow[] {
+  const others = days.filter((d) => d.day !== change.day);
+  if (!change.row) return others;
+  return [...others, change.row].sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
 }
 
 /** True on Apple computers and phones, where the keys beside Space are named differently. */
@@ -120,15 +137,28 @@ export function useStatsData(): StatsData {
   }, [hydrated, settingsReady, layoutId]);
 
   const removeResult = useCallback(async (row: ResultRow) => {
-    await deleteResult(row.id);
-    setStored((s) => (s ? { ...s, results: s.results.filter((r) => r.id !== row.id) } : s));
+    const change = await deleteResult(row.id);
+    setStored((s) =>
+      s
+        ? { ...s, results: s.results.filter((r) => r.id !== row.id), days: change ? withDayChange(s.days, change) : s.days }
+        : s,
+    );
+    // The header shows today's typing time, which a result of today was part of.
+    await loadToday(Date.now());
   }, []);
 
   const restoreResult = useCallback(async (row: ResultRow) => {
-    await db().results.put(row);
+    const change = await putResultBack(row);
     setStored((s) =>
-      s ? { ...s, results: [...s.results.filter((r) => r.id !== row.id), row].sort((a, b) => b.at - a.at) } : s,
+      s
+        ? {
+            ...s,
+            results: [...s.results.filter((r) => r.id !== row.id), row].sort((a, b) => b.at - a.at),
+            days: withDayChange(s.days, change),
+          }
+        : s,
     );
+    await loadToday(Date.now());
   }, []);
 
   const current = stored && stored.layoutId === layoutId ? stored : null;

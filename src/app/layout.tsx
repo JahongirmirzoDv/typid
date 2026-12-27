@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { DEFAULT_THEME_ID, themeById } from "@/content/themes";
+import { SITE_URL } from "@/features/guides/siteUrl";
 import { BackupReminder } from "@/features/settings/BackupReminder";
 import { BOOT_SCRIPT } from "@/features/settings/theme";
 import { Footer } from "@/features/shell/Footer";
@@ -12,10 +13,22 @@ import { fontVariables } from "./fonts";
 import "./globals.css";
 
 export const metadata: Metadata = {
+  // A link preview needs the full address of its picture; this is the front of it.
+  metadataBase: new URL(SITE_URL),
   title: { default: "Typid — learn to touch type, free", template: "%s · Typid" },
   description:
     "A free touch-typing school. Learn where every key is and which finger presses it, then practise until you are fast. No ads, no sign-up.",
   applicationName: "Typid",
+  // What a chat or a social network shows when someone pastes a link to the site.
+  // - No title or description here: Next copies each page's own into its preview, so a link to a
+  //   guide shows the guide's name. Typed in here, the home page's would show for every page.
+  // - No picture here: Next finds opengraph-image.png and its alt text beside this file, and uses
+  //   the same picture for the Twitter card. scripts/make-brand-images.mjs draws it.
+  // A page that sets `openGraph` of its own replaces all of this, picture included, so it must
+  // repeat what it wants to keep.
+  // The locale is British English: the site writes "colour" and "practise".
+  openGraph: { type: "website", siteName: "Typid", locale: "en_GB" },
+  twitter: { card: "summary_large_image" },
 };
 
 // No `themeColor` here: Next writes that tag again on every in-app navigation,

@@ -1,12 +1,13 @@
 "use client";
 
+import { Pause } from "lucide-react";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { tokenize } from "@/engine/generate/text";
 import { createRng } from "@/engine/rng";
-import { TypingSession } from "@/engine/session";
 import { completeRun } from "@/features/progress/complete";
-import { TypingArea, useRun, type FinishedRun } from "@/features/typing";
+import { TypingArea, type FinishedRun, type TypingAreaHandle } from "@/features/typing";
 import { getValue, recentResults, setValue } from "@/store/db";
+import { useUi } from "@/store/ui";
 import { Button, Kbd, toast } from "@/ui";
 import { gameBySlug, type GameInfo } from "./catalog";
 import { ENTER_GRACE_MS, keyboardIsTaken } from "./GameShell";
@@ -29,7 +30,8 @@ import {
   type RaceQuote,
   type RaceState,
 } from "./models/botRace";
-import { GameFrame, ResultPanel, StartPanel } from "./parts";
+import { PausableSession } from "./models/pausableSession";
+import { GameFrame, PauseOverlay, ResultPanel, StartPanel } from "./parts";
 import { recordScore, type Recorded } from "./scores";
 
 const INFO = gameBySlug("bot-race") as GameInfo;
@@ -40,7 +42,7 @@ const RESULTS_READ = 60;
 const PLACE_HEADLINE = ["You won the race!", "Second place", "Third place", "Fourth place"] as const;
 const PLACE_SHORT = ["1st", "2nd", "3rd", "4th"] as const;
 
-type RacePhase = "start" | "racing" | "over";
+type RacePhase = "start" | "racing" | "paused" | "over";
 
 /** What the bots are set from: the learner's recent speed and the stored factor. */
 interface Setup {
@@ -106,10 +108,12 @@ export function BotRaceGame() {
   const board = useBoard(INFO.slug, undefined, version);
 
   const raceRef = useRef<RaceState | null>(null);
-  const startedAt = useRef<number | null>(null);
   const typed = useRef(0);
   const overAt = useRef(0);
   const barRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const areaRef = useRef<TypingAreaHandle>(null);
+  /** The box around the typing area: keys and focus that belong to the race pass through it. */
+  const fieldRef = useRef<HTMLDivElement>(null);
 
   // The learner's recent speed and the factor, read again after every race.
   useEffect(() => {
@@ -141,9 +145,11 @@ export function BotRaceGame() {
   const total = useMemo(() => raceLength(tokens.map((t) => t.text)), [tokens]);
 
   // Wrong keys are refused, so the text on screen is always right and the race is decided by speed alone.
-  const { session } = useRun(
-    () => new TypingSession(tokens, { onError: "stopLetter", backspace: "off", end: { kind: "text" }, fail: "none" }),
-    `${race?.seed ?? ""}|${total}`,
+  // The session keeps the race's clock: it starts on the first key, stands still during a pause,
+  // and both the learner's time and the bots are read from it.
+  const session = useMemo(
+    () => new PausableSession(tokens, { onError: "stopLetter", backspace: "off", end: { kind: "text" }, fail: "none" }),
+    [tokens],
   );
 
   const begin = () => {
@@ -153,8 +159,45 @@ export function BotRaceGame() {
     setPhase("racing");
   };
 
-  /** Leaves a race half way. The session's clock cannot be paused, so a stopped race starts over. */
-  const stop = () => {
+  /** Brings the bots up to this moment on the race's clock, and draws every bar. */
+  const follow = () => {
+    const state = raceRef.current;
+    if (!state) return;
+    const shown = stepRace(state, session.elapsed(performance.now()) - state.elapsedMs);
+    raceRef.current = shown;
+    const bars = barRefs.current;
+    if (bars[0]) bars[0].style.width = `${shown.player.progress * 100}%`;
+    shown.bots.forEach((bot, i) => {
+      const bar = bars[i + 1];
+      if (bar) bar.style.width = `${bot.progress * 100}%`;
+    });
+  };
+
+  /** Stops the clock. The bots stay where they are and no key is taken until the race carries on. */
+  const pause = () => {
+    if (phase !== "racing" || !session.pause(performance.now())) return;
+    follow();
+    // Nobody is typing now, so the rest of the page comes back.
+    useUi.getState().setTyping(false);
+    setPhase("paused");
+  };
+
+  const resume = () => {
+    if (phase !== "paused") return;
+    session.resume(performance.now());
+    setPhase("racing");
+    areaRef.current?.focus();
+  };
+
+  /** Escape was pressed in the typing area. True when it was used, so nothing else acts on it. */
+  const onEscape = (): boolean => {
+    if (phase !== "racing") return false;
+    pause();
+    return true;
+  };
+
+  /** Leaves a paused race, back to the start screen. */
+  const quit = () => {
     setPhase("start");
     setRace(null);
   };
@@ -186,116 +229,131 @@ export function BotRaceGame() {
   };
 
   // Latest actions, so the listeners below are attached once per phase.
-  const act = useRef({ begin, stop });
+  const act = useRef({ begin, follow, pause, resume });
   useEffect(() => {
-    act.current = { begin, stop };
+    act.current = { begin, follow, pause, resume };
   });
 
-  // The bots run from the learner's first key; the bars follow everyone.
+  // A new text is a new race: everyone at the start.
   useEffect(() => {
-    if (phase !== "racing" || !race || total <= 0) return;
-    raceRef.current = createRace(total, race.bots);
-    startedAt.current = null;
+    raceRef.current = race && total > 0 ? createRace(total, race.bots) : null;
     typed.current = 0;
-    let last = performance.now();
+  }, [session, race, total]);
+
+  // The bars follow everyone while the race is on. Paused, no frame is drawn and they stay put.
+  useEffect(() => {
+    if (phase !== "racing") return;
     let raf = 0;
     const loop = () => {
-      const now = performance.now();
-      const state = raceRef.current;
-      if (state && startedAt.current !== null && state.status === "racing") {
-        raceRef.current = stepRace(state, now - Math.max(last, startedAt.current));
-      }
-      last = now;
-      const shown = raceRef.current;
-      if (shown) {
-        const bars = barRefs.current;
-        if (bars[0]) bars[0].style.width = `${shown.player.progress * 100}%`;
-        shown.bots.forEach((bot, i) => {
-          const bar = bars[i + 1];
-          if (bar) bar.style.width = `${bot.progress * 100}%`;
-        });
-      }
+      act.current.follow();
       raf = requestAnimationFrame(loop);
     };
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
-  }, [phase, race, total]);
+  }, [phase]);
 
-  // Enter starts a race; Escape or a hidden tab stops one.
+  // Enter starts a race, carries on with a paused one, and races again.
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat || e.ctrlKey || e.metaKey || e.altKey || keyboardIsTaken()) return;
-      if (phase === "racing") {
-        if (e.key === "Escape") {
-          e.preventDefault();
-          act.current.stop();
-        }
-        return;
-      }
-      if (e.key !== "Enter" || e.shiftKey) return;
+      if (e.key !== "Enter" || e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+      if (e.defaultPrevented || keyboardIsTaken()) return;
+      if (phase === "racing") return;
       const target = e.target as HTMLElement | null;
-      if (target?.closest("button, a, input, textarea, select, summary, [contenteditable='true']")) return;
+      // The typing area has no use for Enter. On a button or link Enter already means "press this"; another field keeps its keys.
+      const own = fieldRef.current?.contains(target) ?? false;
+      if (!own && target?.closest("button, a, input, textarea, select, summary, [contenteditable='true']")) return;
       if (phase === "over" && performance.now() - overAt.current < ENTER_GRACE_MS) return;
       e.preventDefault();
-      act.current.begin();
+      if (phase === "paused") act.current.resume();
+      else act.current.begin();
     };
-    const onHide = () => {
-      if (document.hidden && phase === "racing") act.current.stop();
-    };
-    window.addEventListener("keydown", onKeyDown);
-    document.addEventListener("visibilitychange", onHide);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      document.removeEventListener("visibilitychange", onHide);
-    };
+    // A paused race still has its typing area on the page, and that takes any key pressed away
+    // from it to mean "back to the text". Listening on the way down gives Enter to the race first.
+    const capture = phase === "paused";
+    window.addEventListener("keydown", onKeyDown, capture);
+    return () => window.removeEventListener("keydown", onKeyDown, capture);
   }, [phase]);
+
+  // A hidden tab pauses the race.
+  useEffect(() => {
+    const onHide = () => {
+      if (document.hidden) act.current.pause();
+    };
+    document.addEventListener("visibilitychange", onHide);
+    return () => document.removeEventListener("visibilitychange", onHide);
+  }, []);
 
   const best = board === null ? null : board[0];
 
-  if (phase === "racing" && race && text && total > 0) {
+  if ((phase === "racing" || phase === "paused") && race && text && total > 0) {
     const racers = [{ name: "You", wpm: null as number | null }, ...race.bots];
     return (
       <GameFrame info={INFO}>
         <div className="flex flex-col gap-10">
-          <div className="dim-while-typing grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 text-sm">
-            {racers.map((racer, i) => (
-              <div key={racer.name} className="contents">
-                <span className={i === 0 ? "font-medium text-main" : "text-sub"}>
-                  {racer.name}
-                  {racer.wpm !== null && <span className="ml-2 font-mono tabular-nums">{Math.round(racer.wpm)}</span>}
-                </span>
-                <div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-surface">
-                  <div
-                    ref={(el) => {
-                      barRefs.current[i] = el;
-                    }}
-                    className={`h-full w-0 rounded-full ${i === 0 ? "bg-main" : "bg-sub"}`}
-                  />
-                </div>
+          <div
+            // Cut off at its edges while paused, so the blur below does not spill out from under the pause screen.
+            className={`relative rounded-theme ${phase === "paused" ? "overflow-hidden" : ""}`}
+            // A click on the race keeps the keyboard on the text instead of taking the focus away.
+            onMouseDown={(e) => {
+              e.preventDefault();
+              areaRef.current?.focus();
+            }}
+          >
+            {/* Blurred under the pause screen, so its words can be read and the text cannot be learned while the clock is stopped. */}
+            <div className={`flex flex-col gap-10 ${phase === "paused" ? "blur-sm" : ""}`}>
+              <div className="dim-while-typing grid grid-cols-[auto_1fr] items-center gap-x-4 gap-y-3 text-sm">
+                {racers.map((racer, i) => (
+                  <div key={racer.name} className="contents">
+                    <span className={i === 0 ? "font-medium text-main" : "text-sub"}>
+                      {racer.name}
+                      {racer.wpm !== null && <span className="ml-2 font-mono tabular-nums">{Math.round(racer.wpm)}</span>}
+                    </span>
+                    <div aria-hidden className="h-2.5 overflow-hidden rounded-full bg-surface">
+                      <div
+                        ref={(el) => {
+                          barRefs.current[i] = el;
+                        }}
+                        className={`h-full w-0 rounded-full ${i === 0 ? "bg-main" : "bg-sub"}`}
+                      />
+                    </div>
+                  </div>
+                ))}
               </div>
-            ))}
+              <div
+                ref={fieldRef}
+                onKeyDown={(e) => {
+                  // Escape pauses, and is then used up: anywhere else on the site it opens the command palette.
+                  if (e.key !== "Escape" || !onEscape()) return;
+                  e.preventDefault();
+                  e.stopPropagation();
+                }}
+                // The focus going elsewhere pauses too: the learner has turned to something else.
+                onBlur={pause}
+              >
+                <TypingArea
+                  key={race.seed}
+                  ref={areaRef}
+                  session={session}
+                  lines={3}
+                  onKeystroke={(k) => {
+                    if (!k.correct || k.blocked || !raceRef.current) return;
+                    typed.current += 1;
+                    raceRef.current = playerTyped(raceRef.current, typed.current);
+                  }}
+                  onFinish={finish}
+                  label="Bot Race. Type the text shown to race the bots. Press Escape to pause."
+                />
+              </div>
+            </div>
+            {phase === "paused" && <PauseOverlay onResume={resume} onQuit={quit} />}
           </div>
-          <TypingArea
-            key={race.seed}
-            session={session}
-            lines={3}
-            onStart={() => {
-              startedAt.current = performance.now();
-            }}
-            onKeystroke={(k) => {
-              if (!k.correct || k.blocked || !raceRef.current) return;
-              typed.current += 1;
-              raceRef.current = playerTyped(raceRef.current, typed.current);
-            }}
-            onFinish={finish}
-            label="Bot Race. Type the text shown to race the bots. Press Escape to stop the race."
-          />
           <div className="dim-while-typing flex flex-wrap items-center justify-between gap-4 text-sm text-sub">
             <span>
-              The numbers are each bot&apos;s speed in words per minute. <Kbd>Esc</Kbd> stops the race.
+              The numbers are each bot&apos;s speed in words per minute. <Kbd>Esc</Kbd> pauses the race.
             </span>
-            <Button size="sm" variant="ghost" onClick={stop}>
-              Stop the race
+            <Button size="sm" variant="ghost" onClick={pause} disabled={phase !== "racing"}>
+              <Pause aria-hidden size={16} />
+              Pause
             </Button>
           </div>
         </div>

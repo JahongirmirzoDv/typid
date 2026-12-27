@@ -84,7 +84,8 @@ export function certificateFonts(look: CertificateLook): string[] {
   return [`400 34px ${look.sans}`, `500 48px ${look.sans}`, `600 104px ${look.sans}`, `500 32px ${look.mono}`];
 }
 
-function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number): void {
+/** Starts a path of a rectangle with rounded corners, or square ones where the browser cannot round them. */
+export function box(ctx: CanvasRenderingContext2D, x: number, y: number, w: number, h: number, radius: number): void {
   ctx.beginPath();
   if (typeof ctx.roundRect === "function") ctx.roundRect(x, y, w, h, radius);
   else ctx.rect(x, y, w, h);

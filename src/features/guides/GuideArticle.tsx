@@ -3,6 +3,8 @@ import Link from "next/link";
 import { GUIDES, guideNeighbours, sectionId, type Guide, type GuideBlock } from "@/content/guides";
 import { ButtonLink, Card } from "@/ui";
 import { Rich } from "./Rich";
+import { StructuredData } from "./StructuredData";
+import { guideArticleLd, guideBreadcrumbsLd } from "./jsonLd";
 import { guidePath } from "./site";
 
 function Block({ block }: { block: GuideBlock }) {
@@ -65,6 +67,8 @@ export function GuideArticle({ guide }: { guide: Guide }) {
 
   return (
     <div className="pb-16 pt-6">
+      <StructuredData data={guideArticleLd(guide)} />
+      <StructuredData data={guideBreadcrumbsLd(guide)} />
       <Link href="/guide/" className="inline-flex items-center gap-1.5 rounded-sm text-sm text-sub hover:text-text">
         <ArrowLeft aria-hidden className="size-4" />
         All guides

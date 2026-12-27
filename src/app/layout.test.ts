@@ -1,10 +1,13 @@
 // @vitest-environment jsdom
+import { existsSync, readFileSync } from "node:fs";
+import path from "node:path";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_THEME_ID, themeById } from "@/content/themes";
+import { SITE_URL } from "@/features/guides/site";
 import { BOOT_KEY, lookFor } from "@/features/settings/theme";
 import { DEFAULT_SETTINGS } from "@/store/settings";
-import RootLayout, { viewport } from "./layout";
+import RootLayout, { metadata, viewport } from "./layout";
 
 // Only the document shell is under test: the fonts, the stylesheet and the
 // parts of the page that need a running app are left out.
@@ -99,5 +102,41 @@ describe("the page shell", () => {
     const main = part("backup-reminder")?.nextElementSibling;
     expect(main?.tagName).toBe("MAIN");
     expect(main?.id).toBe("main");
+  });
+});
+
+describe("what a pasted link shows", () => {
+  it("gives the preview picture a full address, on the site's own", () => {
+    const base = new URL(String(metadata.metadataBase));
+    expect(base.protocol).toBe("https:");
+    expect(base.href).toBe(`${SITE_URL}/`);
+  });
+
+  it("says what the link leads to: a website, Typid, in English", () => {
+    // British English: the site writes "colour" and "practise".
+    expect(metadata.openGraph).toMatchObject({ type: "website", siteName: "Typid", locale: "en_GB" });
+  });
+
+  it("asks for the card with the large picture", () => {
+    expect(metadata.twitter).toMatchObject({ card: "summary_large_image" });
+  });
+
+  it("lets every page show its own title and description", () => {
+    // Next copies a page's title and description into its preview when these are left out.
+    // Typed in here, the home page's would show for every page of the site.
+    expect(metadata.title).toMatchObject({ default: expect.stringContaining("Typid"), template: "%s · Typid" });
+    expect(metadata.description).toEqual(expect.stringContaining("touch-typing"));
+    for (const card of [metadata.openGraph, metadata.twitter]) {
+      expect(card).not.toHaveProperty("title");
+      expect(card).not.toHaveProperty("description");
+    }
+  });
+
+  it("leaves the picture to the files beside the layout", () => {
+    // Next finds opengraph-image.png and its alt text by their names. Naming a picture here would switch that off.
+    expect(metadata.openGraph).not.toHaveProperty("images");
+    expect(metadata.twitter).not.toHaveProperty("images");
+    expect(existsSync(path.join(import.meta.dirname, "opengraph-image.png"))).toBe(true);
+    expect(readFileSync(path.join(import.meta.dirname, "opengraph-image.alt.txt"), "utf8").trim()).not.toBe("");
   });
 });

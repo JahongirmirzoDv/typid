@@ -4,7 +4,10 @@ import { newKnowledge, recordFinger } from "@/engine/mastery";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import {
+  addDayXp,
   bestResult,
+  db,
+  deleteResult,
   exportData,
   getDays,
   getKeyStats,
@@ -14,7 +17,10 @@ import {
   importData,
   learnFromRun,
   listTexts,
+  localDay,
   recentResults,
+  restoreResult,
+  resultDay,
   saveRun,
   saveScore,
   saveText,
@@ -69,8 +75,36 @@ describe("saveRun", () => {
     await saveRun({ kind: "test", mode: "time-30", stats: slow, at: NOON });
     await saveRun({ kind: "test", mode: "time-30", stats: fast.stats, at: NOON + 1 });
     await saveRun({ kind: "test", mode: "time-60", stats: { ...fast.stats, wpm: 999 }, at: NOON + 2 });
-    expect((await bestResult("time-30"))?.wpm).toBe(fast.stats.wpm);
-    expect(await bestResult("words-100")).toBeUndefined();
+    expect((await bestResult(["time-30"], () => true))?.wpm).toBe(fast.stats.wpm);
+    expect(await bestResult(["words-100"], () => true)).toBeUndefined();
+  });
+
+  it("finds the best only among the results the caller says can be compared", async () => {
+    const { stats } = finishedRun("cat dog", "cat dog");
+    await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 40 }, at: NOON, info: { tier: "200" } });
+    await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 70 }, at: NOON + 1, info: { tier: "200" } });
+    await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 30 }, at: NOON + 2, info: { tier: "10k" } });
+    expect((await bestResult(["time-30"], (r) => r.info?.tier === "10k"))?.wpm).toBe(30);
+    expect((await bestResult(["time-30"], (r) => r.info?.tier === "200"))?.wpm).toBe(70);
+    expect(await bestResult(["time-30"], (r) => r.info?.tier === "1k")).toBeUndefined();
+  });
+
+  it("looks under every mode id it is given", async () => {
+    const { stats } = finishedRun("cat dog", "cat dog");
+    await saveRun({ kind: "test", mode: "quote-short", stats: { ...stats, wpm: 50 }, at: NOON });
+    await saveRun({ kind: "test", mode: "quote-all", stats: { ...stats, wpm: 60 }, at: NOON + 1 });
+    await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 90 }, at: NOON + 2 });
+    expect((await bestResult(["quote-short", "quote-all"], () => true))?.wpm).toBe(60);
+    expect((await bestResult(["quote-short"], () => true))?.wpm).toBe(50);
+  });
+
+  it("never gives a run that ended early as the best, and gives the earlier of two equal ones", async () => {
+    const { stats } = finishedRun("cat dog", "cat dog");
+    await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 99 }, at: NOON, failed: true });
+    const second = await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 50 }, at: NOON + 2 });
+    const first = await saveRun({ kind: "test", mode: "time-30", stats: { ...stats, wpm: 50 }, at: NOON + 1 });
+    expect(second.at).toBeGreaterThan(first.at);
+    expect((await bestResult(["time-30"], () => true))?.id).toBe(first.id);
   });
 
   it("filters recent results by kind and mode", async () => {
@@ -79,6 +113,161 @@ describe("saveRun", () => {
     await saveRun({ kind: "lesson", mode: "u1-l1", stats: a.stats, at: NOON + 1 });
     expect(await recentResults({ kind: "lesson" })).toHaveLength(1);
     expect(await recentResults({ mode: "time-30" })).toHaveLength(1);
+  });
+});
+
+describe("deleting a result", () => {
+  // "cat dog" at 150 ms a key: 7 keys, 6 gaps, 900 ms of typing. "cat" alone: 3 keys, 300 ms.
+  const long = () => finishedRun("cat dog", "cat dog").stats;
+  const short = () => finishedRun("cat", "cat").stats;
+  const DAY = "2026-12-26";
+
+  it("remembers which day a run was counted under", async () => {
+    const row = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    expect(row.day).toBe(DAY);
+    expect((await recentResults({}))[0].day).toBe(DAY);
+    // Left to itself, a run counts for the local day it ended on.
+    expect((await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON })).day).toBe(localDay(NOON));
+  });
+
+  it("reads the day of a result saved before the day was kept from when it ended", () => {
+    expect(resultDay({ at: NOON })).toBe(localDay(NOON));
+    expect(resultDay({ at: NOON, day: "2026-12-25" })).toBe("2026-12-25");
+    // Something that is not a day is not believed.
+    expect(resultDay({ at: NOON, day: "yesterday" })).toBe(localDay(NOON));
+  });
+
+  it("works the day's typing time, runs and characters out again from the results that remain", async () => {
+    const kept = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    const gone = await saveRun({ kind: "lesson", mode: "home-fj.1", stats: short(), at: NOON + 60_000, day: DAY });
+    // 900 ms + 300 ms; 7 + 3 characters.
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 1200, runs: 2, chars: 10, xp: 0 }]);
+
+    const change = await deleteResult(gone.id);
+    const after = { day: DAY, activeMs: 900, runs: 1, chars: 7, xp: 0 };
+    expect(change).toEqual({ day: DAY, row: after });
+    expect(await getDays()).toEqual([after]);
+    expect((await recentResults({})).map((r) => r.id)).toEqual([kept.id]);
+  });
+
+  it("leaves the points earned that day as they are", async () => {
+    const a = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY, xp: 12 });
+    await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON + 1, day: DAY, xp: 12 });
+    await addDayXp(DAY, 5);
+    await deleteResult(a.id);
+    // 12 + 12 + 5 = 29 points, all kept; one run of 900 ms and 7 characters left.
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 900, runs: 1, chars: 7, xp: 29 }]);
+  });
+
+  it("keeps a day whose last result was deleted for as long as it holds points, with no typing time", async () => {
+    const only = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY, xp: 12 });
+    expect(await deleteResult(only.id)).toEqual({ day: DAY, row: { day: DAY, activeMs: 0, runs: 0, chars: 0, xp: 12 } });
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 0, runs: 0, chars: 0, xp: 12 }]);
+  });
+
+  it("takes a day with no results and no points off the calendar", async () => {
+    const only = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    expect(await deleteResult(only.id)).toEqual({ day: DAY, row: null });
+    expect(await getDays()).toEqual([]);
+  });
+
+  it("touches only the day of the deleted result", async () => {
+    const before = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON - 86_400_000, day: "2026-12-25" });
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON + 1, day: DAY });
+    await deleteResult(gone.id);
+    expect(await getDays()).toEqual([
+      { day: "2026-12-25", activeMs: 300, runs: 1, chars: 3, xp: 0 },
+      { day: DAY, activeMs: 900, runs: 1, chars: 7, xp: 0 },
+    ]);
+    expect(resultDay(before)).toBe("2026-12-25");
+  });
+
+  it("still finds a result whose day is not the day it ended on here, as after a journey", async () => {
+    // Saved as the 25th far to the west; on this device, now, it ended on the 26th.
+    await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: "2026-12-25" });
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON - 86_400_000, day: "2026-12-25" });
+    await deleteResult(gone.id);
+    expect(await getDays()).toEqual([{ day: "2026-12-25", activeMs: 900, runs: 1, chars: 7, xp: 0 }]);
+  });
+
+  it("counts letters typed past the end of a word too", async () => {
+    const extra = await saveRun({ kind: "test", mode: "time-30", stats: finishedRun("cat dog", "catss dog").stats, at: NOON, day: DAY });
+    expect(extra.chars[2]).toBe(2);
+    // c a t s s, the space, d o g: nine keys.
+    expect((await getDays())[0].chars).toBe(9);
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON + 1, day: DAY });
+    await deleteResult(gone.id);
+    expect((await getDays())[0].chars).toBe(9);
+  });
+
+  it("counts from the results, not from what the day said before", async () => {
+    // A day left over-counted by an earlier delete, which used to remove the result only.
+    const a = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON + 1, day: DAY });
+    await db().days.put({ day: DAY, activeMs: 99_000, runs: 9, chars: 500, xp: 40 });
+    await deleteResult(a.id);
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 300, runs: 1, chars: 3, xp: 40 }]);
+  });
+
+  it("counts a result saved before the day was kept under the day it ended on", async () => {
+    const old = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON });
+    const { day: _dropped, ...withoutDay } = old;
+    await db().results.put(withoutDay);
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON + 1 });
+    await deleteResult(gone.id);
+    expect(await getDays()).toEqual([{ day: localDay(NOON), activeMs: 900, runs: 1, chars: 7, xp: 0 }]);
+  });
+
+  // A backup is restored as it is: a damaged row in it must not turn a day's totals into "not a number".
+  it("counts a result with no usable time or characters as none, and still counts the run", async () => {
+    const good = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON + 1, day: DAY });
+    const { durationMs: _ms, chars: _chars, ...damaged } = good;
+    await db().results.put({ ...damaged, id: "damaged", at: NOON + 2 } as never);
+    await deleteResult(gone.id);
+    // The good run's 900 ms and 7 characters; two runs left.
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 900, runs: 2, chars: 7, xp: 0 }]);
+  });
+
+  it("changes nothing when there is no such result", async () => {
+    await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    expect(await deleteResult("no-such-id")).toBeNull();
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 900, runs: 1, chars: 7, xp: 0 }]);
+  });
+
+  it("leaves what the keys learned from the run as it is", async () => {
+    const run = finishedRun("cat dog", "cxt dog");
+    const row = await saveRun({ kind: "test", mode: "time-30", stats: run.stats, at: NOON, day: DAY });
+    await learnFromRun(run.record, run.stats, "qwerty", NOON);
+    await updateKnowledge("qwerty", "a", NOON, (k) => k);
+    const [keys, pairs, missed, known] = [await getKeyStats("qwerty"), await getPairStats("qwerty"), await getMissedWords(), await getKnowledge("qwerty")];
+
+    await deleteResult(row.id);
+    expect(await getKeyStats("qwerty")).toEqual(keys);
+    expect(await getPairStats("qwerty")).toEqual(pairs);
+    expect(await getMissedWords()).toEqual(missed);
+    expect(await getKnowledge("qwerty")).toEqual(known);
+  });
+
+  it("puts a deleted result back and counts its day again", async () => {
+    await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY, xp: 12 });
+    const gone = await saveRun({ kind: "test", mode: "time-30", stats: short(), at: NOON + 1, day: DAY, xp: 3 });
+    const before = await getDays();
+    await deleteResult(gone.id);
+
+    const change = await restoreResult(gone);
+    // 900 ms + 300 ms, 7 + 3 characters, and the 15 points that never left.
+    expect(change).toEqual({ day: DAY, row: { day: DAY, activeMs: 1200, runs: 2, chars: 10, xp: 15 } });
+    expect(await getDays()).toEqual(before);
+    expect((await recentResults({})).map((r) => r.id)).toContain(gone.id);
+  });
+
+  it("brings back a day that was taken off the calendar", async () => {
+    const only = await saveRun({ kind: "test", mode: "time-30", stats: long(), at: NOON, day: DAY });
+    await deleteResult(only.id);
+    await restoreResult(only);
+    expect(await getDays()).toEqual([{ day: DAY, activeMs: 900, runs: 1, chars: 7, xp: 0 }]);
   });
 });
 

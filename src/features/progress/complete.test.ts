@@ -4,9 +4,10 @@ import { missedWords } from "@/engine/keystats";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import * as awards from "@/features/motivation/award";
+import { textKey } from "@/features/test/config";
 import { useToday } from "@/features/motivation/today";
 import * as store from "@/store/db";
-import { getDays, getKeyStats, getMissedWords, getValue, localDay, recentResults, wipeData } from "@/store/db";
+import { getDays, getKeyStats, getMissedWords, getValue, localDay, recentResults, saveRun, wipeData } from "@/store/db";
 import { getProgress, useProgress } from "@/store/progress";
 import { completeRun, inWordLists, isWrittenWord, madeOfListedWords } from "./complete";
 
@@ -94,6 +95,147 @@ describe("completeRun", () => {
 
     const slower = await completeRun({ kind: "test", mode: "words-10", run: run("cat dog", "cat dog", 300), at: NOON + 2 });
     expect(slower.isBest).toBe(false);
+
+    // As fast as the best is not faster: the record stays with the earlier run.
+    const equal = await completeRun({ kind: "test", mode: "words-10", run: run("cat dog", "cat dog", 100), at: NOON + 3 });
+    expect(equal.row.wpm).toBe(fast.row.wpm);
+    expect(equal.isBest).toBe(false);
+  });
+
+  // One mode id, "time-30", is shared by every 30-second test: the settings are saved beside it.
+  it("reports a personal best only against earlier results with the same settings", async () => {
+    const easy = { tier: "200", punctuation: false, numbers: false, difficulty: "normal" };
+    const hard = { tier: "10k", punctuation: true, numbers: true, difficulty: "normal" };
+    const at = (step: number) => run("cat dog", "cat dog", step);
+
+    const fastEasy = await completeRun({ kind: "test", mode: "time-30", run: at(100), info: easy, at: NOON });
+    expect(fastEasy.isBest).toBe(true);
+
+    // Slower than the easy test, but the first with the big list, punctuation and numbers.
+    const firstHard = await completeRun({ kind: "test", mode: "time-30", run: at(300), info: hard, at: NOON + 1 });
+    expect(firstHard.previousBest).toBeUndefined();
+    expect(firstHard.isBest).toBe(true);
+
+    // Faster than the hard test, slower than the easy one it is compared with.
+    const slowEasy = await completeRun({ kind: "test", mode: "time-30", run: at(200), info: easy, at: NOON + 2 });
+    expect(slowEasy.previousBest?.id).toBe(fastEasy.row.id);
+    expect(slowEasy.isBest).toBe(false);
+
+    const fasterHard = await completeRun({ kind: "test", mode: "time-30", run: at(250), info: hard, at: NOON + 3 });
+    expect(fasterHard.previousBest?.id).toBe(firstHard.row.id);
+    expect(fasterHard.isBest).toBe(true);
+
+    // The difficulty is a setting too.
+    const expert = await completeRun({ kind: "test", mode: "time-30", run: at(400), info: { ...easy, difficulty: "expert" }, at: NOON + 4 });
+    expect(expert.previousBest).toBeUndefined();
+    expect(expert.isBest).toBe(true);
+  });
+
+  it("compares with an older result that lacks a setting as if it had the default", async () => {
+    // Saved before settings were kept: no details at all.
+    const old = await completeRun({ kind: "test", mode: "time-30", run: run("cat dog", "cat dog", 100), at: NOON });
+    const easy = { tier: "200", punctuation: false, numbers: false, difficulty: "normal" };
+    const now = await completeRun({ kind: "test", mode: "time-30", run: run("cat dog", "cat dog", 200), info: easy, at: NOON + 1 });
+    expect(now.previousBest?.id).toBe(old.row.id);
+    expect(now.isBest).toBe(false);
+
+    const punctuated = await completeRun({
+      kind: "test",
+      mode: "time-30",
+      run: run("cat dog", "cat dog", 200),
+      info: { ...easy, punctuation: true },
+      at: NOON + 2,
+    });
+    expect(punctuated.previousBest).toBeUndefined();
+  });
+
+  it("compares a quote with quotes of the same length, however the quote was picked", async () => {
+    const quote = (mode: string, quoteLength: string, step: number, at: number) =>
+      completeRun({ kind: "test", mode, run: run("cat dog", "cat dog", step), info: { difficulty: "normal", quoteId: `q${at}`, quoteLength }, at });
+
+    const short = await quote("quote-short", "short", 100, NOON);
+    const epic = await quote("quote-all", "epic", 300, NOON + 1);
+    expect(epic.previousBest).toBeUndefined();
+    expect(epic.isBest).toBe(true);
+
+    // A short quote that came up under "all" is still a short quote.
+    const shortAgain = await quote("quote-all", "short", 200, NOON + 2);
+    expect(shortAgain.previousBest?.id).toBe(short.row.id);
+    expect(shortAgain.isBest).toBe(false);
+  });
+
+  it("compares the learner's own text only with the same text typed before", async () => {
+    const mine = (text: string, step: number, at: number) =>
+      completeRun({ kind: "test", mode: "custom", run: run(text, text, step), info: { difficulty: "normal" }, at });
+
+    const first = await mine("my own words", 300, NOON);
+    expect(first.isBest).toBe(true);
+    // The result says which text it was, and does not keep the text.
+    expect(first.row.info?.text).toBe(textKey("my own words"));
+
+    // Much faster, but another text: nothing to compare it with yet.
+    const other = await mine("a a a a", 50, NOON + 1);
+    expect(other.previousBest).toBeUndefined();
+    expect(other.isBest).toBe(true);
+
+    const slower = await mine("my own words", 400, NOON + 2);
+    expect(slower.previousBest?.id).toBe(first.row.id);
+    expect(slower.isBest).toBe(false);
+
+    const faster = await mine("my own words", 200, NOON + 3);
+    expect(faster.previousBest?.id).toBe(first.row.id);
+    expect(faster.isBest).toBe(true);
+  });
+
+  it("does not compare an own text with an older result that does not say which text it was", async () => {
+    // Saved before the text was told apart: fast, and on who knows what.
+    const fast = run("a a a a", "a a a a", 50);
+    await saveRun({ kind: "test", mode: "custom", stats: fast.stats, at: NOON - 1, info: { difficulty: "normal" } });
+
+    const now = await completeRun({ kind: "test", mode: "custom", run: run("my own words", "my own words", 300), info: { difficulty: "normal" }, at: NOON });
+    expect(now.previousBest).toBeUndefined();
+    expect(now.isBest).toBe(true);
+  });
+
+  it("never reports a personal best for a run of slow and missed words, a new text every time", async () => {
+    const practice = (step: number, at: number) =>
+      completeRun({ kind: "test", mode: "custom", run: run("cat dog", "cat dog", step), info: { difficulty: "normal", practice: true }, at });
+
+    const first = await practice(300, NOON);
+    expect(first.isBest).toBe(false);
+    expect(first.previousBest).toBeUndefined();
+    expect(first.row.info).not.toHaveProperty("text");
+
+    const faster = await practice(100, NOON + 1);
+    expect(faster.isBest).toBe(false);
+    expect(faster.previousBest).toBeUndefined();
+  });
+
+  it("says which text it was for the learner's own text only", async () => {
+    const timed = await completeRun({ kind: "test", mode: "time-30", run: run("cat dog", "cat dog"), at: NOON });
+    expect(timed.row.info).not.toHaveProperty("text");
+    const lesson = await completeRun({ kind: "lesson", mode: "custom", run: run("cat dog", "cat dog"), at: NOON + 1 });
+    expect(lesson.row.info).not.toHaveProperty("text");
+  });
+
+  it("compares a practice run only with runs of the same mode and options", async () => {
+    const info = { tier: "1k", target: 40 };
+    const first = await completeRun({ kind: "practice", mode: "trainer", run: run("cat dog", "cat dog", 100), info, at: NOON });
+    // Slower, but on another word list: a first of its own.
+    const other = await completeRun({ kind: "practice", mode: "trainer", run: run("cat dog", "cat dog", 300), info: { ...info, tier: "5k" }, at: NOON + 1 });
+    expect(other.previousBest).toBeUndefined();
+    expect(other.isBest).toBe(true);
+    // Which key the drill was about changes from run to run, and is not an option.
+    const again = await completeRun({ kind: "practice", mode: "trainer", run: run("cat dog", "cat dog", 300), info: { ...info, focus: "k" }, at: NOON + 2 });
+    expect(again.previousBest?.id).toBe(first.row.id);
+    expect(again.isBest).toBe(false);
+  });
+
+  it("compares lessons and games by what was run", async () => {
+    const first = await completeRun({ kind: "lesson", mode: "home-fj.3", run: run("cat dog", "cat dog", 300), info: { unit: "home-fj" }, at: NOON });
+    const second = await completeRun({ kind: "lesson", mode: "home-fj.3", run: run("cat dog", "cat dog", 100), at: NOON + 1 });
+    expect(second.previousBest?.id).toBe(first.row.id);
+    expect(second.isBest).toBe(true);
   });
 
   it("never counts a failed run as a personal best", async () => {

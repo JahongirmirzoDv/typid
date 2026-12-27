@@ -12,6 +12,8 @@ import { toSeries } from "./chart";
 import { failReason, formatDuration } from "./config";
 import { wordsToPractise } from "./practice";
 import { RunChart } from "./RunChart";
+import { resultFigures } from "./share";
+import { ShareButton } from "./ShareButton";
 import { Tip } from "./Tip";
 import { WordHistory } from "./WordHistory";
 
@@ -91,12 +93,14 @@ export function Result({
 
   const best = completed?.previousBest;
   const { chars } = stats;
+  // The whole numbers of the headline; a shared result carries the same ones.
+  const figures = resultFigures(stats, meta.zen);
 
   return (
     <section aria-labelledby={`${id}-result`} className="flex flex-col gap-10">
       <h2 id={`${id}-result`} ref={headingRef} tabIndex={-1} className="sr-only">
-        Your result: {Math.round(stats.wpm)} words per minute
-        {meta.zen ? "" : `, ${Math.floor(stats.accuracy)} percent accuracy`}
+        Your result: {figures.wpm} words per minute
+        {figures.accuracy === null ? "" : `, ${figures.accuracy} percent accuracy`}
         {run.failed ? ". The test ended early." : ""}
       </h2>
 
@@ -115,9 +119,9 @@ export function Result({
       <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4 lg:flex-col lg:items-start lg:gap-5">
           <Tip block text={`${stats.wpm.toFixed(2)} words per minute. A word is five characters, and only correct words count.`}>
-            <Stat label="wpm" value={Math.round(stats.wpm)} accent size="lg" />
+            <Stat label="wpm" value={figures.wpm} accent size="lg" />
           </Tip>
-          {meta.zen ? (
+          {figures.accuracy === null ? (
             <Tip block text="Zen has no text to copy, so there is nothing to check your typing against.">
               <Stat label="acc" value="–" accent size="lg" />
             </Tip>
@@ -126,7 +130,7 @@ export function Result({
               block
               text={`${stats.accuracy.toFixed(2)}%: ${stats.keystrokes.correct} right and ${stats.keystrokes.incorrect} wrong key presses. A mistake you fixed still counts.`}
             >
-              <Stat label="acc" value={`${Math.floor(stats.accuracy)}%`} accent size="lg" />
+              <Stat label="acc" value={`${figures.accuracy}%`} accent size="lg" />
             </Tip>
           )}
           <div className="min-h-10 text-sm">
@@ -188,6 +192,8 @@ export function Result({
           <Repeat aria-hidden size={16} />
           Repeat
         </Button>
+        {/* A run its mistake rule ended is not a result to show around. */}
+        {!run.failed && <ShareButton figures={figures} typeLabel={meta.typeLabel} />}
         {meta.quote && (
           <p className="ml-1 text-sm text-sub">
             From <cite className="text-text">{meta.quote.source}</cite> by {meta.quote.author}
