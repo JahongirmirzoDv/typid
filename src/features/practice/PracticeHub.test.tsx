@@ -2,8 +2,10 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useSyncStatus } from "@/features/sync/status";
 import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
+import { resultModeId } from "./catalog";
 import { PracticeHub } from "./PracticeHub";
 
 vi.mock("next/link", () => ({
@@ -17,10 +19,11 @@ vi.mock("next/link", () => ({
 // The real check waits for the browser's saved settings; here they count as read.
 vi.mock("@/features/test/useTestData", () => ({ useSettingsReady: () => true }));
 
-// No results are stored, so no card has a best.
+// What is stored: nothing, so no card has a best, unless a test says otherwise.
+let stored: { mode: string; wpm: number }[] = [];
 vi.mock("@/store/db", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/store/db")>()),
-  db: () => ({ results: { where: () => ({ equals: () => ({ toArray: () => Promise.resolve([]) }) }) } }),
+  db: () => ({ results: { where: () => ({ equals: () => ({ toArray: () => Promise.resolve(stored) }) }) } }),
 }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -40,6 +43,7 @@ function press(el: HTMLElement | null) {
 }
 
 beforeEach(() => {
+  stored = [];
   // A new learner: nothing passed, no profile, "Show everything" off.
   useProgress.setState({ ...DEFAULT_PROGRESS, hydrated: true });
   useSettings.setState({ ...DEFAULT_SETTINGS });
@@ -87,5 +91,18 @@ describe("the practice hub before the alphabet checkpoint", () => {
     act(() => useSettings.getState().set("showAllPractice", true));
     expect(groups()).toBe(5);
     expect(document.activeElement).not.toBe(theSwitch());
+  });
+});
+
+describe("the practice hub, when something arrives from another device", () => {
+  it("shows the new bests", async () => {
+    useSettings.setState({ showAllPractice: true });
+    mount(<PracticeHub />);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(host.textContent).not.toContain("321");
+    stored = [{ mode: resultModeId("quotes"), wpm: 321 }];
+    act(() => useSyncStatus.setState((s) => ({ arrived: s.arrived + 1 })));
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(host.textContent).toContain("321");
   });
 });

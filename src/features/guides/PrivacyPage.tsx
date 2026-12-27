@@ -71,13 +71,13 @@ export function PrivacyPage() {
           </li>
           <li>
             For each copy the site keeps: the locked copy and its size, a scrambled form of its address, a version number
-            that goes up by one with each save, the day it was last used, whether it was used on more than one day, the
-            hour in which it was last saved, and how often it was saved in that hour. It does not keep a name, an email
-            address or an IP address.
+            that goes up with each save, the day it was last used, on how many different days it was used, the hour in
+            which it was last saved, and how often it was saved in that hour. It does not keep a name, an email address or
+            an IP address.
           </li>
           <li>
-            A copy that no device comes back for on another day is deleted after 60 days. Any other copy is deleted after
-            400 days without use.
+            A copy that was used on one or two days only is deleted 60 days after the last of them. Any other copy is
+            deleted after 400 days without use.
           </li>
           <li>
             To delete it yourself, choose Turn sync off in Settings, then Turn off everywhere and delete the copy. What is

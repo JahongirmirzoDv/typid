@@ -43,6 +43,9 @@ export interface Frame {
 export type Draw<S> = (state: S, frame: Frame) => void;
 export type EventListener<S extends BaseState> = (events: S["events"], state: S, now: number) => void;
 
+/** Told when a round is over, with the game it was played with: that one knows its score. */
+export type OnOver<S extends BaseState> = (state: S, def: GameDef<S>) => void;
+
 export interface EngineOptions {
   now?(): number;
   requestFrame?(fn: () => void): number;
@@ -55,13 +58,16 @@ export interface EngineOptions {
 export const MAX_STEP_MS = 100;
 
 export class GameEngine<S extends BaseState> {
+  /** The game of the round that was started last. */
   private def: GameDef<S> | null = null;
+  /** The game of the next round. */
+  private next: GameDef<S> | null = null;
   private state: S | null = null;
   private rng: Rng = createRng(0);
   private phase: Phase = "start";
   private last = 0;
   private raf: number | null = null;
-  private onOver: ((state: S) => void) | null = null;
+  private onOver: OnOver<S> | null = null;
   private readonly draws = new Set<Draw<S>>();
   private readonly eventSubs = new Set<EventListener<S>>();
   private readonly phaseSubs = new Set<() => void>();
@@ -79,17 +85,20 @@ export class GameEngine<S extends BaseState> {
   }
 
   /**
-   * The game to run. A different game sends a round in progress back to the
-   * start screen (its state belongs to the old game); a finished round stays
-   * on screen, and the next one uses the new game.
+   * The game to run, from the next round on. It can change at any time, when a
+   * letter that was learned on another device arrives: a round in progress is
+   * played to its end with the game it began with.
    */
   setDef(def: GameDef<S> | null): void {
-    if (def === this.def) return;
-    this.def = def;
-    if (this.phase === "playing" || this.phase === "paused") this.quit();
+    this.next = def;
   }
 
-  setOnOver(fn: ((state: S) => void) | null): void {
+  /** The game of the round in progress; `null` when there is none. */
+  inPlay(): GameDef<S> | null {
+    return this.phase === "playing" || this.phase === "paused" ? this.def : null;
+  }
+
+  setOnOver(fn: OnOver<S> | null): void {
     this.onOver = fn;
   }
 
@@ -108,7 +117,8 @@ export class GameEngine<S extends BaseState> {
 
   /** Starts a new round, from the start screen or from the result. */
   start(): void {
-    if (!this.def) return;
+    if (!this.next) return;
+    this.def = this.next;
     this.stopFrames();
     this.rng = createRng(this.seed());
     this.state = this.def.create(this.rng);
@@ -216,14 +226,14 @@ export class GameEngine<S extends BaseState> {
       const now = this.now();
       for (const fn of [...this.eventSubs]) fn(next.events, next, now);
     }
-    if (this.def?.isOver(next)) this.finish(next);
+    if (this.def?.isOver(next)) this.finish(next, this.def);
   }
 
-  private finish(state: S): void {
+  private finish(state: S, def: GameDef<S>): void {
     this.stopFrames();
     this.setPhase("over");
     this.paint(0);
-    this.onOver?.(state);
+    this.onOver?.(state, def);
   }
 
   private paint(dtMs: number): void {

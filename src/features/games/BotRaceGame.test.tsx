@@ -165,7 +165,7 @@ beforeEach(() => {
   });
   Object.defineProperty(document, "hidden", { configurable: true, get: () => tabHidden });
   // Saved progress has loaded, and it is empty: the race uses every letter.
-  useProgress.setState({ hydrated: true });
+  useProgress.setState({ hydrated: true, units: {} });
   useUi.setState({ typing: false, paletteOpen: false });
   host = document.createElement("div");
   document.body.append(host);
@@ -211,6 +211,32 @@ describe("Bot Race: a race without a pause", () => {
     expect(completed[0].run.stats.durationMs).toBe(7600);
     expect(completed[0].run.stats.wpm).toBe(31.58);
     expect(completed[0].info).toMatchObject({ place: 2 });
+  });
+});
+
+describe("Bot Race: when something arrives from another device", () => {
+  it("goes on with the same text, from the same place", async () => {
+    await start();
+    typeFirstHalf();
+    const area = field();
+    // Units passed elsewhere: from now on a race keeps to these letters, and TEXT needs others.
+    const passed = { stars: 3 as const, checkPassed: true, bestAccuracy: 98, bestWpm: 12, attempts: 1, completedAt: 5 };
+    act(() => useProgress.setState({ units: { "home-fj": passed, "home-dk": passed } }));
+    await settle();
+    pass(0);
+    expect(field()).toBe(area);
+    expect(bar("You")).toBe(50);
+
+    typeSecondHalf();
+    await settle();
+    expect(text()).toContain("Second place");
+    expect(completed[0].run.stats.durationMs).toBe(7600);
+    // The next race is run over the letters learned.
+    await click(button("Race again"));
+    expect(field()).toBeTruthy();
+    key(TEXT[0]);
+    pass(STEP_MS);
+    expect(bar("You")).toBe(0);
   });
 });
 

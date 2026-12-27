@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ENDED_KEY, SYNC_KEY, endedElsewhere, forgetPast, onSyncSwitch, readSync, startSync, stopSync, updateSync } from "./syncState";
 
 const CODE = "0123456789ABCDEFGHJK0000";
@@ -69,9 +69,46 @@ describe("what a device remembers about syncing", () => {
 
   it("can forget what it had in common with the others and stay on", () => {
     startSync(CODE);
-    updateSync({ past: { line: "l", turn: 1, known: null, base: null, sent: null }, version: "7", dirty: false });
+    updateSync({ past: { line: "l", seen: {}, known: null, base: null, sent: null }, version: "7", dirty: false });
     forgetPast();
     expect(readSync()).toMatchObject({ code: CODE, past: null, version: null, dirty: true });
+  });
+
+  it("notes a change without writing the rest again, which another tab may just have renewed", () => {
+    startSync(CODE);
+    updateSync({ version: "7", dirty: false });
+    const stored = localStorage.getItem(SYNC_KEY);
+    updateSync({ dirty: true });
+    expect(localStorage.getItem(SYNC_KEY)).toBe(stored);
+    expect(readSync()).toMatchObject({ version: "7", dirty: true });
+  });
+
+  it("notes a change before the rest and takes the note back after it, in case the page is closed in between", () => {
+    /** The order in which `change` is written. */
+    const written = (change: Parameters<typeof updateSync>[0]) => {
+      const setItem = vi.spyOn(Storage.prototype, "setItem");
+      updateSync(change);
+      const keys = setItem.mock.calls.map(([key]) => key);
+      setItem.mockRestore();
+      return keys;
+    };
+    startSync(CODE);
+    expect(written({ version: "7", dirty: false })).toEqual([SYNC_KEY, "typid.sync.dirty"]);
+    expect(written({ version: "8", dirty: true })).toEqual(["typid.sync.dirty", SYNC_KEY]);
+    // Noted already.
+    expect(written({ version: "9", dirty: true })).toEqual([SYNC_KEY]);
+    // By itself, in any tab and at any time.
+    expect([written({ dirty: false }), written({ dirty: true }), written({ dirty: true })]).toEqual([["typid.sync.dirty"], ["typid.sync.dirty"], []]);
+  });
+
+  it("starts with everything to send each time it is turned on, and leaves nothing behind when it is turned off", () => {
+    startSync(CODE);
+    updateSync({ dirty: false });
+    startSync(CODE);
+    expect(readSync()!.dirty).toBe(true);
+    updateSync({ dirty: false });
+    stopSync();
+    expect(Object.keys(localStorage).filter((key) => key.startsWith("typid.sync"))).toEqual([]);
   });
 
   it("is off when what is stored makes no sense", () => {

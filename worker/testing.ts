@@ -16,3 +16,22 @@ export function sqlite(): { db: Database; raw: DatabaseSync } {
   };
   return { db, raw };
 }
+
+/** The same database a short trip away, as D1 is: while one request waits for its answer, others go on. */
+export function distant(db: Database, ms = 2): Database {
+  const trip = () => new Promise((resolve) => setTimeout(resolve, ms));
+  return {
+    prepare: (sql) => ({
+      bind: (...values) => {
+        const there = db.prepare(sql).bind(...values);
+        const travel = async <T,>(ask: () => Promise<T>) => {
+          await trip();
+          const answer = await ask();
+          await trip();
+          return answer;
+        };
+        return { first: <T,>() => travel(() => there.first<T>()), run: () => travel(() => there.run()) };
+      },
+    }),
+  };
+}

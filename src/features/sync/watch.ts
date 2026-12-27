@@ -46,8 +46,7 @@ export function watch(): () => void {
   };
 
   const changed = () => {
-    if (!readSync()) return;
-    noteChange();
+    if (!readSync() || !noteChange()) return;
     changedAt = Date.now();
     firstChangeAt ??= changedAt;
     plan();
@@ -57,8 +56,12 @@ export function watch(): () => void {
     // Loading what is saved is not a change to it.
     if (now.hydrated && before.hydrated && PROGRESS_KEYS.some((key) => now[key] !== before[key])) changed();
   });
+  /** Called with everything that one step wrote, here or in another tab. */
   const onWrite = (parts: Record<string, unknown>) => {
-    if (Object.keys(parts).some((part) => part.startsWith(DATABASE) && !part.startsWith(OWN_NOTES))) changed();
+    const written = Object.keys(parts).filter((part) => part.startsWith(DATABASE));
+    // A round writes its notes in the same step as what it brought: that is nothing to send.
+    // Restoring a backup touches the notes too, and says so itself (`forgetPast`).
+    if (written.length > 0 && !written.some((part) => part.startsWith(OWN_NOTES))) changed();
   };
   Dexie.on("storagemutated", onWrite);
   const stopTyping = useUi.subscribe((now, before) => {

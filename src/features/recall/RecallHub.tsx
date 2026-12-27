@@ -15,6 +15,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useKnowledge } from "@/features/learn/knowledge";
 import { useCourse } from "@/features/learn/useCourse";
+import { useSyncStatus } from "@/features/sync/status";
 import { useHydrated } from "@/lib/useHydrated";
 import { PageHeader, ProgressBar } from "@/ui";
 import { getAllKeysPref, getBests, setAllKeysPref } from "./best";
@@ -47,7 +48,9 @@ export function RecallHub() {
   const hydrated = useHydrated();
   const look = useLook();
   const layoutId = look.layout.id;
-  const knowledge = useKnowledge(layoutId);
+  // Bests and lights are read again when syncing brought something in. The old ones stay until then.
+  const arrived = useSyncStatus((s) => s.arrived);
+  const knowledge = useKnowledge(layoutId, arrived);
   const course = useCourse();
 
   /** The learner's "All keys" choice; `null` until it has been read. */
@@ -72,7 +75,7 @@ export function RecallHub() {
     return () => {
       alive = false;
     };
-  }, [layoutId]);
+  }, [layoutId, arrived]);
 
   const ready = hydrated && course.ready && knowledge.ready && allKeys !== null;
   const chosen = chooseKeys(look.layout, course.knownKeys, allKeys === true);

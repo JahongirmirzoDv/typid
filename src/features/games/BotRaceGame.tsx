@@ -9,6 +9,7 @@ import { TypingArea, type FinishedRun, type TypingAreaHandle } from "@/features/
 import { getValue, recentResults, setValue } from "@/store/db";
 import { useUi } from "@/store/ui";
 import { Button, Kbd, toast } from "@/ui";
+import type { Allowed } from "./allowed";
 import { gameBySlug, type GameInfo } from "./catalog";
 import { ENTER_GRACE_MS, keyboardIsTaken } from "./GameShell";
 import { useAllowed, useBoard, useWords } from "./hooks";
@@ -53,6 +54,8 @@ interface Setup {
 interface Race {
   seed: string;
   bots: Bot[];
+  /** The keys the learner knew when it began. More may arrive from another device: they count from the next race on. */
+  allowed: Allowed;
 }
 
 interface Result {
@@ -133,14 +136,15 @@ export function BotRaceGame() {
   const ready = allowed !== null && pool !== null && quotes !== null && setup !== null;
 
   const text = useMemo(() => {
-    if (!race || !allowed || !pool || !quotes) return null;
+    if (!race || !pool || !quotes) return null;
+    const { allowed } = race;
     // Digits ride along with the other marks: a quote keeps the ones that were taught.
     const symbols = [...allowed.symbols, ...allowed.digits];
     return raceText(
       { quotes, words: pool, letters: allowed.letters, capitals: allowed.capitals, symbols, learning: allowed.learning },
       createRng(`bot-race:${race.seed}`),
     );
-  }, [race, allowed, pool, quotes]);
+  }, [race, pool, quotes]);
   const tokens = useMemo(() => (text ? tokenize(text.text) : []), [text]);
   const total = useMemo(() => raceLength(tokens.map((t) => t.text)), [tokens]);
 
@@ -153,9 +157,9 @@ export function BotRaceGame() {
   );
 
   const begin = () => {
-    if (!ready || !setup) return;
+    if (!ready || !setup || !allowed) return;
     setResult(null);
-    setRace({ seed: newSeed(), bots: makeBots(setup.wpm, setup.factor) });
+    setRace({ seed: newSeed(), bots: makeBots(setup.wpm, setup.factor), allowed });
     setPhase("racing");
   };
 

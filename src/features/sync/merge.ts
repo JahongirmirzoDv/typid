@@ -29,7 +29,7 @@ export type Tables = DataBackup["tables"];
 
 type Row = Record<string, unknown>;
 
-/** The running badge totals. Left out when both sides changed them: `award.ts` counts them again from the results. */
+/** The running badge totals. Each device counts its own, and again from the results when they are missing (`award.ts`). */
 const TOTALS_KEY = "motivation.totals";
 /** The best round of each recall exercise: "recall.best.qwerty.find". */
 const BEST_PREFIX = "recall.best.";
@@ -99,13 +99,15 @@ const twoDecimals = (value: unknown) => (typeof value === "number" ? Math.round(
  * one. The device that has the whole result keeps it.
  */
 export function asSent(tables: Tables): Tables {
-  if (!Array.isArray(tables.results)) return tables;
+  const kv = tables.kv?.filter((row) => !isRow(row) || row.key !== TOTALS_KEY);
+  if (!Array.isArray(tables.results)) return kv ? { ...tables, kv } : tables;
   const results = (tables.results as ResultRow[]).filter(isRow) as ResultRow[];
   // By time, then by id, so that every device picks the same ones.
   const newest = [...results].sort((a, b) => num(b.at) - num(a.at) || (a.id < b.id ? 1 : -1)).slice(0, CHARTS_KEPT);
   const charts = new Set(newest.map((row) => row.id));
   return {
     ...tables,
+    ...(kv ? { kv } : null),
     results: results.map(({ seconds, ...row }) => ({
       ...row,
       // Results from before their day was kept are told apart by it from now on, whatever the time zone of a device.
@@ -255,7 +257,6 @@ function mergeToday(mine: Row, theirs: Row): Row {
 }
 
 function mergeNote(_base: Row | undefined, mine: Row, theirs: Row): Row | null {
-  if (mine.key === TOTALS_KEY) return null;
   if (mine.key === ASSIGNMENTS_KEY) return { ...newer(mine, theirs), value: mergeAssignments(mine.value, theirs.value) };
   if (isRow(mine.value) && isRow(theirs.value)) {
     const key = String(mine.key);
@@ -381,6 +382,11 @@ export function mergeTables(base: Tables | null, mine: Tables, theirs: Tables): 
     out[table] = mergeTable(table, base !== null, base?.[name], mine[name], theirs[name]);
   }
   out.missedWords = out.missedWords.filter((row) => num(row.count) > 0);
+  // The totals of this device say nothing about results that came from elsewhere, or that were deleted there.
+  const own = index("results", mine.results);
+  if (own.size !== out.results.length || out.results.some((row) => !own.has(JSON.stringify([row.id])))) {
+    out.kv = out.kv.filter((row) => row.key !== TOTALS_KEY);
+  }
   const sums = sumByDay(out.results);
   out.days = base ? recount(out.days, sums, base, mine, theirs) : atLeastTheResults(out.days, sums);
   return out as unknown as Tables;

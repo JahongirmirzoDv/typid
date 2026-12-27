@@ -21,9 +21,10 @@ function tellInView(text: string): void {
 }
 
 /**
- * Runs syncing on every page, for learners who turned it on. The code for it
- * is fetched only then, so nobody else downloads it. Rendered once, in the
- * root layout.
+ * Runs syncing on every page, for learners who turned it on. Only then is the
+ * code for it asked for here. The one other place that asks for it is the row
+ * on the settings page (`DataRows.tsx`), when that page is opened. Rendered
+ * once, in the root layout.
  */
 export function SyncMount() {
   useEffect(() => {

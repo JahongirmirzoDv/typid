@@ -11,6 +11,12 @@ import type { Progress } from "./progress";
 import { safeStorage } from "./storage";
 
 export const SYNC_KEY = "typid.sync";
+/**
+ * `dirty`, by itself: "no" when there is nothing to send. Any tab notes a change at any time, and each hears
+ * a moment late of what the others write. If it wrote the whole state for that, it could put back an old
+ * `past`, and what a round had just brought here would be counted once more.
+ */
+const DIRTY_KEY = "typid.sync.dirty";
 /** Why sync is off when that was not decided here: "removed" when it was ended on another device. */
 export const ENDED_KEY = "typid.sync.ended";
 
@@ -29,6 +35,10 @@ export interface SyncState {
   dirty: boolean;
   /** When everything here was last compared with the copy, and not only what was noted as changed. */
   comparedAt: number | null;
+  /** True once this device has met the shared copy, or stored it. */
+  met: boolean;
+  /** What was stored here at the end of the last round, in short (`fingerprint` in engine.ts). */
+  mark: string | null;
 }
 
 const storage = safeStorage();
@@ -49,8 +59,10 @@ export function readSync(): SyncState | null {
     past: value.past ?? null,
     version: typeof value.version === "string" ? value.version : null,
     syncedAt: typeof value.syncedAt === "number" ? value.syncedAt : null,
-    dirty: value.dirty !== false,
+    dirty: storage.getItem(DIRTY_KEY) !== "no",
     comparedAt: typeof value.comparedAt === "number" ? value.comparedAt : null,
+    met: value.met === true,
+    mark: typeof value.mark === "string" ? value.mark : null,
   };
 }
 
@@ -70,20 +82,30 @@ export function onSyncSwitch(listener: () => void): () => void {
   };
 }
 
-const write = (state: SyncState) => storage.setItem(SYNC_KEY, JSON.stringify(state));
+const write = (state: Omit<SyncState, "dirty">) => storage.setItem(SYNC_KEY, JSON.stringify(state));
 
 /** Turns sync on with a code. The device starts with no past: what is here and what is there are put together. */
 export function startSync(code: string): void {
   const device = Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("");
   storage.removeItem(ENDED_KEY);
-  write({ code, device, past: null, version: null, syncedAt: null, dirty: true, comparedAt: null });
+  storage.removeItem(DIRTY_KEY);
+  write({ code, device, past: null, version: null, syncedAt: null, comparedAt: null, met: false, mark: null });
   tellSwitched();
 }
 
-/** Changes parts of the state. Does nothing once sync is off. */
-export function updateSync(change: Partial<Omit<SyncState, "code">>): void {
+/**
+ * Changes parts of the state. Does nothing once sync is off. Everything but
+ * `dirty` is for the round, or whatever else holds the lock on syncing, and for
+ * a backup that takes the place of what was here.
+ */
+export function updateSync({ dirty, ...change }: Partial<Omit<SyncState, "code">>): void {
   const state = readSync();
-  if (state) write({ ...state, ...change });
+  if (!state) return;
+  const { dirty: noted, ...rest } = state;
+  // Should the page be closed in between, a change is better noted for nothing than not at all.
+  if (dirty === true && !noted) storage.setItem(DIRTY_KEY, "yes");
+  if (Object.keys(change).length > 0) write({ ...rest, ...change });
+  if (dirty === false && noted) storage.setItem(DIRTY_KEY, "no");
 }
 
 /**
@@ -95,6 +117,7 @@ export function stopSync(why?: "removed"): void {
   if (why) storage.setItem(ENDED_KEY, why);
   else storage.removeItem(ENDED_KEY);
   storage.removeItem(SYNC_KEY);
+  storage.removeItem(DIRTY_KEY);
   tellSwitched();
 }
 

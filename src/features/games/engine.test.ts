@@ -171,13 +171,33 @@ describe("the game engine", () => {
     expect(hasFrame()).toBe(false);
   });
 
-  it("goes back to the start screen when the game itself changes", () => {
-    const { engine } = harness();
+  it("plays a round to its end with the game it began with; the next round uses the new one", () => {
+    const { engine, onOver, frame } = harness();
     engine.start();
-    engine.setDef(toy);
+    engine.key("a");
+    // A letter was learned on another device meanwhile: another game, whose keys count double.
+    const other: GameDef<Toy> = { ...toy, key: (s, ch) => ({ ...s, keys: s.keys + ch + ch, events: [{ type: "hit" }] }) };
+    engine.setDef(other);
     expect(engine.getPhase()).toBe("playing");
-    engine.setDef({ ...toy });
-    expect(engine.getPhase()).toBe("start");
+    expect(engine.inPlay()).toBe(toy);
+    frame(100);
+    engine.key("b");
+    engine.pause();
+    // Not even when there is no game for a moment, while its words load.
+    engine.setDef(null);
+    engine.setDef(other);
+    expect(engine.getPhase()).toBe("paused");
+    engine.resume();
+    engine.key("!");
+    expect(engine.current()?.keys).toBe("ab!");
+    // Whoever saves the score is told which game it was.
+    expect(onOver).toHaveBeenCalledWith(expect.objectContaining({ keys: "ab!" }), toy);
+    expect(engine.inPlay()).toBeNull();
+
+    engine.start();
+    expect(engine.inPlay()).toBe(other);
+    engine.key("a");
+    expect(engine.current()?.keys).toBe("aa");
   });
 
   it("keeps a finished round on screen when the game changes; the next round uses the new game", () => {

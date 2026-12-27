@@ -2,8 +2,8 @@
 
 # Typid
 
-A free touch-typing school: a static Next.js site, English only, no accounts, no network calls at
-runtime. It teaches where every key is and which finger presses it, then gives practice for all of it.
+A free touch-typing school: a static Next.js site, English only, no accounts. At runtime it calls
+only its own `/api/sync`, and only for learners who turned syncing on. It teaches where every key is and which finger presses it, then gives practice for all of it.
 
 `docs/PLAN.md` is the approved product spec. Read the section for the feature you are building
 before you write code.
@@ -34,6 +34,13 @@ the DOM directly. React state changes at most a few times per second while someo
 - settings: `src/store/settings.ts`; course progress: `src/store/progress.ts`
 - stored history and per-key knowledge: `src/store/db.ts`
 
+**Stored notes change in one step.** When a new value depends on the old one, use `updateValue` from
+`src/store/db.ts`: between `getValue` and `setValue`, a round of syncing may have written.
+
+**Everything stored has a merge rule.** A new table, field of `Progress` or key-value note needs its
+rule in `src/features/sync/merge.ts` and its shape in `src/store/rows.ts`, with a test for two
+devices that both changed it. The design is at the top of `src/features/sync/round.ts`.
+
 **Colour comes from theme tokens.** Use the Tailwind colour names defined in
 `src/app/globals.css` (`bg-bg`, `bg-surface`, `text-text`, `text-sub`, `text-main`, `text-error`…).
 Twelve themes swap those variables, so a literal colour breaks eleven of them.
@@ -42,7 +49,9 @@ Twelve themes swap those variables, so a literal colour breaks eleven of them.
 `data-src/` with an entry in `src/content/credits.ts`. Monkeytype (GPL), Keybr (AGPL) and other
 typing sites are off limits as sources of code, word lists, quotes or theme files.
 
-**Privacy.** The site makes no external requests and ships no analytics or third-party scripts.
+**Privacy.** The site makes no requests to other sites and ships no analytics or third-party
+scripts. What syncing sends is encrypted in the browser first. `PrivacyPage.tsx` says exactly what is
+sent and kept: change it with the code.
 
 **Voice of the interface.** Plain, short, encouraging sentences a twelve-year-old can follow.
 Say what to do ("Rest your left index finger on F"), not what the software is doing.

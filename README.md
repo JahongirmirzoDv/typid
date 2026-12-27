@@ -83,6 +83,35 @@ npm run deploy
 When the site moves to its own domain, change the address in `.env.production` and publish
 again. The build prints a warning if the address is still the placeholder.
 
+### What the free plan allows
+
+The pages are plain files: Cloudflare serves them without a limit. Syncing has two limits, and when
+one is reached only syncing stands still. The pages, and everything stored in the learners'
+browsers, go on as before.
+
+- **Each day**, 100,000 requests to `/api/` and 100,000 rows written to the database. One sync takes
+  about two of each, so this is enough for roughly 1,000 hours of practice a day by all syncing
+  learners together. It starts anew at midnight UTC.
+- **In all**, 500 MB in the database: room for about 10,000 learners with a hundred results each.
+  `ROOM` in `worker/sync.ts` keeps a part of it for learners who already sync.
+
+`wrangler.jsonc` limits how much one internet address can ask for. Someone who wants to use up a
+day's requests on purpose can still do it. Against that help only a rate limiting rule for `/api/`,
+which needs a domain of your own, or Cloudflare's paid plan.
+
+To see how much room is used, and how many copies there are:
+
+```bash
+npx wrangler d1 execute typid-sync --remote --command "SELECT used, (SELECT COUNT(*) FROM copies WHERE size > 0) AS copies FROM room"
+```
+
+If the room is ever full of large copies that nobody uses, this deletes those used on one or two
+days only. A learner's devices keep everything and store their copy again at the next sync:
+
+```bash
+npx wrangler d1 execute typid-sync --remote --command "DELETE FROM copies WHERE size > 300000 AND days < 3"
+```
+
 ## Where things are
 
 | Folder | What is in it |

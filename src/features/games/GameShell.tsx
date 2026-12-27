@@ -66,7 +66,7 @@ export function GameShell<S extends BaseState>({
   children,
 }: {
   info: GameInfo;
-  /** The game to run; `null` while its data is still loading. */
+  /** The game to run, from the next round on; `null` while its data is still loading. */
   def: GameDef<S> | null;
   /** A line on the start screen about this learner's version of the game. */
   note?: string | null;
@@ -81,15 +81,14 @@ export function GameShell<S extends BaseState>({
   const [result, setResult] = useState<Result<S> | null>(null);
   const [version, setVersion] = useState(0);
 
-  const finish = (state: S) => {
-    if (!def) return;
+  const finish = (state: S, played: GameDef<S>) => {
     const at = Date.now();
     overAt.current = performance.now();
-    const score = def.score(state);
-    const tally = def.tally(state);
+    const score = played.score(state);
+    const tally = played.tally(state);
     // On a phone this puts the keyboard away, so the result can be read.
     inputRef.current?.blur();
-    const shown = { state, board: def.board, score, headline: def.headline?.(state) ?? "Game over", facts: def.facts?.(state) ?? [] };
+    const shown = { state, board: played.board, score, headline: played.headline?.(state) ?? "Game over", facts: played.facts?.(state) ?? [] };
     if (tally.correct <= 0) {
       setResult({ ...shown, recorded: null, xp: null, saved: "skipped" });
       return;
@@ -100,7 +99,7 @@ export function GameShell<S extends BaseState>({
       let xp: number | null = null;
       try {
         // The score first, so the badges that count games see it when the round is recorded.
-        recorded = await recordScore(info.slug, score, { at, board: def.board, info: def.info?.(state) });
+        recorded = await recordScore(info.slug, score, { at, board: played.board, info: played.info?.(state) });
         const done = await completeRun({ kind: "game", mode: info.slug, run: gameRun(tally), info: { score }, learn: false, at });
         xp = done.award.xp;
       } catch {
@@ -112,7 +111,8 @@ export function GameShell<S extends BaseState>({
   };
 
   const { engine, phase } = useEngine(def, finish);
-  const board = useBoard(info.slug, def?.board, version);
+  // During a round, the scores of the board it is played on.
+  const board = useBoard(info.slug, (engine.inPlay() ?? def)?.board, version);
 
   const begin = () => {
     if (!def) return;

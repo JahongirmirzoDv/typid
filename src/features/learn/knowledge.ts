@@ -212,15 +212,19 @@ export async function loadKnowledge(layout: string): Promise<KeyKnowledge[]> {
   return known ? shareKeyLights(known, list) : list;
 }
 
-/** Loads the learner's key knowledge for a layout. `reload` re-reads it after a flush. */
-export function useKnowledge(layout: string): {
+/**
+ * Loads the learner's key knowledge for a layout. `reload` re-reads it after a
+ * flush, and so does another `version`: a page that only shows it hands on how
+ * often something arrived from another device. The old list stays until the new one is there.
+ */
+export function useKnowledge(layout: string, version = 0): {
   list: KeyKnowledge[];
   byKey: Record<string, KeyKnowledge>;
   ready: boolean;
   reload(): void;
 } {
   const [state, setState] = useState<{ list: KeyKnowledge[]; ready: boolean }>({ list: [], ready: false });
-  const [version, setVersion] = useState(0);
+  const [reloads, setReloads] = useState(0);
 
   useEffect(() => {
     let alive = true;
@@ -230,9 +234,9 @@ export function useKnowledge(layout: string): {
     return () => {
       alive = false;
     };
-  }, [layout, version]);
+  }, [layout, version, reloads]);
 
-  const reload = useCallback(() => setVersion((v) => v + 1), []);
+  const reload = useCallback(() => setReloads((n) => n + 1), []);
   const byKey: Record<string, KeyKnowledge> = {};
   for (const k of state.list) byKey[k.key] = k;
   return { list: state.list, byKey, ready: state.ready, reload };

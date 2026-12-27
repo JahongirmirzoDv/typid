@@ -1,13 +1,13 @@
 "use client";
 
 import { Cloud, CloudOff, Copy, Keyboard, KeyRound, RefreshCw } from "lucide-react";
-import { useEffect, useId, useRef, useState, type FormEvent, type Ref } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState, type FormEvent, type Ref } from "react";
 import { Row } from "@/features/settings/rows";
 import { onSyncSwitch, readSync } from "@/store/syncState";
 import { Button, Dialog, toast } from "@/ui";
 import { CODE_LENGTH, formatCode, newCode, parseCode } from "./code";
 import { loadStatus, lookUp, syncNow, turnOff, turnOn, useSyncStatus } from "./engine";
-import { PROBLEMS, lookUpProblem } from "./messages";
+import { PROBLEMS, SYNC_ABOUT, SYNC_IS_OFF, deleteProblem, lookUpProblem } from "./messages";
 
 /** Syncing needs these parts of the browser. All current ones have them, on https. */
 const canSync = () => typeof crypto !== "undefined" && crypto.subtle !== undefined && typeof CompressionStream !== "undefined";
@@ -283,7 +283,7 @@ function StatusLine({ ref }: { ref: Ref<HTMLDivElement> }) {
   }, []);
 
   let text: string;
-  if (!on) text = problem === "removed" ? PROBLEMS.removed : "Sync is off. What you do here stays on this device.";
+  if (!on) text = problem === "removed" ? PROBLEMS.removed : SYNC_IS_OFF;
   else if (working) text = "Sync is on. Syncing…";
   else if (syncedAt === null) text = "Sync is on. It has not finished for the first time yet.";
   else text = `Sync is on. Last synced ${ago(Math.max(0, now - syncedAt))}.`;
@@ -307,11 +307,15 @@ function StatusLine({ ref }: { ref: Ref<HTMLDivElement> }) {
   );
 }
 
-/** "Sync your devices" on the settings page. */
+/**
+ * "Sync your devices" on the settings page. It brings the code for syncing
+ * along, so the page loads it by itself, in the browser only. Until it is
+ * there, `SyncRowWaiting` in DataRows.tsx takes its room: change both together.
+ */
 export function SyncRow() {
   const on = useSyncStatus((s) => s.on);
   const working = useSyncStatus((s) => s.working);
-  const [able, setAble] = useState(true);
+  const [able] = useState(canSync);
   /** The new code. Kept until syncing starts with it: it may be on a piece of paper by now. */
   const [fresh, setFresh] = useState<string | null>(null);
   const [starting, setStarting] = useState(false);
@@ -319,10 +323,9 @@ export function SyncRow() {
   const [showing, setShowing] = useState<string | null>(null);
   const [leaving, setLeaving] = useState(false);
 
-  // What is stored is read once the page is up, and again when another tab turns sync on or off.
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the prerendered page cannot know the browser
-    setAble(canSync());
+  // What is stored is read before the row is drawn, so that it never says "off" for a moment while sync is
+  // on, and again when another tab turns it on or off.
+  useLayoutEffect(() => {
     loadStatus();
     return onSyncSwitch(loadStatus);
   }, []);
@@ -342,9 +345,10 @@ export function SyncRow() {
     pressed.current = false;
     const started = readSync()?.code === code;
     if (started) setFresh(null);
-    if (problem === null) toast(done, "success");
+    // Turned off again by now, maybe in another tab: then it is neither done nor a problem.
+    if (problem === null && started) toast(done, "success");
     // Once sync is on, the status line says what went wrong.
-    else if (!started) toast(PROBLEMS[problem], "error");
+    if (problem !== null && !started) toast(PROBLEMS[problem], "error");
   };
 
   const end = async (removeCopy: boolean) => {
@@ -353,7 +357,7 @@ export function SyncRow() {
     if (problem !== null) pressed.current = false;
     setLeaving(false);
     if (problem === null) toast("Sync is off. Your progress is still on this device.");
-    else toast("The copy could not be deleted. Sync is still on. Try again when you are online.", "error");
+    else toast(deleteProblem(problem), "error");
   };
 
   const showNewCode = async () => {
@@ -365,19 +369,13 @@ export function SyncRow() {
     <Row id="sync" stacked>
       <div className="max-w-2xl space-y-4">
         <StatusLine ref={line} />
-        {!on && (
-          <p className="text-sm text-sub">
-            Turn it on and you get a secret code. Enter the code on your other device, and both keep the same progress.
-            Your progress is locked on this device before it is sent. Without the code it cannot be read, not even by the
-            people who run Typid. Settings are not synced.
-          </p>
-        )}
+        {!on && <p className="text-sm text-sub">{SYNC_ABOUT}</p>}
         {!able ? (
           <p className="text-sm text-text">This browser cannot sync. Update it, or use another one.</p>
         ) : on ? (
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => {
-                if (!working) void syncNow();
+                if (!working) void syncNow({ fully: true });
               }} aria-disabled={working} className={WAITING}>
               <RefreshCw aria-hidden size={16} />
               Sync now
@@ -418,7 +416,7 @@ export function SyncRow() {
         open={joining}
         on={on}
         onClose={() => setJoining(false)}
-        onJoin={(code) => void begin(code, "Your devices are joined. Your progress is on both.")}
+        onJoin={(code) => void begin(code, "Your devices are joined. Your other device shows it after its next sync.")}
       />
       <OffDialog open={leaving} onClose={() => setLeaving(false)} onOff={end} />
       <Dialog open={showing !== null} onClose={() => setShowing(null)} title="Your sync code">

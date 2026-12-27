@@ -40,7 +40,7 @@ class MapBoundary extends Component<{ children: ReactNode }, { broken: boolean }
 
 /** The mastery map: three lights for every key. */
 export function MasterySection() {
-  // The map reads what is known about the keys once. When syncing brought something in, it starts afresh.
+  // When syncing brought something in, the map reads it. Someone may be reading the map: nothing else on it changes.
   const arrived = useSyncStatus((s) => s.arrived);
   return (
     <Section
@@ -49,7 +49,7 @@ export function MasterySection() {
       lead="Do you really know each key? Three lights say so: where it is, which finger presses it, and typing it without looking."
     >
       <MapBoundary>
-        <MasteryMap key={arrived} />
+        <MasteryMap version={arrived} />
       </MapBoundary>
     </Section>
   );

@@ -42,6 +42,7 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useCourse } from "@/features/learn/useCourse";
 import { canSpeak } from "@/features/recall/speech";
+import { useSyncStatus } from "@/features/sync/status";
 import { useSettingsReady } from "@/features/test/useTestData";
 import { useHydrated } from "@/lib/useHydrated";
 import { db } from "@/store/db";
@@ -137,6 +138,7 @@ export function PracticeHub() {
   const showAll = useSettings((s) => s.showAllPractice);
   const setSetting = useSettings((s) => s.set);
   const [bests, setBests] = useState<Record<string, number>>({});
+  const arrived = useSyncStatus((s) => s.arrived);
   const switchBox = useRef<HTMLDivElement>(null);
   /** Set when the switch is used while it has the focus: how to give the focus to the switch in its new place. */
   const handOver = useRef<FocusOptions | null>(null);
@@ -163,7 +165,7 @@ export function PracticeHub() {
     return () => {
       live = false;
     };
-  }, [hydrated]);
+  }, [hydrated, arrived]);
 
   // The switch sits under the four cards, and in the page header once everything shows. It is a
   // new element in each place, so the focus is handed on: a keyboard user keeps their place.

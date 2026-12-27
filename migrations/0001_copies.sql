@@ -7,15 +7,16 @@
 -- the day of the last use and the hour of the last saving.
 CREATE TABLE copies (
   address  TEXT PRIMARY KEY,
-  -- Starts at a random number and goes up by one with every saving.
+  -- Starts at a random number and goes up with every saving.
   version  INTEGER NOT NULL,
   -- Empty, with size 0, once the learner removed the copy.
   body     TEXT NOT NULL,
+  -- The room it takes, in characters: its length, and a little for what is around it.
   size     INTEGER NOT NULL,
   -- Days since 1970.
   used_day INTEGER NOT NULL,
-  -- 1 once the copy was fetched on a later day than the one it was first stored on.
-  returned INTEGER NOT NULL DEFAULT 0,
+  -- On how many different days the copy was used.
+  days     INTEGER NOT NULL DEFAULT 1,
   -- How many times it was stored in the hour `hour` (hours since 1970).
   hour     INTEGER NOT NULL,
   writes   INTEGER NOT NULL

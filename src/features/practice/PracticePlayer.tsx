@@ -2,7 +2,7 @@
 
 import { ArrowLeft, ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import Link from "next/link";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { bookPath, findBook } from "@/content/books";
 import { getLayout } from "@/content/layouts";
 import { tokenize } from "@/engine/generate";
@@ -12,6 +12,7 @@ import type { Token } from "@/engine/types";
 import { useCourse } from "@/features/learn/useCourse";
 import { completeRun, madeOfListedWords, type Completed } from "@/features/progress/complete";
 import { canSpeak } from "@/features/recall/speech";
+import { useSyncStatus } from "@/features/sync/status";
 import type { CustomText, Quote } from "@/features/test/build";
 import { CustomTextDialog } from "@/features/test/CustomTextDialog";
 import { practiceText } from "@/features/test/practice";
@@ -20,6 +21,7 @@ import { useSettingsReady } from "@/features/test/useTestData";
 import { useHydrated } from "@/lib/useHydrated";
 import { forgiveMissedWord, getBookmark, getValue, localDay, setBookmark, setValue, updateValue } from "@/store/db";
 import { useSettings } from "@/store/settings";
+import { useUi } from "@/store/ui";
 import { Button, ButtonLink, EmptyState, toast } from "@/ui";
 import { leftOutBefore, leftOutNote, pageAfter, pageBefore, pageToType, parseBook } from "./books";
 import { SLOW_MISSED_RESULT, defaultOptions, resultModeId, sanitizeOptions } from "./catalog";
@@ -180,6 +182,8 @@ function Player({ mode }: { mode: PracticeMode }) {
   /** True once the options used last time have been read. */
   const [optionsRead, setOptionsRead] = useState(false);
   const [seed, setSeed] = useState(freshSeed);
+  /** The known keys the text of this seed was built from. */
+  const [held, setHeld] = useState<{ seed: string; knownKeys: readonly string[] } | null>(null);
   const [result, setResult] = useState<Shown | null>(null);
   /** A one-off run of slow and missed words, started from a result screen. */
   const [extra, setExtra] = useState<{ id: number; tokens: Token[] } | null>(null);
@@ -266,18 +270,31 @@ function Player({ mode }: { mode: PracticeMode }) {
     };
   }, [enabled, isOwn, ownRead]);
 
-  // Daily challenge: which days have been played.
+  // Daily challenge: which days have been played. Read for each text, and again when syncing brought something in.
+  // The note stands above the text, so once the text is begun it is not changed any more: that could move the lines.
   const isDaily = mode.id === "daily";
+  const arrived = useSyncStatus((s) => s.arrived);
+  const begun = useRef(false);
+  useEffect(() => {
+    begun.current = false;
+    return useUi.subscribe((ui) => {
+      if (ui.handsOn) begun.current = true;
+    });
+  }, [seed]);
   useEffect(() => {
     if (!enabled || !isDaily) return;
     let live = true;
     getValue<unknown>(DAILY_KEY)
-      .then((stored) => live && setDailyLog(sanitizeDaily(stored)))
-      .catch(() => live && setDailyLog({}));
+      .then((stored) => {
+        if (!live) return;
+        const keep = begun.current;
+        setDailyLog((shown) => (shown && keep ? shown : sanitizeDaily(stored)));
+      })
+      .catch(() => live && setDailyLog((shown) => shown ?? {}));
     return () => {
       live = false;
     };
-  }, [enabled, isDaily]);
+  }, [enabled, isDaily, seed, arrived]);
 
   const openBook = isBooks && book && book.id === bookId ? book : null;
   const textReady = isBooks ? openBook !== null || bookFailed === bookId : isOwn ? ownRead : true;
@@ -285,6 +302,10 @@ function Player({ mode }: { mode: PracticeMode }) {
   const textKey = openBook ? `${openBook.id}:${openBook.page}` : isOwn ? String(own?.id ?? 0) : "";
   const keepNewlines = own?.keepNewlines === true;
   const usable = enabled && ready && textReady && !saving;
+
+  // A text keeps to the keys that were known when it was built. More may arrive from another device while it
+  // is being typed: they count from the next text on. With no text on screen there is nothing to keep.
+  const knownKeys = held?.seed === seed.seed ? held.knownKeys : course.knownKeys;
 
   const plan = useMemo<Plan | null>(() => {
     if (!usable) return null;
@@ -300,7 +321,7 @@ function Player({ mode }: { mode: PracticeMode }) {
       seed: seed.seed,
       options,
       layout,
-      knownKeys: course.knownKeys,
+      knownKeys,
       pools: data.pools,
       rules: { onError, backspace },
       targetWpm,
@@ -323,7 +344,9 @@ function Player({ mode }: { mode: PracticeMode }) {
       play: mode.play,
     };
     // "Repeat" replaces `seed` with a copy, so the same text is built again, with a fresh stream.
-  }, [usable, extra, mode, seed, options, layout, course.knownKeys, data, onError, backspace, targetWpm, text, keepNewlines]);
+  }, [usable, extra, mode, seed, options, layout, knownKeys, data, onError, backspace, targetWpm, text, keepNewlines]);
+
+  if (plan && (plan.parts || plan.stream) && held?.seed !== seed.seed) setHeld({ seed: seed.seed, knownKeys });
 
   // Everything that decides the text. A change here is a new run.
   const planKey = [mode.id, seed.seed, seed.attempt, JSON.stringify(options), layout.id, textKey, extra?.id ?? 0, onError, backspace].join("|");

@@ -2,8 +2,8 @@ import { readFileSync } from "node:fs";
 import type { DatabaseSync } from "node:sqlite";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as entry from "./index";
-import { KEEP_DAYS, KEEP_UNUSED_DAYS, MAX_BODY, ROOM, ROOM_FOR_NEW, WRITES_PER_HOUR, placeOf, worker, type Env } from "./sync";
-import { sqlite } from "./testing";
+import { KEEP_DAYS, KEEP_UNUSED_DAYS, MAX_BODY, ROOM, ROOM_FOR_NEW, WRITES_PER_HOUR, placeOf, roomFor, worker, type Env } from "./sync";
+import { distant, sqlite } from "./testing";
 
 const ADDRESS = "A".repeat(43);
 const OTHER = "B".repeat(43);
@@ -77,10 +77,19 @@ describe("storing and fetching a copy", () => {
     const other = Number(versionOf(await store("one", "0", OTHER)));
     expect(Math.abs(first - other)).toBeGreaterThan(1);
     expect(Math.abs(first - NOON)).toBeGreaterThan(1e9);
-    expect(Number(versionOf(await store("two", String(first))))).toBe(first + 1);
+    // By steps of different size: after the database went back to an earlier day, no number names two copies.
+    const steps = new Set<number>();
+    let last = first;
+    for (let i = 0; i < 12; i++) {
+      const next = Number(versionOf(await store("two", String(last))));
+      steps.add(next - last);
+      last = next;
+    }
+    expect(Math.min(...steps)).toBeGreaterThan(0);
+    expect(steps.size).toBeGreaterThan(6);
     // Removed and started again, it goes on from there: no version comes twice.
     await ask("DELETE");
-    expect(Number(versionOf(await store("three")))).toBeGreaterThan(first + 2);
+    expect(Number(versionOf(await store("three")))).toBeGreaterThan(last);
   });
 
   it("removes a copy, and is content when there is none", async () => {
@@ -113,18 +122,31 @@ describe("what the server keeps", () => {
     expect(JSON.stringify(row)).not.toContain(ADDRESS);
     // Only the day is kept, not the time.
     expect(row.used_day).toBe(Math.floor(NOON / 86_400_000));
-    expect(Object.keys(row).sort()).toEqual(["address", "body", "hour", "returned", "size", "used_day", "version", "writes"]);
+    expect(Object.keys(row).sort()).toEqual(["address", "body", "days", "hour", "size", "used_day", "version", "writes"]);
     expect(raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((r) => r.name)).toEqual(["copies", "room"]);
   });
 
-  it("removes copies that nobody has used for a long time, sooner when they were never used on a second day", async () => {
+  it("keeps the mark of a deleted copy for the full time, so that a device that comes back late is still told", async () => {
+    await store("tried");
+    await ask("DELETE");
+    vi.setSystemTime(NOON + (KEEP_UNUSED_DAYS + 5) * 86_400_000);
+    await worker.scheduled(null, env);
+    expect(await why(await ask("POST"))).toEqual([410, "removed"]);
+    vi.setSystemTime(NOON + (KEEP_DAYS + 1) * 86_400_000);
+    await worker.scheduled(null, env);
+    expect(await why(await ask("POST"))).toEqual([404, "none"]);
+  });
+
+  it("removes copies that nobody has used for a long time, sooner when they were used on one or two days only", async () => {
     const DAY = 86_400_000;
     const at = (day: number) => vi.setSystemTime(NOON + day * DAY);
     const left = async () => [(await ask("POST")).status, (await ask("POST", { address: OTHER })).status];
     await store("used");
     await store("never", "0", OTHER);
-    at(1);
-    expect((await ask("POST")).status).toBe(200);
+    for (const day of [1, 2]) {
+      at(day);
+      expect((await ask("POST")).status).toBe(200);
+    }
     at(KEEP_UNUSED_DAYS);
     await worker.scheduled(null, env);
     expect(raw.prepare("SELECT COUNT(*) AS n FROM copies").get()).toMatchObject({ n: 2 });
@@ -138,6 +160,60 @@ describe("what the server keeps", () => {
     await worker.scheduled(null, env);
     expect((await ask("POST")).status).toBe(404);
     expect(raw.prepare("SELECT used FROM room").get()).toMatchObject({ used: 0 });
+  });
+
+  it("counts a day once, however many devices ask at the same moment", async () => {
+    await store("abc");
+    vi.setSystemTime(NOON + 86_400_000);
+    env.DB = distant(env.DB);
+    await Promise.all(Array.from({ length: 5 }, () => ask("POST")));
+    expect(raw.prepare("SELECT days FROM copies").get()).toMatchObject({ days: 2 });
+  });
+
+  it("counts the day of a saving too, when midnight comes between fetching and saving", async () => {
+    const version = versionOf(await store("abc"));
+    vi.setSystemTime(NOON + 86_400_000);
+    const next = versionOf(await store("abcd", version));
+    expect(raw.prepare("SELECT days FROM copies").get()).toMatchObject({ days: 2 });
+    await store("abcde", next);
+    await ask("POST");
+    expect(raw.prepare("SELECT days FROM copies").get()).toMatchObject({ days: 2 });
+  });
+
+  it("counts a day once also when a saving began before midnight, and another device came after it", async () => {
+    const version = versionOf(await store("abc"));
+    const { DB } = env;
+    env.DB = {
+      prepare(sql) {
+        // Between the look and the change: what the other device's fetch writes on the new day.
+        if (sql.startsWith("UPDATE copies SET version")) raw.exec("UPDATE copies SET used_day = used_day + 1, days = days + 1");
+        return DB.prepare(sql);
+      },
+    };
+    expect((await store("abcd", version)).status).toBe(204);
+    env.DB = DB;
+    vi.setSystemTime(NOON + 86_400_000);
+    await ask("POST");
+    expect(raw.prepare("SELECT days FROM copies").get()).toMatchObject({ days: 2 });
+  });
+
+  it("can be looked at and cleared with the commands in the README", async () => {
+    const [look, clear] = [...readFileSync(new URL("../README.md", import.meta.url), "utf8").matchAll(/d1 execute typid-sync --remote --command "(.*?)"/g)].map(([, sql]) => sql);
+    for (const c of "ABCD") await store(c === "D" ? "a".repeat(400_000) : "abc", "0", c.repeat(43));
+    await ask("DELETE", { address: OTHER });
+    // A mark stays of the one that was removed. It is no copy.
+    const room = 2 * roomFor(3) + roomFor(400_000);
+    expect(raw.prepare(look).get()).toEqual({ used: room, copies: 3 });
+    raw.exec(clear);
+    expect(raw.prepare(look).get()).toEqual({ used: 2 * roomFor(3), copies: 2 });
+  });
+
+  it("writes nothing when a copy that is gone is removed again", async () => {
+    await store("abc");
+    await ask("DELETE");
+    const before = raw.prepare("SELECT version FROM copies").get();
+    await ask("DELETE");
+    expect(raw.prepare("SELECT version FROM copies").get()).toEqual(before);
   });
 
   it("writes nothing when a copy is fetched again on the same day", async () => {
@@ -211,20 +287,55 @@ describe("requests that are refused", () => {
 
   it("for a new copy when the room for new ones is used up, while learners who came back go on", async () => {
     const mine = versionOf(await store("abc"));
-    vi.setSystemTime(NOON + 86_400_000);
-    await ask("POST");
+    const almost = versionOf(await store("abc", "0", "D".repeat(43)));
+    for (const day of [1, 2]) {
+      vi.setSystemTime(NOON + day * 86_400_000);
+      await ask("POST");
+      if (day === 1) await ask("POST", { address: "D".repeat(43) });
+    }
     const fresh = versionOf(await store("x", "0", OTHER));
     raw.prepare("UPDATE room SET used = ?").run(ROOM_FOR_NEW - 5);
-    expect(await why(await store("too long", "0", "C".repeat(43)).then(() => store("too_long", "0", "C".repeat(43))))).toEqual([507, "full"]);
+    expect(await why(await store("too_long", "0", "C".repeat(43)))).toEqual([507, "full"]);
     // Growing a copy that is as new does not get around it; storing it no larger does no harm.
     expect(await why(await store("much_longer", fresh, OTHER))).toEqual([507, "full"]);
-    expect((await store("y", fresh, OTHER)).status).toBe(204);
+    const kept = versionOf(await store("y", fresh, OTHER));
     expect((await store("much_longer", mine)).status).toBe(204);
+    // Coming back once is not enough, and neither may a copy grow by leaps then.
+    expect(await why(await store("much_longer", almost, "D".repeat(43)))).toEqual([507, "full"]);
+    expect(await why(await store("a".repeat(60_000), versionOf(await ask("POST"))))).toEqual([507, "full"]);
     // When everything is full, a copy that does not grow can still be stored.
     raw.prepare("UPDATE room SET used = ?").run(ROOM);
     const now = versionOf(await ask("POST"));
     expect(await why(await store("even_longer_than_that", now))).toEqual([507, "full"]);
     expect((await store("shorter", now)).status).toBe(204);
+    expect((await store("z", kept, OTHER)).status).toBe(204);
+  });
+
+  it("for new copies that arrive at the same moment, as soon as the room is used up", async () => {
+    env.DB = distant(env.DB);
+    const room = roomFor(3);
+    raw.prepare("UPDATE room SET used = ?").run(ROOM_FOR_NEW - 2 * room);
+    const names = ["C", "D", "E", "F", "G"].map((letter) => letter.repeat(43));
+    const answers = await Promise.all(names.map((name) => store("abc", "0", name)));
+    // The others are told to look again, and hear then that there is no room.
+    expect(answers.map((r) => r.status).sort()).toEqual([204, 204, 409, 409, 409]);
+    expect(raw.prepare("SELECT used FROM room").get()).toMatchObject({ used: ROOM_FOR_NEW });
+    expect(await why(await store("abc", "0", names[answers.findIndex((r) => r.status === 409)]))).toEqual([507, "full"]);
+  });
+
+  it("for copies in use that grow at the same moment, as soon as the room is used up", async () => {
+    const names = ["C", "D", "E"].map((letter) => letter.repeat(43));
+    const versions: string[] = [];
+    for (const name of names) versions.push(versionOf(await store("abc", "0", name)));
+    raw.prepare("UPDATE copies SET days = 3").run();
+    raw.prepare("UPDATE room SET used = ?").run(ROOM - 1000);
+    env.DB = distant(env.DB);
+    const answers = await Promise.all(names.map((name, i) => store("a".repeat(1003), versions[i], name)));
+    expect(answers.map((r) => r.status).sort()).toEqual([204, 409, 409]);
+    expect(raw.prepare("SELECT used FROM room").get()).toMatchObject({ used: ROOM });
+    // One that does not grow is still taken.
+    const other = answers.findIndex((r) => r.status === 409);
+    expect((await store("abd", versions[other], names[other])).status).toBe(204);
   });
 
   it("without reading the whole table for it", async () => {
@@ -265,6 +376,10 @@ describe("where a request comes from", () => {
     expect(placeOf("2001:db8:1:3::1")).not.toBe(home);
     expect(placeOf("2001:db8::1")).toBe(placeOf("2001:db8:0:0:5::"));
     expect(placeOf("::1")).toBe(placeOf("0:0:0:0:9::"));
+    // Some providers give each customer many networks.
+    expect(placeOf("2001:db8:1:2::1", 3)).toBe(placeOf("2001:db8:1:fff::9", 3));
+    expect(placeOf("2001:db8:1:2::1", 3)).not.toBe(placeOf("2001:db8:2:2::1", 3));
+    expect(placeOf("203.0.113.9", 3)).toBe("203.0.113.9");
   });
 
   it("is asked about twice for a first copy: there are few of those, and they take room", async () => {
@@ -273,9 +388,115 @@ describe("where a request comes from", () => {
     const from = { "CF-Connecting-IP": "2001:db8:1:2::1" };
     const refused = await ask("PUT", { body: "abc", version: "0", headers: from });
     expect(await why(refused)).toEqual([429, "often"]);
-    expect(env.SYNC_NEW.limit).toHaveBeenCalledWith({ key: placeOf("2001:db8:1:2::ffff") });
+    expect(env.SYNC_NEW.limit).toHaveBeenCalledWith({ key: placeOf("2001:db8:1:ffff::1", 3), delta: 1 });
     await ask("POST", { headers: from });
     expect(env.SYNC_NEW.limit).toHaveBeenCalledTimes(1);
+    // A copy that grows by leaps takes as much room as a new one.
+    env.SYNC_NEW.limit = vi.fn(async () => ({ success: true }));
+    const version = versionOf(await ask("PUT", { body: "abc", version: "0", headers: from }));
+    const next = versionOf(await ask("PUT", { body: "a".repeat(5000), version, headers: from }));
+    expect(env.SYNC_NEW.limit).toHaveBeenCalledTimes(1);
+    await ask("PUT", { body: "a".repeat(100_000), version: next, headers: from });
+    expect(env.SYNC_NEW.limit).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("the limit on room taken from one place", () => {
+  /** How many passes there are, and how many were taken. */
+  let [allowed, taken] = [0, 0];
+  /** Stores a copy from this place. A browser says how long it is (`says`), but nothing makes it do so. */
+  const put = (body: string, version = "0", address = ADDRESS, says = false) =>
+    ask("PUT", { body, version, address, headers: { "CF-Connecting-IP": "203.0.113.9", ...(says ? { "Content-Length": String(body.length) } : null) } });
+  /** How many passes a request took. */
+  const passes = async (request: () => Promise<Response>) => {
+    taken = 0;
+    const { status } = await request();
+    return [status, taken];
+  };
+
+  beforeEach(() => {
+    [allowed, taken] = [Infinity, 0];
+    // As Cloudflare's: a call is good while there is any pass left, and one that is refused takes none.
+    env.SYNC_NEW = {
+      limit: vi.fn(async ({ delta = 1 }: { key: string; delta?: number }) => {
+        if (taken >= allowed) return { success: false };
+        taken += delta;
+        return { success: true };
+      }),
+    };
+  });
+
+  it("asks for more of the largest copies, and refuses none for its size", async () => {
+    expect(await passes(() => put("abc"))).toEqual([204, 1]);
+    expect(await passes(() => put("a".repeat(90_000), "0", OTHER))).toEqual([204, 1]);
+    expect(await passes(() => put("a".repeat(250_000), "0", "C".repeat(43)))).toEqual([204, 3]);
+    // What wrangler.jsonc allows in a minute is enough for the longest copy there is.
+    const settings = readFileSync(new URL("../wrangler.jsonc", import.meta.url), "utf8");
+    const inAMinute = Number(/"SYNC_NEW".*?"limit": (\d+)/.exec(settings)![1]);
+    const [status, most] = await passes(() => put("a".repeat(MAX_BODY), "0", "D".repeat(43)));
+    expect(status).toBe(204);
+    expect(most).toBeLessThanOrEqual(inAMinute);
+  });
+
+  it("stores nothing when the passes run out halfway", async () => {
+    allowed = 1;
+    expect(await passes(() => put("a".repeat(250_000)))).toEqual([429, 1]);
+    expect(raw.prepare("SELECT COUNT(*) AS n FROM copies").get()).toMatchObject({ n: 0 });
+  });
+
+  it("takes them all at once and before the copy is read, when the browser says how long it is", async () => {
+    expect(await passes(() => put("a".repeat(250_000), "0", ADDRESS, true))).toEqual([204, 3]);
+    expect(env.SYNC_NEW!.limit).toHaveBeenCalledTimes(1);
+    // One that is too long is refused for that, whatever is left, and takes nothing from the others.
+    expect(await passes(() => put("a".repeat(MAX_BODY + 1), "0", OTHER, true))).toEqual([413, 0]);
+    allowed = 0;
+    const unread = new Request("https://typid.test/api/sync", {
+      method: "PUT",
+      headers: { Authorization: `Bearer ${OTHER}`, "X-Typid-Version": "0", "CF-Connecting-IP": "203.0.113.9", "Content-Length": "250000" },
+      body: "a".repeat(250_000),
+    });
+    expect((await worker.fetch(unread, env)).status).toBe(429);
+    expect(unread.bodyUsed).toBe(false);
+  });
+
+  it("lets a class with much to store in, half of it at a time, when all of them start in the same second", async () => {
+    allowed = 30;
+    const pupils = Array.from({ length: 30 }, (_, i) => String(i).padStart(43, "0"));
+    /** The next minute: `who` start together, and the copies are on their way for a while. Gives those who have to try again. */
+    const minute = async (who: string[]) => {
+      taken = 0;
+      const arrived = new Promise((resolve) => setTimeout(resolve, 30));
+      const answers = await Promise.all(
+        who.map((address) => {
+          const body = new ReadableStream<Uint8Array>({
+            async pull(controller) {
+              await arrived;
+              controller.enqueue(new TextEncoder().encode("a".repeat(110_000)));
+              controller.close();
+            },
+          });
+          const headers = { Authorization: `Bearer ${address}`, "X-Typid-Version": "0", "CF-Connecting-IP": "203.0.113.9", "Content-Length": "110000" };
+          return worker.fetch(new Request("https://typid.test/api/sync", { method: "PUT", headers, body, duplex: "half" } as RequestInit), env);
+        }),
+      );
+      return who.filter((_, i) => answers[i].status !== 204);
+    };
+    const waiting = await minute(pupils);
+    expect(waiting).toHaveLength(15);
+    expect(await minute(waiting)).toHaveLength(0);
+  });
+
+  it("asks nothing of a copy that grows a little, until the room for new ones is used up", async () => {
+    const first = await put("abc");
+    raw.prepare("UPDATE copies SET days = 3").run();
+    taken = 0;
+    const second = await put("a".repeat(25_000), versionOf(first));
+    expect([second.status, taken]).toEqual([204, 0]);
+    raw.prepare("UPDATE room SET used = ?").run(ROOM_FOR_NEW + 1);
+    const third = await put("a".repeat(50_000), versionOf(second));
+    expect([third.status, taken]).toEqual([204, 3]);
+    // One that does not grow costs nothing.
+    expect(await passes(() => put("b".repeat(50_000), versionOf(third)))).toEqual([204, 0]);
   });
 });
 

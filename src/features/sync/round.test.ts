@@ -56,11 +56,13 @@ class Device implements LocalPort {
     return { next: { app: "typid-sync" as const, version: 1 as const, savedAt: NOON, ...t.stamp.marks, tables: t.sent, progress: p.merged }, changed: t.changed || p.changed };
   }
 
+  known: string | null = null;
   remote: RemotePort = {
-    fetch: async () => {
+    fetch: async (known) => {
       await Promise.resolve();
       if (this.fault() !== "none") throw new Error("offline");
       const copy = this.server.copy;
+      if (known !== null && copy && String(copy.version) === known) return "still";
       return copy ? { version: String(copy.version), snapshot: readSnapshot(JSON.parse(copy.text)) } : null;
     },
     store: async (snapshot, version) => {
@@ -75,7 +77,7 @@ class Device implements LocalPort {
   };
 
   sync() {
-    return syncRound(this, this.remote);
+    return syncRound(this, this.remote, this.known);
   }
 
   // What the site does when a learner practises.
@@ -309,6 +311,272 @@ describe("syncRound", () => {
     expect([a.ids.length, b.ids.length]).toEqual([7, 7]);
   });
 
+  it("asks for the copy once, and leaves it at that when it is still the one this device knows", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    await a.sync();
+    const fetched: (string | null)[] = [];
+    const { fetch } = b.remote;
+    b.remote.fetch = (known) => (fetched.push(known), fetch(known));
+    b.known = String(server.copy!.version);
+    expect(await b.sync()).toBe("same");
+    expect([fetched, b.ids]).toEqual([[b.known], []]);
+    // Something new: it comes with the answer to that same question.
+    a.run("r2", DAYS[2], 1000, 5);
+    await a.sync();
+    fetched.length = 0;
+    await b.sync();
+    expect([fetched, b.ids]).toEqual([[b.known], ["r1", "r2"]]);
+  });
+
+  /** Two devices that hold the same 1000 points, because the learner once moved them with a backup file. */
+  const sameHistory = () => {
+    const { a, b, server } = two();
+    const c = new Device("c", server);
+    a.run("old", DAYS[0], 1000, 1000);
+    Object.assign(b, structuredClone({ tables: a.tables, progress: a.progress }));
+    c.run("school", DAYS[1], 1000, 3);
+    return { a, b, c, server };
+  };
+  const total = (d: Device) => [d.xp, (d.tables.days as DayRow[]).reduce((sum, x) => sum + x.xp, 0), (d.tables.keyStats as KeyStatRow[])[0].n];
+
+  it("does not add a shared history twice when the first saving of a joining device fails", async () => {
+    const { a, b, c } = sameHistory();
+    await c.sync();
+    let calls = 0;
+    a.fault = () => (++calls === 2 ? "down" : "none");
+    await expect(a.sync()).rejects.toThrow();
+    a.fault = () => "none";
+    await b.sync();
+    for (const d of [a, b, c, a, b, c]) await d.sync();
+    for (const d of [a, b, c]) expect(total(d)).toEqual([1003, 1003, 3]);
+  });
+
+  it("does not add it twice when both join in the same moment", async () => {
+    const { a, b, c } = sameHistory();
+    await c.sync();
+    await Promise.all([a.sync(), b.sync()]);
+    for (const d of [a, b, c, a, b, c]) await d.sync();
+    for (const d of [a, b, c]) expect(total(d)).toEqual([1003, 1003, 3]);
+  });
+
+  it("does not add it twice when the copy was deleted and started again by a device that was behind", async () => {
+    const { a, b, c, server } = sameHistory();
+    for (const d of [a, b, c, a, b, c]) await d.sync();
+    a.run("new", DAYS[2], 1000, 10);
+    await a.sync();
+    server.copy = null;
+    await c.sync();
+    let calls = 0;
+    a.fault = () => (++calls === 2 ? "down" : "none");
+    await expect(a.sync()).rejects.toThrow();
+    a.fault = () => "none";
+    await b.sync();
+    for (const d of [a, b, c, a, b, c]) await d.sync();
+    for (const d of [a, b, c]) expect(d.xp).toBe(1013);
+  });
+
+  it("counts nothing twice after the server went back, for a device that has not noticed yet either", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 100);
+    for (const d of [a, b, a, b]) await d.sync();
+    const old = structuredClone(server.copy!);
+    b.run("r2", DAYS[2], 1000, 1000);
+    await b.sync();
+    await a.sync();
+    server.copy = { ...old, version: ++server.versions };
+    for (const d of [a, b, a, b]) await d.sync();
+    for (const d of [a, b]) expect([d.ids, d.xp, d.day?.xp]).toEqual([["r1", "r2"], 1100, 1100]);
+    // From here on a delete travels again.
+    b.delete("r1");
+    for (const d of [b, a]) await d.sync();
+    expect(a.ids).toEqual(["r2"]);
+  });
+
+  it.each(["fails", "comes too late"])("counts the points of both when the first saving of a joining device %s and the other one goes on", async (what) => {
+    const { a, b } = two();
+    a.run("a1", DAYS[0], 1000, 100);
+    await a.sync();
+    b.run("b1", DAYS[1], 1000, 200);
+    const later = async () => {
+      a.run("a2", DAYS[2], 1000, 1000);
+      await a.sync();
+    };
+    if (what === "fails") {
+      let calls = 0;
+      b.fault = () => (++calls === 2 ? "down" : "none");
+      await expect(b.sync()).rejects.toThrow();
+      b.fault = () => "none";
+      await later();
+    } else {
+      const store = b.remote.store;
+      let calls = 0;
+      b.remote.store = async (next, version) => {
+        if (++calls === 1) await later();
+        return store(next, version);
+      };
+    }
+    for (const d of [b, a, b, a]) await d.sync();
+    for (const d of [a, b]) expect([d.ids, d.xp]).toEqual([["a1", "a2", "b1"], 100 + 200 + 1000]);
+  });
+
+  it.each(["fails", "comes too late"])("counts nothing twice after the server went back, also when the first saving after that %s", async (what) => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 100);
+    for (const d of [a, b, a, b]) await d.sync();
+    const old = structuredClone(server.copy!);
+    b.run("r2", DAYS[2], 1000, 1000);
+    for (const d of [b, a]) await d.sync();
+    server.copy = { ...old, version: ++server.versions };
+    let calls = 0;
+    if (what === "fails") {
+      a.fault = () => (++calls === 2 ? "down" : "none");
+      await expect(a.sync()).rejects.toThrow();
+      a.fault = () => "none";
+    } else {
+      const store = a.remote.store;
+      // The old copy is stored once more, by whoever: a has to look again.
+      a.remote.store = async (next, version) => {
+        if (++calls === 1) server.copy = { ...server.copy!, version: ++server.versions };
+        return store(next, version);
+      };
+    }
+    for (const d of [a, b, a, b]) await d.sync();
+    for (const d of [a, b]) expect([d.ids, d.xp, d.day?.xp]).toEqual([["r1", "r2"], 1100, 1100]);
+  });
+
+  describe("with practice that reached the copy by another way than from the device that did it", () => {
+    /** What tells that it is the same practice: a test's result, or a game's score. */
+    const kinds = ["results", "scores"] as const;
+    const practise = (d: Device, kind: (typeof kinds)[number]) => {
+      if (kind === "results") return d.run("r2", DAYS[2], 1000, 1000);
+      d.tables = { ...d.tables, scores: [{ id: "s2", game: "word-rain", score: 40, at: NOON }], days: (d.tables.days as DayRow[]).map((day) => ({ ...day, xp: day.xp + 1000 })) } as Tables;
+      d.progress = { ...d.progress, xp: d.progress.xp + 1000 };
+    };
+    const isRight = (d: Device, kind: (typeof kinds)[number]) =>
+      expect([d.ids, (d.tables.scores ?? []).length, d.xp, d.day?.xp]).toEqual(kind === "results" ? [["r1", "r2"], 0, 1100, 1100] : [["r1"], 1, 1100, 1100]);
+
+    it.each(kinds)("counts %s once when the server went back and one of the two had turned sync off and on", async (kind) => {
+      const { a, b, server } = two();
+      a.run("r1", DAYS[2], 1000, 100);
+      for (const d of [a, b, a, b]) await d.sync();
+      const old = structuredClone(server.copy!);
+      practise(b, kind);
+      for (const d of [b, a]) await d.sync();
+      server.copy = { ...old, version: ++server.versions };
+      [a.pastTables, a.pastProgress, a.device] = [NEVER_MET, NEVER_MET, "a-again"];
+      // The first brings what b did, though nothing in the copy came from b since.
+      for (const d of [a, b, a, b]) await d.sync();
+      for (const d of [a, b]) isRight(d, kind);
+      // They go on from there: what is done now counts, once, and a delete travels.
+      b.run("r3", DAYS[2], 1000, 7);
+      b.delete("r1");
+      for (const d of [b, a, b]) await d.sync();
+      for (const d of [a, b]) expect([d.ids, d.xp]).toEqual([kind === "results" ? ["r2", "r3"] : ["r3"], 1107]);
+    });
+
+    it.each(kinds)("counts %s once when a backup of them was restored on the other device before they were sent", async (kind) => {
+      const { a, b } = two();
+      a.run("r1", DAYS[2], 1000, 100);
+      for (const d of [a, b, a, b]) await d.sync();
+      practise(b, kind);
+      [a.tables, a.progress, a.pastTables, a.pastProgress] = [b.tables, b.progress, NEVER_MET, NEVER_MET];
+      for (const d of [a, b, a, b]) await d.sync();
+      for (const d of [a, b]) isRight(d, kind);
+    });
+  });
+
+  it("deletes nothing when the server went back, and a device that lost its last moments stores as many copies again", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 100);
+    for (const d of [a, b, a, b]) await d.sync();
+    const old = structuredClone(server.copy!);
+    const before = b.photo();
+    b.run("r2", DAYS[2], 1000, 1000);
+    for (const d of [b, a]) await d.sync();
+    server.copy = { ...old, version: ++server.versions };
+    Object.assign(b, before);
+    // For b everything fits together. Only a can know that the copy is another one than it met.
+    b.run("r3", DAYS[2], 1000, 5);
+    for (const d of [b, a, b, a]) await d.sync();
+    for (const d of [a, b]) {
+      expect(d.ids).toEqual(["r1", "r2", "r3"]);
+      // Of what two sides counted on one day the larger number stays.
+      expect(d.xp).toBeGreaterThanOrEqual(1100);
+      expect(d.xp).toBeLessThanOrEqual(1105);
+    }
+  });
+
+  describe("when the server went back, and a third device has stored more than was lost before anyone noticed", () => {
+    /** Everything is worth 1 point, but for r2: that is 1000, and only a and b have seen it. */
+    const story = async (looksAgain: boolean) => {
+      const { a, b, server } = two();
+      const c = new Device("c", server);
+      const all = [a, b, c];
+      all.forEach((d, i) => d.run(`${d.device}0`, DAYS[i], 1000, 1));
+      for (const d of [...all, ...all]) await d.sync();
+      const old = structuredClone(server.copy!);
+      b.run("r2", DAYS[2], 1000, 1000);
+      for (const d of [b, a]) await d.sync();
+      a.run("a1", DAYS[2], 1000, 1);
+      await a.sync();
+      // Then it knows that its own copy arrived.
+      if (looksAgain) await a.sync();
+      server.copy = { ...old, version: ++server.versions };
+      for (const id of ["c1", "c2", "c3"]) {
+        c.run(id, DAYS[2], 1000, 1);
+        await c.sync();
+      }
+      return { a, b, c };
+    };
+    const right = 3 + 1000 + 1 + 3;
+    /** After that, what two sides counted on one day cannot be told apart: a has 1001 more, c has 3. The larger number stays, and never the sum. */
+    const isRight = (d: Device) => {
+      expect(d.ids).toEqual(["a0", "a1", "b0", "c0", "c1", "c2", "c3", "r2"]);
+      expect(d.xp).toBeLessThanOrEqual(right);
+      expect(d.xp).toBeGreaterThanOrEqual(right - 3);
+    };
+
+    it.each([true, false])("counts nothing twice (looked again: %s)", async (looksAgain) => {
+      const { a, b, c } = await story(looksAgain);
+      for (const d of [a, b, c, a, b, c]) await d.sync();
+      [a, b, c].forEach(isRight);
+    });
+
+    it.each([true, false])("keeps what only the device that stays away had stored (looked again: %s)", async (looksAgain) => {
+      const { a, c } = await story(looksAgain);
+      for (const d of [a, c, a, c]) await d.sync();
+      [a, c].forEach(isRight);
+    });
+  });
+
+  it("checks its own rows before it sends them, so that one odd row does not make every copy suspect", async () => {
+    const { a, b, server } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    a.run("r2", DAYS[2], 1000, 5);
+    a.tables = { ...a.tables, missedWords: [{ word: "x".repeat(210), count: 1, lastAt: NOON }] } as Tables;
+    await a.sync();
+    a.delete("r1");
+    await a.sync();
+    expect(a.ids).toEqual(["r2"]);
+    const written = server.versions;
+    for (const d of [b, a, b]) await d.sync();
+    expect([b.ids, server.versions]).toEqual([["r2"], written]);
+  });
+
+  it("does not trust its memory when other data was put in its place behind its back", () => {
+    const { a } = two();
+    a.run("r1", DAYS[2], 1000, 5);
+    const copy = readSnapshot({ app: "typid-sync", version: 1, savedAt: NOON, rev: "3~a1", line: "l", turn: 3, seen: { a: "3~a1" }, tables: a.tables, progress: a.progress });
+    const past: Past<Tables> = { line: "l", seen: { a: "3~a1" }, known: "3~a1", base: a.tables, sent: null };
+    const names = { rev: "a2", device: "a", line: "x", spare: "s" };
+    expect(joinTables(past, {}, copy, names).merged.results).toEqual([]);
+    const { merged, stamp } = joinTables(past, {}, copy, { ...names, forgot: true });
+    expect((merged.results as ResultRow[]).map((r) => r.id)).toEqual(["r1"]);
+    const before: Past<Progress> = { line: "l", seen: { a: "3~a1" }, known: "3~a1", base: a.progress, sent: null };
+    expect(joinProgress(before, { ...DEFAULT_PROGRESS, xp: 1 }, copy, [], stamp).merged.xp).toBe(5);
+  });
+
   it("waits for a quiet moment before the work that can be felt while typing", async () => {
     const { a, server } = two();
     a.run("r1", DAYS[2], 1000, 5);
@@ -403,7 +671,7 @@ describe("many devices, a bad network, and a long time", () => {
 });
 
 describe("readSnapshot", () => {
-  const good = { app: "typid-sync", version: 1, savedAt: NOON, rev: "a1", line: "l", turn: 3, seen: { a: "a1" }, tables: {}, progress: {} };
+  const good = { app: "typid-sync", version: 1, savedAt: NOON, rev: "3~a1", line: "l", turn: 3, seen: { a: "3~a1" }, tables: {}, progress: {} };
 
   it("leaves out rows that would break a page, and then deletes nothing for lacking them", () => {
     const { a, server } = two();
@@ -415,7 +683,7 @@ describe("readSnapshot", () => {
     expect(read.sound).toBe(false);
     expect(readSnapshot({ ...good, tables: a.tables }).sound).toBe(true);
 
-    const past: Past<Tables> = { line: "l", turn: 2, known: "a1", base: a.tables, sent: null };
+    const past: Past<Tables> = { line: "l", seen: { a: "3~a1" }, known: "3~a1", base: a.tables, sent: null };
     const { merged } = joinTables(past, a.tables, read, { rev: "a2", device: "a", line: "x", spare: "s" });
     expect((merged.results as ResultRow[]).map((r) => r.id).sort()).toEqual(["r1", "r2"]);
     expect(server.copy).toBeNull();
@@ -423,7 +691,7 @@ describe("readSnapshot", () => {
 
 
   it("fills in progress that is missing parts, and drops what it does not know", () => {
-    expect(readSnapshot({ ...good, progress: { xp: 5, units: "no" }, extra: 1 })).toMatchObject({ rev: "a1", seen: { a: "a1" }, progress: { xp: 5, units: {} } });
+    expect(readSnapshot({ ...good, progress: { xp: 5, units: "no" }, extra: 1 })).toMatchObject({ rev: "3~a1", seen: { a: "3~a1" }, progress: { xp: 5, units: {} } });
   });
 
   it("refuses a copy from a newer version, and something that is not a copy", () => {

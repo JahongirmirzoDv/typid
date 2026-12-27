@@ -74,6 +74,14 @@ describe("rounds that run by themselves", () => {
     expect(rounds).toHaveBeenCalledTimes(1);
   });
 
+  it("do not follow what a round itself brought here", async () => {
+    const { joinData, getValue } = await import("@/store/db");
+    await joinData(() => ({ put: { kv: [{ key: "note", value: 2, updatedAt: 2 }] }, drop: {}, past: 1, result: null }));
+    await pass(MINUTE);
+    expect([await getValue("note"), readSync()!.dirty]).toEqual([2, false]);
+    expect(rounds).not.toHaveBeenCalled();
+  });
+
   it("wait until the learner stops typing", async () => {
     useUi.setState({ typing: true });
     useProgress.getState().addXp(5);

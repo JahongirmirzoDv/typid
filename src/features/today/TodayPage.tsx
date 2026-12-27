@@ -9,6 +9,7 @@ import type { KeyKnowledge } from "@/engine/mastery";
 import { useKnowledge } from "@/features/learn/knowledge";
 import { CALM, useFocusSoon } from "@/features/learn/steps/shared";
 import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type CourseUnit } from "@/features/learn/useCourse";
+import { useSyncStatus } from "@/features/sync/status";
 import type { FinishedRun } from "@/features/typing";
 import { useHydrated } from "@/lib/useHydrated";
 import { db, localDay, updateValue } from "@/store/db";
@@ -53,6 +54,19 @@ type Screen =
   | { kind: "run" }
   | { kind: "result"; id: "review" }
   | { kind: "result"; id: "weak" | "text"; run: FinishedRun };
+
+/** The session as it is planned, and what it was planned for. */
+interface Planned {
+  screen: Screen;
+  state: DayState;
+  layoutId: string;
+  plan: Plan;
+  /** Characters the drills may use. */
+  allowed: readonly string[];
+}
+
+/** The parts done here from start to end, mostly by typing: nothing may change under the learner's hands. */
+const DONE_HERE: ReadonlySet<PartId> = new Set(["review", "weak", "text"]);
 
 function toPlanUnit(unit: CourseUnit | null): PlanUnit | null {
   return unit ? { id: unit.id, title: unit.title, newKeys: [...unit.newKeys], minutes: unit.minutes } : null;
@@ -256,6 +270,10 @@ export function TodayPage() {
   /** Counts the times something done on another device was found. A review under way then begins its key again. */
   const [arrivals, setArrivals] = useState(0);
   const reloadKnowledge = knowledge.reload;
+  /** The session as planned when the part under way began. */
+  const [held, setHeld] = useState<Planned | null>(null);
+  /** True while a part is being done, for the event handlers. */
+  const busy = useRef(false);
 
   /** Shows a record. True when it says something else than the one on screen. */
   const show = useCallback((record: DayState): boolean => {
@@ -317,7 +335,8 @@ export function TodayPage() {
 
   // A page left open past midnight moves on to the new day's session, as the header does
   // (`useTodaySync`): looked at once a minute, and when the tab comes back into view. Then the
-  // record is read again too: parts of it may have been done on another device.
+  // record is read again too: parts of it may have been done on another device. A part under way
+  // is left alone: it is put together with the record when it ends.
   const shownDay = clock?.day ?? null;
   useEffect(() => {
     if (shownDay === null) return;
@@ -335,7 +354,7 @@ export function TodayPage() {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       check();
-      update(upToDate);
+      if (!busy.current) update(upToDate);
     };
     window.addEventListener("keydown", onInput, true);
     window.addEventListener("pointerdown", onInput, true);
@@ -379,23 +398,46 @@ export function TodayPage() {
     [knowledge.list, clock, layout, taught],
   );
   const nextUnit = useMemo(() => toPlanUnit(course.nextUnit), [course.nextUnit]);
-  const allowed = useMemo(() => allowedKeys(course.knownKeys, profile), [course.knownKeys, profile]);
 
-  const plan = useMemo(
+  const latest = useMemo<Planned | null>(
     () =>
       ready && state
-        ? planSession({
-            due,
-            nextUnit,
-            knownKeys: course.knownKeys,
-            profile,
-            minutesGoal: goalMinutes,
-            doneToday: state,
-            started: course.started,
-          })
+        ? {
+            screen,
+            state,
+            layoutId,
+            plan: planSession({
+              due,
+              nextUnit,
+              knownKeys: course.knownKeys,
+              profile,
+              minutesGoal: goalMinutes,
+              doneToday: state,
+              started: course.started,
+            }),
+            allowed: allowedKeys(course.knownKeys, profile),
+          }
         : null,
-    [ready, state, due, nextUnit, course.knownKeys, course.started, profile, goalMinutes],
+    [ready, screen, state, layoutId, due, nextUnit, course.knownKeys, course.started, profile, goalMinutes],
   );
+  // A part under way stays what it was when it began. Keys and units learned on another device may arrive
+  // meanwhile: they count once this part, or this key of the review, is done.
+  const same = held !== null && held.screen === screen && held.state === state && held.layoutId === layoutId;
+  const planned = latest && same ? held : latest;
+  const plan = planned?.plan ?? null;
+  const underWay = screen.kind === "run" && plan?.current != null && DONE_HERE.has(plan.current);
+  if (underWay && planned !== held) setHeld(planned);
+
+  // Syncing brought something in: the list of parts shows it at once. During a part it waits until the part is done.
+  const arrived = useSyncStatus((s) => s.arrived);
+  const shownArrival = useRef(arrived);
+  useEffect(() => {
+    busy.current = underWay;
+    if (underWay || shownDay === null || shownArrival.current === arrived) return;
+    shownArrival.current = arrived;
+    reloadKnowledge();
+    update(upToDate);
+  }, [underWay, shownDay, arrived, reloadKnowledge, update]);
 
   const newcomer = plan !== null && isNewcomer(plan, { profile, onboardedAt });
   useEffect(() => {
@@ -408,7 +450,7 @@ export function TodayPage() {
     return reviewPart?.id === "review" ? { keys: reviewPart.keys, first: {}, again: [] } : null;
   }, [state, reviewPart]);
 
-  if (!ready || !plan || !state || !clock) {
+  if (!ready || !planned || !plan || !state || !clock) {
     return (
       <div className="flex flex-1 flex-col pb-16">
         <PageHeader
@@ -470,7 +512,7 @@ export function TodayPage() {
           <ReviewPart
             key={arrivals}
             progress={round}
-            allowed={allowed}
+            allowed={planned.allowed}
             pool={pool}
             day={clock.day}
             knowledge={byKey}

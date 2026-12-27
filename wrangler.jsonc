@@ -30,12 +30,13 @@
       "migrations_dir": "migrations"
     }
   ],
-  // For one address on the internet, a minute: 300 requests, and 30 first copies. A device needs
-  // two requests for a sync, and a whole class at school shares one address.
+  // For one address on the internet, a minute: 300 requests, and 30 passes for taking room. A device
+  // needs two requests for a sync, and a whole class at school shares one address. A first copy
+  // costs one pass, and the largest there can be costs 20 (passesFor in worker/sync.ts).
   "ratelimits": [
     { "name": "SYNC_LIMIT", "namespace_id": "1001", "simple": { "limit": 300, "period": 60 } },
     { "name": "SYNC_NEW", "namespace_id": "1002", "simple": { "limit": 30, "period": 60 } }
   ],
-  // Every night: removes copies that nobody has used for 400 days, or for 60 when they were only ever used on one day.
+  // Every night: removes copies that nobody has used for 400 days, or for 60 when they were used on one or two days only.
   "triggers": { "crons": ["17 3 * * *"] }
 }

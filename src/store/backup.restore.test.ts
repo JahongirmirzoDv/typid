@@ -122,7 +122,7 @@ describe("with sync turned on", () => {
   beforeEach(async () => {
     stopSync();
     startSync(CODE);
-    updateSync({ past: { line: "l", turn: 1, known: null, base: null, sent: null }, version: "7", dirty: false });
+    updateSync({ past: { line: "l", seen: {}, known: null, base: null, sent: null }, version: "7", dirty: false });
     await joinData(() => ({ put: {}, drop: {}, past: "in common", result: null }));
   });
 

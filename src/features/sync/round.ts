@@ -27,10 +27,24 @@
  *    not remember (`known`). Then its past is not trusted, and a computer that
  *    finds another under its name takes a new one.
  * 5. The server can go back to an older copy after an accident. Copies count
- *    up (`turn`); one that is older than what this device has seen is met as
- *    if for the first time, so nothing it lacks is taken for deleted.
- * 6. Rows that are damaged are left out of a copy, and then nothing is deleted
- *    for being missing from it.
+ *    up (`turn`), and each is named after its turn. A device remembers which
+ *    was the last one from each of the others. When the copy holds an older
+ *    one from any of them, the first device that finds out starts a new line,
+ *    and all of them meet as if for the first time: nothing the old copy lacks
+ *    is taken for deleted, or added once more. It never goes on with the line
+ *    it left (`left`), even if the new one could not be stored at once.
+ * 6. Rows that are damaged are left out of a copy, when it is made and when it
+ *    is read, and then nothing is deleted for being missing from it.
+ * 7. Two devices that meet for the first time may hold the same history, moved
+ *    by hand with a backup file. What they have in common is only known once
+ *    this device's own copy has arrived. Until then there is no `base`.
+ * 8. An old tab of the site can replace what is stored here without knowing of
+ *    any of this. `engine.ts` notices (`forgot`), and the past is not used.
+ * 9. What was done here can reach the copy without this device: with a backup
+ *    that was restored on another one, or from a device that had it from a copy
+ *    the server lost. Every result has a random name. When the copy has one that
+ *    is new here too, it holds the points for it as well, and the past does not
+ *    know that. So it is not used (`cameAnotherWay`).
  */
 import type { DayRow } from "@/store/db";
 import { sanitizeProgress, type Progress } from "@/store/progress";
@@ -39,7 +53,7 @@ import { mergeProgress, mergeTables, same, sameTables, asSent, type Tables } fro
 
 /** What a copy says about itself. */
 interface Marks {
-  /** This copy's own name. */
+  /** This copy's own name: its `turn`, and something random. */
   rev: string;
   /** Which line of copies it belongs to. */
   line: string;
@@ -63,8 +77,10 @@ export interface Snapshot extends Marks {
 /** What a device remembers of its last round, for its tables and for its progress. */
 export interface Past<T> {
   line: string | null;
-  /** The `turn` of the latest copy it has seen. */
-  turn: number;
+  /** The line it left because the server had gone back. Noted with the tables only: the progress follows them. */
+  left?: string | null;
+  /** What the latest copy it met held from each device. */
+  seen: Record<string, string>;
   /** The last copy of this device's own making that `base` contained; `null` when there was none. */
   known: string | null;
   /** The copy it last put together with its own. */
@@ -74,9 +90,21 @@ export interface Past<T> {
 }
 
 /** The past of a device that has not synced yet. */
-export const NEVER_MET: Past<never> = { line: null, turn: 0, known: null, base: null, sent: null };
+export const NEVER_MET: Past<never> = { line: null, seen: {}, known: null, base: null, sent: null };
 
 const seenFrom = (theirs: Snapshot | null, device: string): string | null => (theirs && Object.hasOwn(theirs.seen, device) ? theirs.seen[device] : null);
+
+/** The `turn` in the name of a copy. 0 when there is none. */
+const turnOf = (rev: string | null): number => (rev === null ? 0 : Number.parseInt(rev, 10) || 0);
+
+/** True when `theirs` holds less than this device has seen of the same line: see 5 above. */
+const isOlder = (past: Past<unknown>, theirs: Snapshot): boolean =>
+  past.line === theirs.line &&
+  Object.entries(past.seen).some(([device, rev]) => {
+    const now = seenFrom(theirs, device);
+    // A line has one copy for each turn. Another one with the same turn was made after the server went back.
+    return turnOf(now) < turnOf(rev) || (turnOf(now) === turnOf(rev) && now !== rev);
+  });
 
 /** True when `theirs` holds something of this device's making that it does not remember: see 4 above. */
 function isStranger(past: Past<unknown>, theirs: Snapshot, device: string): boolean {
@@ -86,9 +114,18 @@ function isStranger(past: Past<unknown>, theirs: Snapshot, device: string): bool
 
 /** What this device and `theirs` last had in common; `null` when there is nothing, or nothing that can be trusted. */
 function common<T>(past: Past<T>, theirs: Snapshot, device: string): T | null {
-  if (past.line !== theirs.line || theirs.turn < past.turn || theirs.sound === false || isStranger(past, theirs, device)) return null;
+  if (past.line !== theirs.line || theirs.sound === false || isOlder(past, theirs) || isStranger(past, theirs, device)) return null;
   if (past.sent && seenFrom(theirs, device) === past.sent.rev) return past.sent.value;
   return past.base;
+}
+
+/** True when `theirs` has a result or a score of this device that is not in what the two had in common: see 9 above. */
+function cameAnotherWay(shared: Tables, own: Tables, theirs: Tables): boolean {
+  const ids = (tables: Tables, name: "results" | "scores") => ((tables[name] ?? []) as { id: string }[]).map((row) => row.id);
+  return (["results", "scores"] as const).some((name) => {
+    const [before, there] = [new Set(ids(shared, name)), new Set(ids(theirs, name))];
+    return ids(own, name).some((id) => there.has(id) && !before.has(id));
+  });
 }
 
 /** The names a round gives to the copy it makes. */
@@ -98,34 +135,55 @@ export interface Stamp {
   /** Its name from now on: another one when a second computer goes by the first. */
   name: string;
   marks: Marks;
+  /** The last copy of this device's making that `theirs` contained. */
+  known: string | null;
+  /** Nothing this device remembers can be used in this round. */
+  stranger: boolean;
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** The first half: the browser database. Run it, and store `merged` and `past`, in one transaction. */
+/**
+ * The first half: the browser database. Run it, and store `merged` and `past`,
+ * in one transaction. The names are random, but for `device`.
+ */
 export function joinTables(
   past: Past<Tables>,
   mine: Tables,
   theirs: Snapshot | null,
-  names: { rev: string; device: string; line: string; spare: string },
+  names: { rev: string; device: string; line: string; spare: string; forgot?: boolean },
 ): { merged: Tables; sent: Tables; past: Past<Tables>; stamp: Stamp; changed: boolean } {
-  const { rev, device } = names;
+  const { device } = names;
   const name = theirs && isStranger(past, theirs, device) ? names.spare : device;
-  const marks: Marks = {
-    rev,
-    line: theirs?.line ?? names.line,
-    // Above what this device has seen as well, so that a copy that went back in time is overtaken.
-    turn: Math.max(theirs?.turn ?? 0, past.line === theirs?.line ? past.turn : 0) + 1,
-    seen: { ...theirs?.seen, [name]: rev },
-  };
-  const merged = theirs ? mergeTables(common(past, theirs, device), mine, theirs.tables) : mine;
+  const wentBack = theirs !== null && (theirs.line === past.left || isOlder(past, theirs));
+  const goesOn = theirs !== null && !wentBack;
+  const turn = goesOn ? theirs.turn + 1 : 1;
+  const rev = `${turn}~${names.rev}`;
+  const marks: Marks = { rev, line: goesOn ? theirs.line : names.line, turn, seen: { ...(goesOn ? theirs.seen : null), [name]: rev } };
+
+  // Every row is checked when a copy is read. One that would not pass is better left out here.
+  const own = soundTables(mine).tables as Tables;
+  const met = theirs && !wentBack && !names.forgot ? common(past, theirs, device) : null;
+  const shared = theirs && met && !cameAnotherWay(met, own, theirs.tables) ? met : null;
+  const stranger = wentBack || names.forgot === true || shared !== met;
+  const merged = theirs ? mergeTables(shared, own, theirs.tables) : own;
   const sent = asSent(merged);
+  const alike = theirs !== null && sameTables(sent, theirs.tables);
+  const known = goesOn ? seenFrom(theirs, name) : null;
   return {
     merged,
     sent,
-    past: { line: marks.line, turn: marks.turn - 1, known: seenFrom(theirs, name), base: theirs?.tables ?? null, sent: { rev, value: sent } },
-    stamp: { device, name, marks },
-    changed: !theirs || !sameTables(sent, theirs.tables),
+    past: {
+      line: marks.line,
+      left: wentBack ? theirs.line : (past.left ?? null),
+      seen: goesOn ? theirs.seen : {},
+      known,
+      base: goesOn && (shared !== null || alike) ? theirs.tables : null,
+      sent: { rev, value: sent },
+    },
+    stamp: { device, name, marks, known, stranger },
+    // A new line has to be stored, or the next round would meet the old one again.
+    changed: !alike || wentBack,
   };
 }
 
@@ -135,17 +193,28 @@ export function joinProgress(
   mine: Progress,
   theirs: Snapshot | null,
   days: readonly DayRow[],
-  { device, name, marks }: Stamp,
+  { device, marks, known, stranger }: Stamp,
 ): { merged: Progress; past: Past<Progress>; changed: boolean } {
-  const shared = theirs && common(past, theirs, device);
+  const remembered = theirs && !stranger ? common(past, theirs, device) : null;
   // The first visit is noted once and never taken back. Without it, this is not a learner
   // who has less than before but a browser that lost its storage.
-  const lost = shared !== null && shared.firstSeenAt !== null && mine.firstSeenAt === null;
-  const merged = theirs ? mergeProgress(lost ? null : shared, mine, theirs.progress, days, past.line !== theirs.line) : mine;
+  const lost = remembered !== null && remembered.firstSeenAt !== null && mine.firstSeenAt === null;
+  const shared = lost ? null : remembered;
+  // Until something of this device has arrived there, the two are still meeting for the first time.
+  const first = shared === null && (past.line !== theirs?.line || (past.known === null && past.base === null));
+  const merged = theirs ? mergeProgress(shared, mine, theirs.progress, days, first) : mine;
+  const alike = theirs !== null && same(merged, theirs.progress);
+  const goesOn = theirs !== null && theirs.line === marks.line;
   return {
     merged,
-    past: { line: marks.line, turn: marks.turn - 1, known: seenFrom(theirs, name), base: theirs?.progress ?? null, sent: { rev: marks.rev, value: merged } },
-    changed: !theirs || !same(merged, theirs.progress),
+    past: {
+      line: marks.line,
+      seen: goesOn ? theirs.seen : {},
+      known,
+      base: goesOn && (shared !== null || alike) ? theirs.progress : null,
+      sent: { rev: marks.rev, value: merged },
+    },
+    changed: !alike,
   };
 }
 
@@ -157,18 +226,24 @@ export interface LocalPort {
 }
 
 export interface RemotePort {
-  /** The shared copy and its version, or `null` when there is none. */
-  fetch(): Promise<{ version: string; snapshot: Snapshot } | null>;
+  /** The shared copy and its version; `null` when there is none, and "still" when its version is `known`. */
+  fetch(known: string | null): Promise<{ version: string; snapshot: Snapshot } | "still" | null>;
   /** Stores a copy made from `version` (`null`: from nothing). "conflict" when that is no longer the latest. */
   store(next: Snapshot, version: string | null): Promise<"stored" | "conflict">;
 }
 
 const TRIES = 5;
 
-/** Runs one round. Throws when the network, the server or the browser's storage fails; nothing is lost then. */
-export async function syncRound(local: LocalPort, remote: RemotePort): Promise<"stored" | "same"> {
+/**
+ * Runs one round. `known` is the version of the copy this device has, given
+ * only when nothing changed here since: then there is nothing to do if the
+ * copy is still that one. Throws when the network, the server or the browser's
+ * storage fails; nothing is lost then.
+ */
+export async function syncRound(local: LocalPort, remote: RemotePort, known: string | null = null): Promise<"stored" | "same"> {
   for (let i = 0; i < TRIES; i++) {
-    const found = await remote.fetch();
+    const found = await remote.fetch(i === 0 ? known : null);
+    if (found === "still") return "same";
     await local.quiet();
     const { next, changed } = await local.join(found?.snapshot ?? null);
     if (!changed) return "same";

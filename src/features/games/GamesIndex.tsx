@@ -3,6 +3,7 @@
 import { Balloon, Bot, CloudRain, Mountain, Timer, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { useSyncStatus } from "@/features/sync/status";
 import type { ScoreRow } from "@/store/db";
 import { PageHeader } from "@/ui";
 import { GAMES, formatScore, type GameSlug } from "./catalog";
@@ -25,6 +26,7 @@ export function GamesIndex() {
   // `null` until the scores have been read from the browser's database.
   const [bests, setBests] = useState<Bests | null>(null);
   const letters = allowed?.letters.length ?? null;
+  const arrived = useSyncStatus((s) => s.arrived);
 
   useEffect(() => {
     if (letters === null) return;
@@ -40,7 +42,7 @@ export function GamesIndex() {
     return () => {
       live = false;
     };
-  }, [letters]);
+  }, [letters, arrived]);
 
   return (
     <div className="pb-12">

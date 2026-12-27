@@ -1,6 +1,11 @@
 /** What learners are told about syncing. */
 import type { SyncProblem } from "./plan";
 
+/** How things stand while sync is off, and what turning it on does. */
+export const SYNC_IS_OFF = "Sync is off. What you do here stays on this device.";
+export const SYNC_ABOUT =
+  "Turn it on and you get a secret code. Enter the code on your other device, and both keep the same progress. Your progress is locked on this device before it is sent. Without the code it cannot be read, not even by the people who run Typid. Settings are not synced.";
+
 /** What went wrong, and what the learner can do about it. */
 export const PROBLEMS: Readonly<Record<SyncProblem, string>> = {
   offline: "There was no connection to the site. Typid tries again by itself.",
@@ -33,4 +38,10 @@ export function lookUpProblem(problem: SyncProblem): string {
     default:
       return "The site could not answer just now. Wait a minute, then press Join again.";
   }
+}
+
+/** Why sync is still on after the learner asked to delete the copy. Nothing tries that again by itself. */
+export function deleteProblem(problem: SyncProblem): string {
+  const when = problem === "offline" ? "Try again when you are online." : "Try again in a few minutes.";
+  return `The copy could not be deleted. Sync is still on. ${when}`;
 }

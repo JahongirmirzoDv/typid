@@ -243,17 +243,17 @@ describe("PrivacyPage on syncing", () => {
     const sql = readFileSync(path.resolve(import.meta.dirname, "../../../migrations/0001_copies.sql"), "utf8");
     const columns = [.../CREATE TABLE copies \(([\s\S]*?)\n\);/.exec(sql)![1].matchAll(/^  (\w+) +(?:TEXT|INTEGER)/gm)].map((m) => m[1]);
     // In words, in the order of the table.
-    expect(columns).toEqual(["address", "version", "body", "size", "used_day", "returned", "hour", "writes"]);
+    expect(columns).toEqual(["address", "version", "body", "size", "used_day", "days", "hour", "writes"]);
     expect(text).toContain(
-      "For each copy the site keeps: the locked copy and its size, a scrambled form of its address, a version number that goes up by one with each save, " +
-        "the day it was last used, whether it was used on more than one day, the hour in which it was last saved, and how often it was saved in that hour.",
+      "For each copy the site keeps: the locked copy and its size, a scrambled form of its address, a version number that goes up with each save, " +
+        "the day it was last used, on how many different days it was used, the hour in which it was last saved, and how often it was saved in that hour.",
     );
     expect(text).toContain("It does not keep a name, an email address or an IP address.");
   });
 
   it("gives the times after which a copy is deleted, as the service does it", () => {
     expect([KEEP_UNUSED_DAYS, KEEP_DAYS]).toEqual([60, 400]);
-    expect(text).toContain("A copy that no device comes back for on another day is deleted after 60 days. Any other copy is deleted after 400 days without use.");
+    expect(text).toContain("A copy that was used on one or two days only is deleted 60 days after the last of them. Any other copy is deleted after 400 days without use.");
   });
 
   it("says that the code is kept in this browser, and who can see it there", () => {

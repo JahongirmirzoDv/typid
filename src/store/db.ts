@@ -629,11 +629,28 @@ export interface DataBackup {
   tables: Partial<Record<TableName, unknown[]>>;
 }
 
+/**
+ * A note that syncing leaves among the others (`features/sync/engine.ts`). A
+ * version of the site that knows nothing of syncing clears it when it erases
+ * or replaces everything, and leaves the `sync` table: that is how it shows.
+ */
+export const SYNC_MARK_KEY = "sync.here";
+
+/** How many rows each table holds. */
+export async function countRows(): Promise<number[]> {
+  const d = db();
+  return Promise.all(TABLES.map((name) => d.table(name).count()));
+}
+
+/** The same for tables that are at hand. */
+export const countOf = (tables: DataBackup["tables"]): number[] => TABLES.map((name) => tables[name]?.length ?? 0);
+
 /** Every row of every table, as plain JSON. */
 export async function exportData(): Promise<DataBackup> {
   const d = db();
   const tables: DataBackup["tables"] = {};
   for (const name of TABLES) tables[name] = await d.table(name).toArray();
+  tables.kv = (tables.kv as KvRow[]).filter((row) => row.key !== SYNC_MARK_KEY);
   return { version: DATA_VERSION, tables };
 }
 

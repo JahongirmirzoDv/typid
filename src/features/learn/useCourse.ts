@@ -92,9 +92,19 @@ export interface Course {
   completedUnitIds: string[];
   /** Null when the whole course is learned. */
   nextUnit: CourseUnit | null;
-  /** Characters taught so far, in course order (Space included). */
+  /** Characters taught so far, in course order (Space included). The same list until a key is added. */
   knownKeys: string[];
   counts: CourseCounts;
+}
+
+/**
+ * The first of these lists for as long as the next ones hold the same. Progress
+ * is replaced whenever another tab or device saved some, mostly with nothing
+ * new in it, and texts are built from the known keys: a new list is a new text.
+ */
+function useSameWhileEqual(list: string[]): string[] {
+  const json = JSON.stringify(list);
+  return useMemo(() => JSON.parse(json) as string[], [json]);
 }
 
 /** The learner's place in the course. Reads as a fresh start while prerendering and until progress has loaded. */
@@ -102,18 +112,18 @@ export function useCourse(): Course {
   const ready = useProgress((s) => s.hydrated);
   const progress = useProgress((s) => s.units);
   const profile = useProgress((s) => s.profile);
+  // Someone who said they already touch-type knows every letter from the start.
+  const known = useSameWhileEqual(useMemo(() => knownKeysFor(profile, knownKeys(progress)), [profile, progress]));
   return useMemo(() => {
-    const completed = completedUnitIds(progress);
     const counts = courseCounts(progress);
     return {
       ready,
       started: counts.tried > 0,
       progress,
-      completedUnitIds: completed,
+      completedUnitIds: completedUnitIds(progress),
       nextUnit: nextUnit(progress, profile),
-      // Someone who said they already touch-type knows every letter from the start.
-      knownKeys: knownKeysFor(profile, knownKeysAfter(completed)),
+      knownKeys: known,
       counts,
     };
-  }, [ready, progress, profile]);
+  }, [ready, progress, profile, known]);
 }

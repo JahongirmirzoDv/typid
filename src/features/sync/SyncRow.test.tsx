@@ -32,8 +32,17 @@ const line = () => host.querySelector<HTMLElement>("[data-sync-status]")!;
 /** What the page reads out as it changes, outside any dialog. */
 const readOut = () => [...host.querySelectorAll("[role=status]")].filter((el) => !el.closest("dialog")).map((el) => el.textContent).join("");
 const toasts = () => host.querySelector('[aria-live="polite"]')!.textContent;
+/** The newest message: older ones, also of the tests before, stay for a while. */
+const lastToast = () => host.querySelector('[aria-live="polite"]')!.lastElementChild?.textContent;
 /** What a device that syncs with `code` remembers. */
-const stored = (code: string): SyncState => ({ code, device: "d", past: null, version: "1", syncedAt: Date.now(), comparedAt: null, dirty: false });
+const stored = (code: string): SyncState => ({ code, device: "d", past: null, version: "1", syncedAt: Date.now(), comparedAt: null, dirty: false, met: true, mark: null });
+/** From now on, turning sync on works. */
+const startsSync = () =>
+  vi.mocked(turnOn).mockImplementation(async (code) => {
+    vi.mocked(readSync).mockReturnValue(stored(code));
+    status({ on: true });
+    return null;
+  });
 /** Presses a button and lets the work behind it finish. */
 async function press(name: string) {
   expect(button(name), `the button "${name}"`).toBeTruthy();
@@ -102,11 +111,7 @@ describe("while sync is off", () => {
   });
 
   it("makes a new code once the last one was used", async () => {
-    vi.mocked(turnOn).mockImplementation(async (used) => {
-      vi.mocked(readSync).mockReturnValue(stored(used));
-      status({ on: true });
-      return null;
-    });
+    startsSync();
     await press("Turn sync on");
     const code = open().querySelector("[data-code]")!.textContent!;
     act(() => open().querySelector<HTMLInputElement>("input[type=checkbox]")!.click());
@@ -244,6 +249,25 @@ describe("while sync is off", () => {
     expect(turnOn).not.toHaveBeenCalled();
   });
 
+  it("says when the other device has it all too: only once that one has synced again", async () => {
+    startsSync();
+    await press("I have a code");
+    await typeCode(await newCode());
+    await press("Join");
+    expect(lastToast()).toBe("Your devices are joined. Your other device shows it after its next sync.");
+  });
+
+  it("does not say that it is done when sync was turned off again before the first round ended", async () => {
+    const before = toasts();
+    // The round is ended then, and has nothing to complain about.
+    vi.mocked(turnOn).mockResolvedValue(null);
+    await press("I have a code");
+    await typeCode(await newCode());
+    await press("Join");
+    expect(turnOn).toHaveBeenCalledTimes(1);
+    expect(toasts()).toBe(before);
+  });
+
   it("says what is wrong with a code, and joins nothing", async () => {
     const code = await newCode();
     await press("I have a code");
@@ -304,7 +328,8 @@ describe("while sync is on", () => {
   it("says when it last ran, and runs when asked", async () => {
     expect(said()).toContain("Sync is on. Last synced 5 minutes ago.");
     await press("Sync now");
-    expect(syncNow).toHaveBeenCalledTimes(1);
+    // Who asks for it may know of something that was never noted.
+    expect(syncNow).toHaveBeenCalledExactlyOnceWith({ fully: true });
   });
 
   it("shows that it is working, and cannot be asked twice", async () => {
@@ -402,6 +427,16 @@ describe("while sync is on", () => {
     vi.mocked(turnOff).mockResolvedValue("offline");
     await press("Turn sync off");
     await press("Turn off everywhere and delete the copy");
-    expect(said()).toContain("The copy could not be deleted. Sync is still on.");
+    expect(lastToast()).toBe("The copy could not be deleted. Sync is still on. Try again when you are online.");
   });
+
+  // The learner is online then: being online is not what they are waiting for.
+  for (const problem of ["often", "server", "busy"] as const) {
+    it(`says when to try again when the copy could not be deleted, and not to go online ("${problem}")`, async () => {
+      vi.mocked(turnOff).mockResolvedValue(problem);
+      await press("Turn sync off");
+      await press("Turn off everywhere and delete the copy");
+      expect(lastToast()).toBe("The copy could not be deleted. Sync is still on. Try again in a few minutes.");
+    });
+  }
 });

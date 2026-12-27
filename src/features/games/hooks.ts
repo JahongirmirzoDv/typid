@@ -3,11 +3,12 @@
 import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { WORDS_200, loadWords, type WordTier } from "@/content/words";
 import { knownKeys } from "@/features/learn/useCourse";
+import { useSyncStatus } from "@/features/sync/status";
 import type { ScoreRow } from "@/store/db";
 import { useProgress, type Progress } from "@/store/progress";
 import { allowedFrom, type Allowed } from "./allowed";
 import type { GameSlug } from "./catalog";
-import { GameEngine, type BaseState, type GameDef, type Phase } from "./engine";
+import { GameEngine, type BaseState, type GameDef, type OnOver, type Phase } from "./engine";
 import { loadBoard } from "./scores";
 
 /**
@@ -78,7 +79,7 @@ export function useWords(tier: WordTier = "5k"): readonly string[] | null {
 }
 
 /** An engine for one game screen, and the phase it is in. The engine lives as long as the screen. */
-export function useEngine<S extends BaseState>(def: GameDef<S> | null, onOver: (state: S) => void): { engine: GameEngine<S>; phase: Phase } {
+export function useEngine<S extends BaseState>(def: GameDef<S> | null, onOver: OnOver<S>): { engine: GameEngine<S>; phase: Phase } {
   const [engine] = useState(() => new GameEngine<S>());
   const phase = useSyncExternalStore(engine.subscribe, engine.getPhase, () => "start" as Phase);
 
@@ -98,11 +99,13 @@ export function useEngine<S extends BaseState>(def: GameDef<S> | null, onOver: (
 /**
  * A game's top five, read from the browser's database after the page has
  * loaded. `null` until the first read; an empty list when the game was never
- * played or the database cannot be read. Change `version` to read again.
+ * played or the database cannot be read. Read again when `version` changes, and
+ * when syncing brought something in.
  */
 export function useBoard(slug: GameSlug, board?: string, version = 0): ScoreRow[] | null {
   const [loaded, setLoaded] = useState<{ of: string; rows: ScoreRow[] } | null>(null);
   const of = `${slug}|${board ?? ""}`;
+  const arrived = useSyncStatus((s) => s.arrived);
 
   useEffect(() => {
     let live = true;
@@ -116,7 +119,7 @@ export function useBoard(slug: GameSlug, board?: string, version = 0): ScoreRow[
     return () => {
       live = false;
     };
-  }, [slug, board, of, version]);
+  }, [slug, board, of, version, arrived]);
 
   return loaded?.of === of ? loaded.rows : null;
 }

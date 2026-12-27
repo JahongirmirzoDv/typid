@@ -303,10 +303,16 @@ describe("mergeTables: texts, bookmarks and small notes", () => {
     expect(mergeTables(null, { kv: [list("odd", 9)] }, { kv: [list(made(7), 7)] }).kv).toEqual([list(made(7), 9)]);
   });
 
-  it("lets the badge totals be counted again when both devices changed them", () => {
-    const totals = (n: number, at: number) => kv("motivation.totals", { v: 1, runs: n }, at);
-    expect(mergeTables({ kv: [totals(1, NOON)] }, { kv: [totals(2, NOON + 1)] }, { kv: [totals(3, NOON + 2)] }).kv).toEqual([]);
-    expect(mergeTables({ kv: [totals(1, NOON)] }, { kv: [totals(1, NOON)] }, { kv: [totals(3, NOON + 2)] }).kv).toEqual([totals(3, NOON + 2)]);
+  it("never sends the badge totals, and keeps this device's own only while its results are all there is", () => {
+    const totals = kv("motivation.totals", { v: 1, runs: { test: 1 } }, NOON);
+    const other = kv("own.text", "x", NOON);
+    const mine: Tables = { results: [result("a")], kv: [totals, other] };
+    expect(asSent(mine).kv).toEqual([other]);
+    // Nothing new from the others: they still count what is here.
+    expect(mergeTables(null, mine, { results: [result("a")], kv: [] }).kv).toEqual([totals, other]);
+    // With results from elsewhere, or without one that was deleted, they are counted again from the results.
+    expect(mergeTables(null, mine, { results: [result("b")] }).kv).toEqual([other]);
+    expect(mergeTables({ results: [result("a")] }, mine, { results: [], kv: [other] }).kv).toEqual([other]);
   });
 });
 

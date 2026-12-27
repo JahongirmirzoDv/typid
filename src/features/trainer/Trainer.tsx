@@ -58,6 +58,15 @@ interface Seed {
   previous: string | null;
 }
 
+/** The part of the learner's progress that decides which keys are in play. */
+interface Learner {
+  /** The seed of the drill it belongs to. */
+  seed: string;
+  knownKeys: readonly string[];
+  /** Someone who types already has every letter in play. */
+  experienced: boolean;
+}
+
 /** A finished drill; `summary` arrives once the drill is saved and the key statistics are read again. */
 interface Done {
   run: FinishedRun;
@@ -180,6 +189,8 @@ export function Trainer() {
   /** Key statistics and mastered marks, read together for one layout. */
   const [loaded, setLoaded] = useState<{ layout: string; stats: Stats; mastered: string[] } | null>(null);
   const [seed, setSeed] = useState(freshSeed);
+  /** What was known about the learner when the drill of this seed was made. */
+  const [held, setHeld] = useState<Learner | null>(null);
   /** The focus key the learner picked by clicking a tile. */
   const [chosen, setChosen] = useState<string | null>(null);
   /** Focus keys skipped for this visit. */
@@ -223,9 +234,13 @@ export function Trainer() {
   const ready = base && prefs !== null && data !== null;
   const pool = useWordPool(ready && prefs ? prefs.tier : null);
 
-  const experienced = profile === "experienced";
+  // A drill, and the keys shown above it, stay with what was known when it was made. More may arrive from
+  // another device while it is being typed: that counts from the next drill on. With no drill there is nothing to keep.
+  const learner: Learner =
+    held?.seed === seed.seed ? held : { seed: seed.seed, knownKeys: course.knownKeys, experienced: profile === "experienced" };
+  const { knownKeys, experienced } = learner;
   const allKeys = experienced || prefs?.allKeys === true;
-  const keys = useMemo(() => keysInPlay(course.knownKeys, allKeys), [course.knownKeys, allKeys]);
+  const keys = useMemo(() => keysInPlay(knownKeys, allKeys), [knownKeys, allKeys]);
   const mastered = useMemo(() => new Set(data?.mastered ?? []), [data]);
   const keyStats = data?.stats.keyStats;
   const pairStats = data?.stats.pairStats;
@@ -241,6 +256,7 @@ export function Trainer() {
     () => (drill && drill.tokens.length > 0 ? new TypingSession(drill.tokens, { onError, backspace }) : null),
     [drill, onError, backspace],
   );
+  if (session && held !== learner) setHeld(learner);
 
   const savePrefs = (next: Prefs) => {
     setPrefs(next);

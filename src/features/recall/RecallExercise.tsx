@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import type { KeyKnowledge } from "@/engine/mastery";
 import { useKnowledge } from "@/features/learn/knowledge";
 import { useCourse } from "@/features/learn/useCourse";
+import { useSyncStatus } from "@/features/sync/status";
 import { useHydrated } from "@/lib/useHydrated";
 import { Button, EmptyState } from "@/ui";
 import { getAllKeysPref, getBest, saveBest, setAllKeysPref } from "./best";
@@ -53,6 +54,7 @@ export function RecallExercise({ id }: { id: ExerciseId }) {
   /** The learner's "All keys" choice; `null` until it has been read. */
   const [allKeys, setAllKeys] = useState<boolean | null>(null);
   const [best, setBest] = useState<BestScore | undefined>(undefined);
+  const arrived = useSyncStatus((s) => s.arrived);
   const [rounds, setRounds] = useState(0);
   const [stage, setStage] = useState<Stage>({ name: "intro" });
 
@@ -74,7 +76,7 @@ export function RecallExercise({ id }: { id: ExerciseId }) {
     return () => {
       alive = false;
     };
-  }, [layoutId, id]);
+  }, [layoutId, id, arrived]);
 
   const ready = hydrated && course.ready && knowledge.ready && allKeys !== null;
   // Fill the keyboard places letters only: its clock is set for 26 of them.
@@ -101,7 +103,11 @@ export function RecallExercise({ id }: { id: ExerciseId }) {
     const mine = { correct: result.score.correct, total: result.score.total, avgMs: result.score.avgMs };
     setStage({ name: "result", keys, result, previousBest: best, isBest: isBetter(mine, best) });
     saveBest(layoutId, id, mine, result.at)
-      .then((saved) => setBest(saved.best))
+      .then((saved) => {
+        setBest(saved.best);
+        // A better round may have come from another tab or device since `best` was read.
+        setStage((now) => (now.name === "result" && now.result === result ? { ...now, previousBest: saved.previous, isBest: saved.isNew } : now));
+      })
       .catch(() => {});
   };
 

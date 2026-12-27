@@ -208,16 +208,17 @@ function NeedsAttention({
  * The mastery map: the keyboard with three lights in every key (Place, Finger,
  * Fluency), the count of characters learned, and what still needs attention.
  * Selecting a key shows everything about it. `compact` draws just the picture
- * and the counts, for embedding in another page.
+ * and the counts, for embedding in another page. Another `version` reads what
+ * is stored again, in place: the chosen key and the view stay.
  */
-export function MasteryMap({ compact = false }: { compact?: boolean }) {
+export function MasteryMap({ compact = false, version }: { compact?: boolean; version?: number }) {
   const hydrated = useHydrated();
   const layoutId = useSettings((s) => s.layout);
   const shape = useSettings((s) => s.shape);
   const legendSetting = useSettings((s) => s.legends);
   const sixFinger = useSettings((s) => s.sixFinger);
   const course = useCourse();
-  const { list, ready } = useKnowledge(layoutId);
+  const { list, ready } = useKnowledge(layoutId, version);
 
   const [view, setView] = useState<MapView>("lower");
   const [selected, setSelected] = useState<string | null>(null);

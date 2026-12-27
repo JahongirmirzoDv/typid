@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
-import { act, useMemo, useState, type ReactNode } from "react";
+import { act, useEffect, useMemo, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useSyncStatus } from "@/features/sync/status";
 import type { ScoreRow } from "@/store/db";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
@@ -60,6 +61,9 @@ function game(order: string): GameDef<Round> {
   };
 }
 
+/** Teaches the game more letters, as a unit that arrives from another device does: another game, on another board. */
+let learnMore: () => void = () => {};
+
 /** Every time an order was picked, by mouse or by key. */
 let picks: string[] = [];
 
@@ -69,6 +73,9 @@ let picks: string[] = [];
  */
 function Sprint() {
   const [order, setOrder] = useState("a-z");
+  useEffect(() => {
+    learnMore = () => setOrder("a-z, more letters");
+  }, []);
   const def = useMemo(() => game(order), [order]);
   const options = (
     <Segmented
@@ -239,6 +246,31 @@ describe("GameShell: a game's choices", () => {
       field().dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
     });
     await click(button("Stop"));
+    expect(text()).toContain("Your best: 2.00 s");
+  });
+});
+
+describe("GameShell: when something arrives from another device", () => {
+  it("lets a round go on, and saves it on the board it was played on", async () => {
+    await mount();
+    await click(button("Start"));
+    act(() => learnMore());
+    await settle();
+    expect(round()).toBe("a-z");
+
+    await type("a");
+    expect(text()).toContain("Done: a-z");
+    expect(saved.map((r) => r.info?.board)).toEqual(["a-z"]);
+    await click(button("Play again"));
+    expect(round()).toBe("a-z, more letters");
+  });
+
+  it("shows a better score that came in", async () => {
+    await mount();
+    expect(text()).not.toContain("Your best");
+    saved = [{ id: "phone", game: INFO.slug, score: 2000, at: 1, info: { board: "a-z" } }];
+    act(() => useSyncStatus.setState((s) => ({ arrived: s.arrived + 1 })));
+    await settle();
     expect(text()).toContain("Your best: 2.00 s");
   });
 });

@@ -1,18 +1,106 @@
 "use client";
 
-import { Download, FileSpreadsheet, ShieldCheck, Trash2, Upload } from "lucide-react";
-import { useEffect, useId, useRef, useState, type ChangeEvent } from "react";
+import { Cloud, CloudOff, Download, FileSpreadsheet, Keyboard, KeyRound, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
+import dynamic from "next/dynamic";
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
 import { loadToday } from "@/features/motivation/today";
 import { downloadBackup, eraseEverything, parseBackup, restoreBackup, type Backup } from "@/store/backup";
 import { localDay, recentResults, requestPersistence } from "@/store/db";
-import { SyncRow } from "@/features/sync/SyncRow";
-import { useSyncStatus } from "@/features/sync/engine";
+import { PROBLEMS, SYNC_ABOUT, SYNC_IS_OFF } from "@/features/sync/messages";
+import { useSyncStatus } from "@/features/sync/status";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
+import { endedElsewhere, onSyncSwitch, readSync } from "@/store/syncState";
 import { Button, Dialog, toast } from "@/ui";
 import { resultsFileName, resultsToCsv } from "./csv";
 import { backupNudge, forgetSavedPlaces, formatDay, summarizeBackup } from "./data";
 import { Row } from "./rows";
+
+// Loaded as its own chunk, when this page is opened: it brings the code for syncing along, and every page
+// fetches the code of this one ahead. A failed fetch must not reach the page: with nothing to catch it, an
+// error screen would take the place of every setting.
+const SyncRow = dynamic(
+  () =>
+    import("@/features/sync/SyncRow")
+      .then((m) => m.SyncRow)
+      .catch(() => SyncRowMissing),
+  { ssr: false, loading: () => <SyncRowWaiting /> },
+);
+
+type Stored = "on" | "off" | "removed";
+const storedSync = (): Stored => (readSync() !== null ? "on" : endedElsewhere() ? "removed" : "off");
+
+/** Whether sync is on, as it is stored: known without the code for syncing. */
+function useStoredSync(): Stored {
+  return useSyncExternalStore(onSyncSwitch, storedSync, () => "off");
+}
+
+/** How things stand, in the words and the room of `StatusLine` in SyncRow.tsx. */
+function SyncStands({ stored }: { stored: Stored }) {
+  const trouble = useSyncStatus((s) => (stored === "on" && !s.working ? s.problem : null));
+  return (
+    <div className="text-sm">
+      <div className="flex items-start gap-2 text-text">
+        {stored === "on" ? (
+          <Cloud aria-hidden size={18} className="mt-px shrink-0 text-main" />
+        ) : (
+          <CloudOff aria-hidden size={18} className="mt-px shrink-0 text-sub" />
+        )}
+        <span>{stored === "on" ? "Sync is on." : stored === "removed" ? PROBLEMS.removed : SYNC_IS_OFF}</span>
+      </div>
+      {trouble && <p className="mt-2 rounded-theme border border-main px-3 py-2 text-text">{PROBLEMS[trouble]}</p>}
+    </div>
+  );
+}
+
+const SYNC_BUTTONS = {
+  on: [
+    { Icon: RefreshCw, label: "Sync now" },
+    { Icon: KeyRound, label: "Show my code" },
+    { Icon: Keyboard, label: "I have a code" },
+    { Icon: null, label: "Turn sync off" },
+  ],
+  off: [
+    { Icon: Cloud, label: "Turn sync on" },
+    { Icon: Keyboard, label: "I have a code" },
+  ],
+} as const;
+
+/** `SyncRow` until it is there: the same words and buttons, so that nothing below it moves. */
+function SyncRowWaiting() {
+  const stored = useStoredSync();
+  return (
+    <Row id="sync" stacked>
+      <div className="max-w-2xl space-y-4">
+        <SyncStands stored={stored} />
+        {stored !== "on" && <p className="text-sm text-sub">{SYNC_ABOUT}</p>}
+        <div className="flex flex-wrap gap-2">
+          {SYNC_BUTTONS[stored === "on" ? "on" : "off"].map(({ Icon, label }) => (
+            <Button key={label} variant={Icon ? "secondary" : "ghost"} disabled>
+              {Icon && <Icon aria-hidden size={16} />}
+              {label}
+            </Button>
+          ))}
+        </div>
+      </div>
+    </Row>
+  );
+}
+
+/** Takes the place of `SyncRow` when its code did not arrive. */
+function SyncRowMissing() {
+  const stored = useStoredSync();
+  return (
+    <Row id="sync" stacked>
+      <div className="max-w-2xl space-y-4">
+        <SyncStands stored={stored} />
+        <p className="text-sm text-text">
+          The buttons for sync did not load. Check your connection, then load this page again.
+        </p>
+      </div>
+    </Row>
+  );
+}
 
 function saveFile(name: string, text: string, type: string): void {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -79,7 +167,9 @@ type Persist = "unknown" | "asking" | "kept" | "refused";
 
 /** The backup, restore, export, keep-safe and erase tools. */
 export function DataRows() {
-  const syncing = useSyncStatus((s) => s.on);
+  // What is stored counts as well: it is known before the row for syncing has arrived.
+  const stored = useStoredSync();
+  const syncing = useSyncStatus((s) => s.on) || stored === "on";
   const [busy, setBusy] = useState<"backup" | "restore" | "csv" | "erase" | null>(null);
   const [pending, setPending] = useState<Backup | null>(null);
   const [persist, setPersist] = useState<Persist>("unknown");
