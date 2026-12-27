@@ -54,6 +54,24 @@ export interface PageLink {
 export const EXTRA_PAGES: readonly PageLink[] = [
   { href: "/guide/", label: "Guides", about: "Short guides on how to practise" },
   { href: "/chart/", label: "Finger chart", about: "Which finger presses each key" },
+  {
+    href: "/challenge/",
+    label: "Typing challenge",
+    about: "Race a friend on the same text",
+    keywords: "friend race link versus compete",
+  },
+  {
+    href: "/teacher/",
+    label: "For teachers",
+    about: "Send your class lessons and collect the results",
+    keywords: "class school pupils students results",
+  },
+  {
+    href: "/assignment/",
+    label: "Your assignment",
+    about: "The lessons your teacher picked for you",
+    keywords: "homework hand in teacher lessons",
+  },
   { href: "/credits/", label: "Credits", about: "Where the words and texts come from" },
 ];
 

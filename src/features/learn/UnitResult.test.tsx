@@ -4,7 +4,14 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { unitMeta } from "@/content/curriculum";
 import { buildUnit } from "@/content/curriculum/build";
-import { UnitResult, openedFromToday, unitFromTodayHref, type UnitResultProps } from "./UnitResult";
+import {
+  UnitResult,
+  openedFrom,
+  openedFromToday,
+  unitFromAssignmentHref,
+  unitFromTodayHref,
+  type UnitResultProps,
+} from "./UnitResult";
 
 vi.mock("next/link", () => ({
   default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
@@ -60,7 +67,7 @@ describe("UnitResult: where to go next", () => {
   });
 
   it("leads back to today's session first when a learned unit was opened from it", () => {
-    show({ fromToday: true });
+    show({ from: "today" });
     expect(actions()).toEqual([
       ["Back to today's session", "/today/"],
       [`Continue to ${NEXT.title}`, `/learn/${NEXT.id}/`],
@@ -71,13 +78,13 @@ describe("UnitResult: where to go next", () => {
   });
 
   it("puts the keyboard on the way back to the session", () => {
-    show({ fromToday: true });
+    show({ from: "today" });
     act(() => void vi.advanceTimersByTime(600));
     expect(document.activeElement).toBe(named("Back to today's session"));
   });
 
   it("keeps another go first when the unit is not learned yet, with the session as the way back", () => {
-    show({ fromToday: true, passed: false, stars: 0 });
+    show({ from: "today", passed: false, stars: 0 });
     expect(actions()).toEqual([
       [`Continue to ${NEXT.title}`, `/learn/${NEXT.id}/`],
       ["Practise again", null],
@@ -88,11 +95,45 @@ describe("UnitResult: where to go next", () => {
   });
 
   it("still leads back to the session after the last unit of the course", () => {
-    show({ fromToday: true, next: null });
+    show({ from: "today", next: null });
     expect(actions()).toEqual([
       ["Back to today's session", "/today/"],
       ["Practise again", null],
     ]);
+  });
+});
+
+describe("UnitResult: a unit opened from a teacher's assignment", () => {
+  it("leads back to the assignment first when the unit is learned", () => {
+    show({ from: "assignment" });
+    expect(actions()).toEqual([
+      ["Back to your assignment", "/assignment/"],
+      [`Continue to ${NEXT.title}`, `/learn/${NEXT.id}/`],
+      ["Practise again", null],
+    ]);
+    expect(isMain("Back to your assignment")).toBe(true);
+    act(() => void vi.advanceTimersByTime(600));
+    expect(document.activeElement).toBe(named("Back to your assignment"));
+  });
+
+  it("keeps another go first when the unit is not learned yet", () => {
+    show({ from: "assignment", passed: false, stars: 0 });
+    expect(actions().map(([name]) => name)).toEqual([`Continue to ${NEXT.title}`, "Practise again", "Back to your assignment"]);
+    expect(isMain("Practise again")).toBe(true);
+  });
+});
+
+describe("the mark on the assignment's link to a unit", () => {
+  it("is read back from the address of the unit page", () => {
+    const href = unitFromAssignmentHref("home-fj");
+    expect(href).toBe("/learn/home-fj/?from=assignment");
+    expect(openedFrom(new URL(href, "http://typid.test").search)).toBe("assignment");
+    expect(openedFrom(new URL(unitFromTodayHref("home-fj"), "http://typid.test").search)).toBe("today");
+  });
+
+  it("is nothing for any other address", () => {
+    for (const search of ["", "?from=", "?from=course", "?from=assignments", "?from=constructor"]) expect(openedFrom(search), search).toBeNull();
+    expect(openedFromToday("?from=assignment")).toBe(false);
   });
 });
 

@@ -120,9 +120,9 @@ describe("sitemapEntries", () => {
   });
 
   it("lists as many pages as the site has", () => {
-    // 17 static routes + 14 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games = 156.
+    // 20 static routes + 14 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games = 159.
     expect(entries).toHaveLength(STATIC_ROUTES.length + 14 + 81 + LIST_PAGES);
-    expect(entries).toHaveLength(156);
+    expect(entries).toHaveLength(159);
   });
 
   it("has an entry for every kind of page in src/app, apart from the pages for development", () => {

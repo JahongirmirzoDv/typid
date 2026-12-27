@@ -48,7 +48,7 @@ import {
   type StepContext,
   type StepOutcome,
 } from "./steps/shared";
-import { UnitResult, openedFromToday } from "./UnitResult";
+import { UnitResult, openedFrom, type UnitOrigin } from "./UnitResult";
 import { unitAfter } from "./useCourse";
 
 /**
@@ -201,8 +201,8 @@ interface Final {
   wpm: number;
   xp: number;
   knowledge: Record<string, KeyKnowledge>;
-  /** True when the unit was opened from today's session. */
-  fromToday: boolean;
+  /** The page the unit was opened from, when it wants the learner back. */
+  from: UnitOrigin | null;
 }
 
 function byKey(list: readonly KeyKnowledge[]): Record<string, KeyKnowledge> {
@@ -412,8 +412,8 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     reload();
     // The address is read here, long after the page has loaded, and not while the page is drawn: the
     // prerendered page knows no address, and on a move from another page it changes after the first draw.
-    const fromToday = openedFromToday(window.location.search);
-    setFinal({ stars, passed, accuracy: summary.accuracy, wpm: summary.wpm, xp, knowledge: byKey(saved), fromToday });
+    const from = openedFrom(window.location.search);
+    setFinal({ stars, passed, accuracy: summary.accuracy, wpm: summary.wpm, xp, knowledge: byKey(saved), from });
     setPhase("result");
     window.scrollTo(0, 0);
   };
@@ -549,7 +549,7 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
           xp={final.xp}
           knowledge={final.knowledge}
           next={unitAfter(unit.id, units, profile)}
-          fromToday={final.fromToday}
+          from={final.from}
           onAgain={startOver}
         />
       ) : phase === "saving" || !step ? (

@@ -1,24 +1,24 @@
 "use client";
 
-import { RotateCcw } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { challengeFrom } from "@/features/challenge/challenge";
 import { RESTART_EVENT } from "@/features/palette";
 import { createRng } from "@/engine/rng";
-import { completeRun, isWrittenWord, type Completed } from "@/features/progress/complete";
-import { TypingArea, useRun, type FinishedRun, type TypingAreaHandle } from "@/features/typing";
+import type { Completed } from "@/features/progress/complete";
+import type { FinishedRun, TypingAreaHandle } from "@/features/typing";
 import { getValue, setValue } from "@/store/db";
 import { useSettings, type TestConfig } from "@/store/settings";
 import { Button, EmptyState, toast } from "@/ui";
-import { buildSession, pickQuote, runLength, type CustomText, type RunSpec } from "./build";
-import { modeId, runInfo, testTypeLabel, usesWordList, type RunExtra } from "./config";
+import type { CustomText } from "./build";
+import { testTypeLabel, type RunExtra } from "./config";
 import { CustomTextDialog } from "./CustomTextDialog";
 import { LearnBanner } from "./LearnBanner";
-import { LiveLine, type LiveLineHandle } from "./LiveLine";
 import { ModeBar } from "./ModeBar";
 import { practiceText } from "./practice";
 import { Result, type ResultMeta } from "./Result";
-import { TestKeyboard, type TestKeyboardHandle } from "./TestKeyboard";
-import { useQuotes, useSettingsReady, useWordPool } from "./useTestData";
+import { TestStage, Waiting } from "./TestStage";
+import { useSettingsReady } from "./useTestData";
+import { recordTest, useTestRun, type ActiveCustom } from "./useTestRun";
 import { ZenArea } from "./ZenArea";
 
 type Run = Pick<FinishedRun, "record" | "stats" | "failed">;
@@ -30,9 +30,6 @@ interface Shown {
   meta: ResultMeta;
   completed: Completed | null;
 }
-
-/** The custom text in use. `id` changes with the text, so a new text starts a new run. */
-type ActiveCustom = CustomText & { id: number };
 
 /** Where the learner's last own text is kept, so custom mode survives a reload. */
 const CUSTOM_KEY = "test.customText";
@@ -47,23 +44,6 @@ function newSeed(): string {
   return Math.random().toString(36).slice(2, 10);
 }
 
-/** Holds the place of the text while it is not there yet, so nothing jumps when it arrives. */
-function Waiting({ children }: { children?: ReactNode }) {
-  return (
-    <div className="flex flex-col gap-3">
-      <div className="h-8" />
-      <div
-        role="status"
-        className="grid place-items-center text-sm text-sub"
-        style={{ height: "calc(var(--typing-size) * 1.6 * 3)" }}
-      >
-        {children}
-      </div>
-      <div className="h-9" />
-    </div>
-  );
-}
-
 /**
  * The home page: a typing test in the Monkeytype tradition. Pick a mode above
  * the text, type, and the text gives way to the result.
@@ -72,12 +52,8 @@ export function TestPage() {
   const ready = useSettingsReady();
   const test = useSettings((s) => s.test);
   const setTest = useSettings((s) => s.setTest);
-  const onError = useSettings((s) => s.onError);
-  const backspace = useSettings((s) => s.backspace);
   const difficulty = useSettings((s) => s.difficulty);
   const liveWpm = useSettings((s) => s.liveWpm);
-  const liveAccuracy = useSettings((s) => s.liveAccuracy);
-  const testKeyboard = useSettings((s) => s.testKeyboard);
 
   const [seed, setSeed] = useState(newSeed);
   const [custom, setCustom] = useState<ActiveCustom | null>(null);
@@ -87,40 +63,11 @@ export function TestPage() {
   const [result, setResult] = useState<Shown | null>(null);
 
   const areaRef = useRef<TypingAreaHandle>(null);
-  const liveRef = useRef<LiveLineHandle>(null);
-  const keyboardRef = useRef<TestKeyboardHandle>(null);
 
   const { mode } = test;
-  const pool = useWordPool(ready && usesWordList(mode) ? test.tier : null);
-  const quotes = useQuotes(ready && mode === "quote");
-  const quote = useMemo(
-    () => (mode === "quote" && quotes ? pickQuote(quotes, test.quoteLength, createRng(`quote:${seed}`)) : null),
-    [mode, quotes, test.quoteLength, seed],
-  );
   const activeCustom = mode === "custom" ? custom : null;
-
-  const spec: RunSpec = { config: test, seed, rules: { onError, backspace, difficulty }, pool, quote, custom: activeCustom };
-  // Everything that decides the text. A change here is a new test; "Repeat" keeps it and bumps `attempt`.
-  const key = [
-    ready,
-    modeId(test),
-    test.tier,
-    test.punctuation,
-    test.numbers,
-    onError,
-    backspace,
-    difficulty,
-    seed,
-    pool?.length ?? 0,
-    quote?.id ?? "",
-    activeCustom?.id ?? 0,
-  ].join("|");
-  const { session, attempt, restart } = useRun(() => buildSession(spec), key);
-  const runKey = `${key}#${attempt}`;
-  const total = useMemo(
-    () => runLength({ config: test, seed: "", rules: { onError, backspace, difficulty }, pool: null, quote, custom: activeCustom }),
-    [test, onError, backspace, difficulty, quote, activeCustom],
-  );
+  const testRun = useTestRun({ config: test, difficulty, seed, custom: activeCustom }, ready);
+  const { session, runKey, restart, quote, quotes } = testRun;
 
   // Custom mode after a reload: bring back the text that was last used.
   useEffect(() => {
@@ -184,12 +131,15 @@ export function TestPage() {
     setResult({
       runKey,
       run,
-      meta: { typeLabel: testTypeLabel(test, level, extra), quote, zen: mode === "zen" },
+      meta: {
+        typeLabel: testTypeLabel(test, level, extra),
+        quote,
+        zen: mode === "zen",
+        challenge: challengeFrom({ config: test, seed, quoteId: quote?.id, difficulty: level }, run),
+      },
       completed: null,
     });
-    // The one place this run is recorded. Zen has no target text, so it teaches the key statistics nothing.
-    // Only words go to "My missed words": a number typed wrong is not a word to practise.
-    completeRun({ kind: "test", mode: modeId(test), run, info: runInfo(test, level, extra), learn: mode !== "zen", missedWords: isWrittenWord })
+    recordTest(run, test, level, extra)
       .then((completed) => setResult((shown) => (shown && shown.run === run ? { ...shown, completed } : shown)))
       .catch(() => toast("This result could not be saved on this device.", "error"));
   };
@@ -253,39 +203,15 @@ export function TestPage() {
       );
   } else {
     stage = (
-      <div className="flex flex-col gap-3">
-        <LiveLine
-          key={`live:${runKey}`}
-          ref={liveRef}
-          mode={mode === "time" ? "time" : "count"}
-          seconds={test.seconds}
-          total={total}
-          showWpm={liveWpm}
-          showAccuracy={liveAccuracy}
-        />
-        <TypingArea
-          key={`text:${runKey}`}
-          ref={areaRef}
-          session={session}
-          lines={3}
-          onFinish={finish}
-          onLive={(live) => liveRef.current?.update(live)}
-          onKeystroke={testKeyboard === "off" ? undefined : (k) => keyboardRef.current?.key(k)}
-          onErase={testKeyboard === "off" ? undefined : (next) => keyboardRef.current?.next(next)}
-          label="Typing test. Type the words shown. Press Tab, then Enter, for a new test."
-        />
-        {/* Straight after the text in the tab order: Tab, then Enter, starts a new test. */}
-        <div className="dim-while-typing flex justify-center">
-          <Button variant="ghost" onClick={nextTest} aria-label="New test" title="New test (Tab, then Enter)">
-            <RotateCcw aria-hidden size={18} />
-          </Button>
-        </div>
-        {testKeyboard !== "off" && (
-          <div className="mt-4">
-            <TestKeyboard key={runKey} ref={keyboardRef} first={session.expected()} showNext={testKeyboard === "next"} />
-          </div>
-        )}
-      </div>
+      <TestStage
+        ref={areaRef}
+        test={testRun}
+        config={test}
+        onFinish={finish}
+        onRestart={nextTest}
+        label="Typing test. Type the words shown. Press Tab, then Enter, for a new test."
+        restartLabel="New test"
+      />
     );
   }
 

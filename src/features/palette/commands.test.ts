@@ -31,10 +31,11 @@ describe("buildCommands", () => {
     }
   });
 
-  it("goes to every page in the menu, and to guides, the finger chart and credits", () => {
+  it("goes to every page in the menu, and to the pages the menu does not list", () => {
     const hrefs = all.filter((c) => c.action.type === "go").map((c) => (c.action as { href: string }).href);
-    expect(hrefs).toEqual([...NAV.map((n) => n.href), "/guide/", "/chart/", "/credits/"]);
-    expect(EXTRA_PAGES.map((p) => p.href)).toEqual(["/guide/", "/chart/", "/credits/"]);
+    const extra = ["/guide/", "/chart/", "/challenge/", "/teacher/", "/assignment/", "/credits/"];
+    expect(hrefs).toEqual([...NAV.map((n) => n.href), ...extra]);
+    expect(EXTRA_PAGES.map((p) => p.href)).toEqual(extra);
     expect(byId(all, "go:/stats/").title).toBe("Stats");
   });
 
@@ -44,6 +45,12 @@ describe("buildCommands", () => {
       expect(best?.action, query).toEqual({ type: "go", href: "/today/" });
     }
     expect(byId(all, "go:/today/").title).toBe("Today");
+  });
+
+  it("finds the page for teachers and the page for their pupils by the words each would use", () => {
+    const best = (query: string) => filterByQuery(all, query)[0]?.id;
+    for (const query of ["teacher", "for teachers", "class", "school", "pupils"]) expect(best(query), query).toBe("go:/teacher/");
+    for (const query of ["assignment", "homework", "hand in"]) expect(best(query), query).toBe("go:/assignment/");
   });
 
   it("offers every theme, previews it, and marks the one in use", () => {

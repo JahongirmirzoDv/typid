@@ -133,6 +133,13 @@ describe("LessonPlayer: the result of a unit", { timeout: 15_000 }, () => {
     expect(link("Back to the course")).toBeUndefined();
   });
 
+  it("offers the way back to the assignment when the unit was opened from it", async () => {
+    await finishUnit(`/learn/${UNIT.id}/?from=assignment`);
+    expect(link("Back to your assignment")?.getAttribute("href")).toBe("/assignment/");
+    expect(link("Back to today's session")).toBeUndefined();
+    expect(link("Back to the course")).toBeUndefined();
+  });
+
   it("offers the course, and no way back to a session, when the unit was opened from the course", async () => {
     await finishUnit(`/learn/${UNIT.id}/`);
     expect(link("Back to today's session")).toBeUndefined();

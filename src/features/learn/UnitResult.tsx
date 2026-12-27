@@ -8,21 +8,41 @@ import { encouragementFor, nextStarHint, type Stars } from "./scoring";
 import { Keycap, useFocusSoon } from "./steps/shared";
 import type { CourseUnit } from "./useCourse";
 
-/** The mark today's session puts on its link to a unit, so that the unit's result can lead back to it. */
-const FROM_TODAY = "today";
+/** The pages that open a unit and want its result to lead back to them. */
+export type UnitOrigin = "today" | "assignment";
+
+const WAY_BACK: Readonly<Record<UnitOrigin, { href: string; label: string }>> = {
+  today: { href: "/today/", label: "Back to today's session" },
+  assignment: { href: "/assignment/", label: "Back to your assignment" },
+};
+
+/** The address of a unit with the mark that says where it was opened from. */
+const unitFrom = (unitId: string, from: UnitOrigin) => `/learn/${unitId}/?from=${from}`;
 
 /** The address of a unit as today's session opens it. */
 export function unitFromTodayHref(unitId: string): string {
-  return `/learn/${unitId}/?from=${FROM_TODAY}`;
+  return unitFrom(unitId, "today");
+}
+
+/** The address of a unit as a teacher's assignment opens it. */
+export function unitFromAssignmentHref(unitId: string): string {
+  return unitFrom(unitId, "assignment");
 }
 
 /**
- * True when the address says the unit was opened from today's session. Give it
- * `window.location.search`, read once the page is running in the browser: the
- * unit pages are plain files, so nothing on the server ever sees the address.
+ * Where the address says the unit was opened from; null when it does not say.
+ * Give it `window.location.search`, read once the page is running in the
+ * browser: the unit pages are plain files, so nothing on the server ever sees
+ * the address.
  */
+export function openedFrom(search: string): UnitOrigin | null {
+  const from = new URLSearchParams(search).get("from");
+  return from === "today" || from === "assignment" ? from : null;
+}
+
+/** True when the address says the unit was opened from today's session. */
 export function openedFromToday(search: string): boolean {
-  return new URLSearchParams(search).get("from") === FROM_TODAY;
+  return openedFrom(search) === "today";
 }
 
 export interface UnitResultProps {
@@ -40,8 +60,8 @@ export interface UnitResultProps {
   knowledge: Readonly<Record<string, KeyKnowledge>>;
   /** The unit to go on to; null when there is none left. */
   next: CourseUnit | null;
-  /** True when the unit was opened from today's session: the way back leads there, not to the course. */
-  fromToday?: boolean;
+  /** The page the unit was opened from: the way back leads there, not to the course. */
+  from?: UnitOrigin | null;
   onAgain(): void;
 }
 
@@ -97,7 +117,7 @@ function KeyLights({ name, k }: { name: string; k: KeyKnowledge | undefined }) {
  * The end of a unit: stars, accuracy, the three lights of each new key, one
  * sentence of encouragement, and where to go next.
  */
-export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, next, fromToday = false, onAgain }: UnitResultProps) {
+export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, next, from = null, onAgain }: UnitResultProps) {
   const forward = useFocusSoon<HTMLAnchorElement>();
   const again = useFocusSoon<HTMLButtonElement>();
   const hasCheck = unit.steps.some((s) => s.kind === "check");
@@ -108,11 +128,11 @@ export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, 
     return k !== undefined && k.place.lit && k.finger.lit && k.fluency.lit;
   });
   // Go on when the unit is learned; otherwise the natural next thing is another go. A unit opened from
-  // today's session goes on there: the session has more to do, and it offers the next unit on another day.
-  const main: "session" | "next" | "again" = !passed ? "again" : fromToday ? "session" : next ? "next" : "again";
-  const session = (
-    <ButtonLink ref={main === "session" ? forward : undefined} href="/today/" variant={main === "session" ? "primary" : "ghost"} size="lg">
-      Back to today&apos;s session
+  // today's session or from an assignment goes on there: that page knows what comes next.
+  const main: "back" | "next" | "again" = !passed ? "again" : from ? "back" : next ? "next" : "again";
+  const back = from && (
+    <ButtonLink ref={main === "back" ? forward : undefined} href={WAY_BACK[from].href} variant={main === "back" ? "primary" : "ghost"} size="lg">
+      {WAY_BACK[from].label}
     </ButtonLink>
   );
 
@@ -163,7 +183,7 @@ export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, 
       )}
 
       <div className="flex flex-wrap items-center justify-center gap-3">
-        {main === "session" && session}
+        {main === "back" && back}
         {next && (
           <ButtonLink
             ref={main === "next" ? forward : undefined}
@@ -179,8 +199,8 @@ export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, 
           <RotateCcw aria-hidden className="size-4" />
           Practise again
         </Button>
-        {fromToday ? (
-          main !== "session" && session
+        {back ? (
+          main !== "back" && back
         ) : (
           <ButtonLink href="/learn/" variant="ghost" size="lg">
             Back to the course

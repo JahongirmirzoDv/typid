@@ -4,6 +4,8 @@ import { Crown, Repeat, TriangleAlert } from "lucide-react";
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { missedWords, slowWords } from "@/engine/keystats";
 import type { SessionRecord, Stats } from "@/engine/types";
+import type { Challenge } from "@/features/challenge/challenge";
+import { ChallengeButton } from "@/features/challenge/ChallengeButton";
 import type { Completed } from "@/features/progress/complete";
 import { useUi } from "@/store/ui";
 import { Button, Kbd, Stat } from "@/ui";
@@ -24,6 +26,8 @@ export interface ResultMeta {
   quote: Quote | null;
   /** True for zen mode, which has no target text and so no accuracy. */
   zen: boolean;
+  /** The challenge this run makes for a friend, where it makes one (`challengeFrom`). */
+  challenge?: Challenge | null;
 }
 
 /** Keys pressed this soon after the result appears are the tail of the typing, not a choice. */
@@ -194,6 +198,7 @@ export function Result({
         </Button>
         {/* A run its mistake rule ended is not a result to show around. */}
         {!run.failed && <ShareButton figures={figures} typeLabel={meta.typeLabel} />}
+        {meta.challenge && <ChallengeButton challenge={meta.challenge} />}
         {meta.quote && (
           <p className="ml-1 text-sm text-sub">
             From <cite className="text-text">{meta.quote.source}</cite> by {meta.quote.author}

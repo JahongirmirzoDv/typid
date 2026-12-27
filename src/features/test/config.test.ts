@@ -92,6 +92,12 @@ describe("runInfo", () => {
     });
   });
 
+  it("marks a run typed against a friend's challenge, and changes nothing a best is compared by", () => {
+    const info = runInfo(BASE, "normal", { challenge: true });
+    expect(info).toEqual({ ...runInfo(BASE, "normal"), challenge: true });
+    expect(comparable({ kind: "test", mode: "time-30", info }, { kind: "test", mode: "time-30", info: runInfo(BASE, "normal") })).toBe(true);
+  });
+
   it("stores the length of the quote that came up, whichever length was asked for", () => {
     expect(runInfo({ ...BASE, mode: "quote" }, "normal", { quoteId: "alice-1", quoteLength: "long" })).toEqual({
       difficulty: "normal",

@@ -31,13 +31,24 @@ export const STATIC_ROUTES: readonly string[] = [
   "/badges/",
   "/certificate/",
   "/settings/",
+  "/challenge/",
+  "/teacher/",
+  "/assignment/",
   "/about/",
   "/privacy/",
   "/credits/",
 ];
 
-/** Pages that only show the visitor's own saved data: listed, but of little use to a search engine. */
-const PERSONAL: ReadonlySet<string> = new Set(["/stats/", "/badges/", "/certificate/", "/settings/", "/today/"]);
+/** Pages that show the visitor's own saved data, or what a link brought: listed, but of little use to a search engine. */
+const PERSONAL: ReadonlySet<string> = new Set([
+  "/stats/",
+  "/badges/",
+  "/certificate/",
+  "/settings/",
+  "/today/",
+  "/challenge/",
+  "/assignment/",
+]);
 
 /** The page of one guide. */
 export function guidePath(slug: string): string {

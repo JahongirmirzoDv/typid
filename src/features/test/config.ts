@@ -57,6 +57,8 @@ export interface RunExtra {
   quoteLength?: QuoteLength;
   /** True for a run built from slow and missed words. */
   practice?: boolean;
+  /** True for a run typed against a friend's challenge. It is a test like any other, and compared as one. */
+  challenge?: boolean;
 }
 
 /**
@@ -99,6 +101,7 @@ export function runInfo(
     if (length !== "all") info.quoteLength = length;
   }
   if (extra.practice) info.practice = true;
+  if (extra.challenge) info.challenge = true;
   return info;
 }
 

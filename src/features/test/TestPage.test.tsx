@@ -5,8 +5,12 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getLayout } from "@/content/layouts";
 import { completeRun } from "@/features/progress/complete";
+import { setValue } from "@/store/db";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
+import { WORDS_200 } from "@/content/words";
+import { buildSession } from "./build";
 import { nextKeyCodes } from "./nextKeys";
+import type { ResultMeta } from "./Result";
 
 // The keyboard picture, reduced to the keys the page tells it to light.
 vi.mock("@/features/learn/visuals", () => ({
@@ -41,8 +45,14 @@ vi.mock("./useTestData", async (importOriginal) => ({
   useSettingsReady: () => true,
 }));
 
-// The result screen is not under test, and nothing is stored: only what the page asks to be recorded.
-vi.mock("./Result", () => ({ Result: () => <div data-testid="result" /> }));
+// The result screen is not under test, and nothing is stored: only what the page tells it and asks to be recorded.
+const result = vi.hoisted(() => ({ meta: null as ResultMeta | null }));
+vi.mock("./Result", () => ({
+  Result: ({ meta }: { meta: ResultMeta }) => {
+    result.meta = meta;
+    return <div data-testid="result" />;
+  },
+}));
 vi.mock("@/features/progress/complete", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/features/progress/complete")>()),
   completeRun: vi.fn(() => new Promise(() => undefined)),
@@ -140,5 +150,43 @@ describe("TestPage: recording a finished test", () => {
     // A number is not a word to practise; a word keeps counting, with a mark on it or a capital.
     expect(["3481", "4", "9"].map(counts)).toEqual([false, false, false]);
     expect(["day", "day.", "Day,", "isn't"].map(counts)).toEqual([true, true, true, true]);
+  });
+});
+
+describe("TestPage: a challenge to a friend", () => {
+  /** Types what the page shows and waits for the result. */
+  async function typeAll() {
+    const words = [...host.querySelectorAll(".ty-word")].map((word) => word.textContent!);
+    for (const ch of words.join(" ")) send("insertText", ch);
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(host.querySelector("[data-testid=result]")).not.toBeNull();
+    return words;
+  }
+
+  it("hands the result what a friend needs to type the same text", async () => {
+    act(() => useSettings.getState().setTest({ mode: "words", words: 10, punctuation: true }));
+    await showPage("off");
+    // A browser reports time in steps too small to type ten words in; a run of one step takes no time at all.
+    const clock = vi.spyOn(performance, "now");
+    let now = 1000;
+    clock.mockImplementation(() => (now += 50));
+    const words = await typeAll();
+    clock.mockRestore();
+
+    const challenge = result.meta?.challenge;
+    expect(challenge).toMatchObject({ config: { mode: "words", words: 10, punctuation: true }, accuracy: 100, name: "" });
+    const rules = { onError: "continue", backspace: "free", difficulty: "normal" } as const;
+    const again = buildSession({ config: challenge!.config, seed: challenge!.seed, rules, pool: WORDS_200, quote: null, custom: null });
+    expect(again.words.map((w) => w.target)).toEqual(words);
+  });
+
+  it("has none for the learner's own text", async () => {
+    await setValue("test.customText", { text: "my own words", keepNewlines: false }, 0);
+    act(() => useSettings.getState().setTest({ mode: "custom" }));
+    await showPage("off");
+    expect(await typeAll()).toEqual(["my", "own", "words"]);
+    expect(result.meta?.challenge).toBeNull();
   });
 });

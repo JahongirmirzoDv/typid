@@ -6,14 +6,16 @@ import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import type { SessionOptions } from "@/engine/types";
 import { SITE_URL } from "@/features/guides/site";
-import { Result } from "./Result";
+import { challengeFrom } from "@/features/challenge/challenge";
+import { DEFAULT_SETTINGS } from "@/store/settings";
+import { Result, type ResultMeta } from "./Result";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
 let host: HTMLDivElement;
 let root: Root;
 
-function show(keys: string, text = "the cat", options: Partial<SessionOptions> = {}, meta = { typeLabel: "words 10", zen: false }) {
+function show(keys: string, text = "the cat", options: Partial<SessionOptions> = {}, meta: Omit<ResultMeta, "quote"> = { typeLabel: "words 10", zen: false }) {
   const s = session(text, options);
   type(s, keys);
   const record = s.record();
@@ -156,5 +158,31 @@ describe("Result: sharing", () => {
     show("the cat");
     expect(getContext).not.toHaveBeenCalled();
     expect(host.querySelector("canvas")).toBeNull();
+  });
+});
+
+describe("Result: a challenge to a friend", () => {
+  const challenge = challengeFrom(
+    { config: { ...DEFAULT_SETTINGS.test, mode: "words", words: 10 }, seed: "a1", difficulty: "normal" },
+    (() => {
+      const s = session("the cat");
+      type(s, "the cat");
+      return { record: s.record(), stats: computeStats(s.record()), failed: false };
+    })(),
+  );
+  const names = () => buttons().map((b) => b.textContent ?? "");
+
+  it("is offered beside Share where the run makes one", () => {
+    expect(challenge).not.toBeNull();
+    show("the cat", "the cat", {}, { typeLabel: "words 10", zen: false, challenge });
+    expect(names().indexOf("Challenge a friend")).toBe(names().indexOf("Share") + 1);
+  });
+
+  it("is not offered where it does not: zen, own text, practice, a failed run", () => {
+    show("the cat");
+    expect(names()).toContain("Share");
+    expect(names()).not.toContain("Challenge a friend");
+    show("the cat", "the cat", {}, { typeLabel: "zen", zen: true, challenge: null });
+    expect(names()).not.toContain("Challenge a friend");
   });
 });
