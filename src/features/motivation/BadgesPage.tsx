@@ -9,6 +9,7 @@ import {
   Gauge,
   GraduationCap,
   Lock,
+  SquareTerminal,
   Target,
   type LucideIcon,
 } from "lucide-react";
@@ -31,6 +32,7 @@ const GROUP_ICON: Record<BadgeGroup, LucideIcon> = {
   course: GraduationCap,
   memory: Brain,
   explore: Compass,
+  vim: SquareTerminal,
 };
 
 /** What a visitor with no saved progress sees, and what is prerendered. */

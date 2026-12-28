@@ -107,6 +107,17 @@ describe("labels", () => {
     for (const id of ids) expect(modeLabel("recall", id).length, id).toBeLessThanOrEqual(26);
   });
 
+  it("names a Vim unit by its title, and a Vim round by its mode", () => {
+    expect(modeLabel("vim", "vim-words")).toBe("Word by word");
+    expect(modeLabel("vim", "vim-exam")).toBe("The Vim exam");
+    expect(modeLabel("vim", "vim-practice-hop")).toBe("Vim practice: Target hop");
+    expect(modeLabel("vim", "vim-practice-daily")).toBe("Vim practice: Edit of the day");
+    expect(modeLabel("vim", "vim-gone")).toBe("vim-gone");
+    expect(modeLabel("vim", "vim-practice-gone")).toBe("vim-practice-gone");
+    // Another kind's id is not a Vim unit.
+    expect(modeLabel("game", "vim-words")).toBe("vim-words");
+  });
+
   it("leaves ids it does not know alone", () => {
     expect(modeLabel("lesson", "home-fj-type-2")).toBe("home-fj-type-2");
     expect(modeLabel("lesson", "no-such-unit.3")).toBe("no-such-unit.3");
@@ -126,6 +137,7 @@ describe("labels", () => {
   it("names the kinds of run", () => {
     expect(kindLabel("test")).toBe("Test");
     expect(kindLabel("recall")).toBe("Recall");
+    expect(kindLabel("vim")).toBe("Vim");
   });
 
   it("names keys that have no visible character", () => {

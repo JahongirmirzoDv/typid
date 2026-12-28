@@ -5,6 +5,7 @@ import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
 import { DAY_MS, applyReview } from "@/engine/review";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
+import { endOfDay } from "@/store/db";
 import type { ReviewProgress } from "./plan";
 import { dueByTomorrow } from "./recap";
 import {
@@ -14,7 +15,6 @@ import {
   drillMissed,
   drillPassed,
   drillTokens,
-  endOfDay,
   inReviews,
   isSecondGo,
   remembered,

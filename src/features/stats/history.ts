@@ -18,7 +18,7 @@ export interface Sort {
 export const DEFAULT_SORT: Sort = { key: "at", dir: "desc" };
 export const PAGE_SIZE = 20;
 
-export const KINDS: readonly RunKind[] = ["test", "lesson", "practice", "recall", "game"];
+export const KINDS: readonly RunKind[] = ["test", "lesson", "practice", "recall", "game", "vim"];
 export type KindFilter = RunKind | "all";
 
 const TEXT_KEYS: ReadonlySet<SortKey> = new Set<SortKey>(["kind", "mode"]);

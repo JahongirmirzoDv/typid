@@ -20,7 +20,9 @@
 import { nextStreak, type Streak } from "@/engine/motivation";
 import { FLUENCY_DAYS, type FluencyLight, type StreakLight } from "@/engine/mastery";
 import type { ReviewItem } from "@/engine/review";
+import { readVimKnowledge } from "@/engine/vimSkill";
 import { isBetter, type BestScore } from "@/features/recall/score";
+import { BEST_NOTE, DAILY_NOTE, HABIT_NOTE, SKILL_NOTE, betterVimBest, readVimBest, readVimHabit } from "@/features/vim/notes";
 import { resultDay, type DataBackup, type DayRow, type KnowledgeRow, type ResultRow } from "@/store/db";
 import type { LessonProgress, Progress, UnitProgress } from "@/store/progress";
 
@@ -256,11 +258,53 @@ function mergeToday(mine: Row, theirs: Row): Row {
   };
 }
 
-function mergeNote(_base: Row | undefined, mine: Row, theirs: Row): Row | null {
+/** What is known about a Vim command, or a slow way of the learner: the counts add up, and nothing earned is lost. */
+function mergeCounted<T extends { id: string }>(
+  read: (value: unknown) => T | null,
+  counts: readonly (keyof T & string)[],
+  rest: (base: T | null, mine: T, theirs: T) => Partial<T>,
+) {
+  return (base: Row | undefined, mine: Row, theirs: Row): Row => {
+    // A note under the name of another one is as good as damaged.
+    const own = (row: Row) => {
+      const note = read(row.value);
+      return note && String(row.key).endsWith(`.${note.id}`) ? note : null;
+    };
+    const latest = newer(mine, theirs);
+    const [m, t] = [own(mine), own(theirs)];
+    if (!m || !t) return m ? mine : t ? theirs : latest;
+    const b = base ? own({ ...base, key: mine.key }) : null;
+    // Not there when the two last met: it stood at nothing. There, but damaged: nobody knows.
+    const stood = (field: keyof T & string) => (b ? num(b[field]) : base && base.value === undefined ? 0 : undefined);
+    const sums = Object.fromEntries(counts.map((field) => [field, counted(stood(field), num(m[field]), num(t[field]))]));
+    return { ...latest, value: { ...(latest.value as Row), ...sums, ...rest(b, m, t) } };
+  };
+}
+
+const mergeVimSkill = mergeCounted(readVimKnowledge, ["used", "missed"], (base, mine, theirs) => ({
+  introduced: Math.min(mine.introduced, theirs.introduced),
+  know: mergeLight(base?.know, mine.know, theirs.know),
+  do: mergeLight(base?.do, mine.do, theirs.do),
+  choose: mergeLight(base?.choose, mine.choose, theirs.choose),
+  review: mergeReview(mine.review, theirs.review),
+}));
+
+const mergeVimHabit = mergeCounted(readVimHabit, ["n", "fixed"], (_base, mine, theirs) => ({ last: Math.max(mine.last, theirs.last) }));
+
+function mergeVimBest(mine: Row, theirs: Row): Row {
+  const [m, t] = [readVimBest(mine.value), readVimBest(theirs.value)];
+  if (!m || !t) return m ? mine : t ? theirs : newer(mine, theirs);
+  return betterVimBest(m, t) === m ? mine : theirs;
+}
+
+function mergeNote(base: Row | undefined, mine: Row, theirs: Row): Row | null {
   if (mine.key === ASSIGNMENTS_KEY) return { ...newer(mine, theirs), value: mergeAssignments(mine.value, theirs.value) };
   if (isRow(mine.value) && isRow(theirs.value)) {
     const key = String(mine.key);
-    if (key === DAILY_KEY) return { ...newer(mine, theirs), value: mergeDaily(mine.value, theirs.value) };
+    if (key.startsWith(SKILL_NOTE)) return mergeVimSkill(base, mine, theirs);
+    if (key.startsWith(HABIT_NOTE)) return mergeVimHabit(base, mine, theirs);
+    if (key.startsWith(BEST_NOTE)) return mergeVimBest(mine, theirs);
+    if (key === DAILY_KEY || key === DAILY_NOTE) return { ...newer(mine, theirs), value: mergeDaily(mine.value, theirs.value) };
     // The newer record first, so that both devices take the same side where only one can be kept.
     const [last, first] = newer(mine, theirs) === mine ? [mine, theirs] : [theirs, mine];
     if (key.startsWith(TODAY_PREFIX)) return { ...last, value: mergeToday(last.value as Row, first.value as Row) };

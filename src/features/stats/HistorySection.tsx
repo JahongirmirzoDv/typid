@@ -31,6 +31,7 @@ const KIND_OPTIONS: readonly { value: KindFilter; label: string }[] = [
   { value: "practice", label: "Practice" },
   { value: "recall", label: "Recall" },
   { value: "game", label: "Games" },
+  { value: "vim", label: "Vim" },
 ];
 
 const COLUMNS: readonly { key: SortKey; label: string; numeric?: boolean }[] = [
@@ -63,7 +64,8 @@ function saveFile(name: string, text: string): void {
 
 /** What a result is called in a button's name: "test from 26 Dec 2026, 14:05". */
 function nameOf(row: ResultRow): string {
-  return `${kindLabel(row.kind).toLowerCase()} from ${formatDateTime(row.at)}`;
+  const what = row.kind === "vim" ? "Vim round" : kindLabel(row.kind).toLowerCase();
+  return `${what} from ${formatDateTime(row.at)}`;
 }
 
 /**

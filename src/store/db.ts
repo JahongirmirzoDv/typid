@@ -12,7 +12,7 @@ import type { SessionRecord, Stats } from "@/engine/types";
 
 export const DATA_VERSION = 1;
 
-export type RunKind = "test" | "lesson" | "practice" | "recall" | "game";
+export type RunKind = "test" | "lesson" | "practice" | "recall" | "game" | "vim";
 
 export interface ResultRow {
   id: string;
@@ -166,6 +166,11 @@ export function localDay(at: number): string {
   const d = new Date(at);
   const p = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+/** The last millisecond of the calendar day `at` falls in, in the device's local time: the days `localDay` counts. */
+export function endOfDay(at: number): number {
+  return new Date(at).setHours(23, 59, 59, 999);
 }
 
 /**

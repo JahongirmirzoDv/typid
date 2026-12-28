@@ -9,6 +9,7 @@ import type { ToggleKey } from "@/features/settings/schema";
 import { MODES, QUOTE_LENGTHS, TIME_OPTIONS, WORD_OPTIONS } from "@/features/test/config";
 import { FONTS, type QuoteLength, type Settings, type TestConfig, type TestMode } from "@/store/settings";
 import { filterByQuery, type Matchable } from "./match";
+import { vimCommands } from "./vimCommands";
 
 /** The window event "Restart" sends. Test and practice pages may listen for it. */
 export const RESTART_EVENT = "typid:restart";
@@ -263,6 +264,7 @@ export function buildCommands(settings: Settings, nav: readonly PageLink[]): Com
       keywords: "export save file",
       action: { type: "backup" },
     },
+    ...vimCommands(),
   ];
 }
 

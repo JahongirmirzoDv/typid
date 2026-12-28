@@ -1,4 +1,5 @@
 /** Decides what the slim banner above the test says: start the course, or carry on with it. */
+import { isVimUnitId } from "@/features/vim/notes";
 
 /** As much of a course unit as the banner needs. */
 export interface UnitRef {
@@ -12,9 +13,9 @@ export interface LearnBanner {
   href: string;
 }
 
-/** True once the learner has touched any unit or lesson of the course. */
+/** True once the learner has touched any unit or lesson of the typing course. Vim is a course of its own. */
 export function hasCourseProgress(progress: { units: object; lessons: object }): boolean {
-  return Object.keys(progress.units).length > 0 || Object.keys(progress.lessons).length > 0;
+  return Object.keys(progress.units).some((id) => !isVimUnitId(id)) || Object.keys(progress.lessons).length > 0;
 }
 
 /**

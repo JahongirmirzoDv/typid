@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { ResultRow } from "@/store/db";
-import { DEFAULT_SORT, ariaSort, filterByKind, historyCsv, nextSort, paginate, sortResults } from "./history";
+import { DEFAULT_SORT, KINDS, ariaSort, filterByKind, historyCsv, nextSort, paginate, sortResults } from "./history";
 
 function row(id: string, patch: Partial<ResultRow> = {}): ResultRow {
   return {
@@ -152,6 +152,13 @@ describe("filterByKind", () => {
     expect(ids(filterByKind(rows, "lesson"))).toEqual(["b"]);
     expect(ids(filterByKind(rows, "all"))).toEqual(["a", "b", "c"]);
     expect(filterByKind(rows, "recall")).toEqual([]);
+  });
+
+  it("knows Vim as a kind of its own", () => {
+    expect(KINDS).toContain("vim");
+    const rows = [row("a"), row("v", { kind: "vim", mode: "vim-words", wpm: 0, raw: 0, consistency: null, chars: [0, 0, 0, 0] })];
+    expect(ids(filterByKind(rows, "vim"))).toEqual(["v"]);
+    expect(ids(filterByKind(rows, "lesson"))).toEqual([]);
   });
 });
 

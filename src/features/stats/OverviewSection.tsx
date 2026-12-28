@@ -53,7 +53,7 @@ export function OverviewSection({ data }: { data: StatsData }) {
               unit={o.bestWpm === null ? undefined : "wpm"}
               note="Timed, word and quote tests"
             />
-            <Tile label="Time typed" value={formatTotalTime(o.totalMs)} />
+            <Tile label="Time practised" value={formatTotalTime(o.totalMs)} />
             <Tile label="Tests" value={NUMBER.format(o.tests)} note="Finished" />
             <Tile label="Lessons" value={NUMBER.format(o.lessons)} note="Typing steps done" />
             <Tile label="Streak" value={o.streak} unit={o.streak === 1 ? "day" : "days"} note={o.streak === 0 ? "Practise today to start one" : "In a row"} />

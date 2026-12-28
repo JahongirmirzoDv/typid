@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Backup } from "@/store/backup";
-import { backupNudge, forgetSavedPlaces, formatDay, lessonsDone, summarizeBackup } from "./data";
+import { backupHolds, backupNudge, forgetSavedPlaces, formatDay, lessonsDone, summarizeBackup } from "./data";
 
 const backup = (patch: Partial<Backup> = {}): Backup => ({ app: "typid", version: 1, exportedAt: 123, ...patch });
 
@@ -26,17 +26,44 @@ describe("summarizeBackup", () => {
         data: { version: 1, tables: { results: [{}, {}, {}] } },
       }),
     );
-    expect(summary).toEqual({ madeAt: 123, hasSettings: true, lessons: 2, results: 3 });
+    expect(summary).toEqual({ madeAt: 123, hasSettings: true, lessons: 2, vimUnits: 0, results: 3 });
   });
 
   it("reports an empty backup as empty", () => {
-    expect(summarizeBackup(backup())).toEqual({ madeAt: 123, hasSettings: false, lessons: 0, results: 0 });
+    expect(summarizeBackup(backup())).toEqual({ madeAt: 123, hasSettings: false, lessons: 0, vimUnits: 0, results: 0 });
   });
 
   it("does not trust odd shapes", () => {
     const odd = backup({ settings: "x", progress: 7, data: { version: 1, tables: { results: "many" as never } } });
-    expect(summarizeBackup(odd)).toEqual({ madeAt: 123, hasSettings: false, lessons: 0, results: 0 });
+    expect(summarizeBackup(odd)).toEqual({ madeAt: 123, hasSettings: false, lessons: 0, vimUnits: 0, results: 0 });
     expect(summarizeBackup(backup({ exportedAt: "today" as never })).madeAt).toBeNull();
+  });
+
+  it("counts the finished units of the Vim course, whose steps are not kept as lessons", () => {
+    const units = { "vim-words": { checkPassed: true }, "vim-hjkl": { checkPassed: true }, "vim-find": { checkPassed: false }, "home-fj": { checkPassed: true } };
+    expect(summarizeBackup(backup({ progress: { lessons: {}, units } }))).toMatchObject({ lessons: 0, vimUnits: 2 });
+  });
+});
+
+describe("backupHolds", () => {
+  const holds = (patch: Partial<Parameters<typeof backupHolds>[0]>) =>
+    backupHolds({ madeAt: null, hasSettings: true, lessons: 0, vimUnits: 0, results: 0, ...patch });
+
+  it("names what a typing learner has", () => {
+    expect(holds({ lessons: 12, results: 40 })).toBe("your settings, 12 finished lessons and 40 results");
+    expect(holds({ hasSettings: false, lessons: 1, results: 1 })).toBe("1 finished lesson and 1 result");
+  });
+
+  it("says that there is nothing, when there is nothing", () => {
+    expect(holds({})).toBe("your settings, 0 finished lessons and 0 results");
+  });
+
+  it("names the Vim units of somebody who learns both", () => {
+    expect(holds({ lessons: 12, vimUnits: 30, results: 40 })).toBe("your settings, 12 finished lessons, 30 finished Vim units and 40 results");
+  });
+
+  it("does not tell somebody who only learns Vim that they finished 0 lessons", () => {
+    expect(holds({ vimUnits: 1, results: 30 })).toBe("your settings, 1 finished Vim unit and 30 results");
   });
 });
 
@@ -90,7 +117,7 @@ describe("backupNudge", () => {
 
   it("asks a learner with no backup for a first one", () => {
     // 40 lessons (5 or more), first seen 60 days ago (14 or more), never backed up.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(40), now })).toEqual({
+    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(40), units: {}, now })).toEqual({
       fact: "You have learned a lot and have no backup yet.",
       ask: "Download one now so it cannot be lost.",
     });
@@ -98,7 +125,7 @@ describe("backupNudge", () => {
 
   it("asks for a new one when the last backup is a month old", () => {
     // Backed up 40 days ago (30 or more).
-    expect(backupNudge({ lastBackupAt: now - 40 * DAY, firstSeenAt: 0, lessons: lessons(40), now })).toEqual({
+    expect(backupNudge({ lastBackupAt: now - 40 * DAY, firstSeenAt: 0, lessons: lessons(40), units: {}, now })).toEqual({
       fact: "Your last backup is more than a month old.",
       ask: "Download a new one so it stays up to date.",
     });
@@ -106,12 +133,20 @@ describe("backupNudge", () => {
 
   it("says nothing when no backup is due", () => {
     // 4 lessons is under the 5 that count as "learned a lot".
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(4), now })).toBeNull();
+    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(4), units: {}, now })).toBeNull();
     // First seen 13 days ago: under two weeks.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 13 * DAY, lessons: lessons(40), now })).toBeNull();
+    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 13 * DAY, lessons: lessons(40), units: {}, now })).toBeNull();
     // Backed up 3 days ago.
-    expect(backupNudge({ lastBackupAt: now - 3 * DAY, firstSeenAt: 0, lessons: lessons(40), now })).toBeNull();
+    expect(backupNudge({ lastBackupAt: now - 3 * DAY, firstSeenAt: 0, lessons: lessons(40), units: {}, now })).toBeNull();
     // Lessons that are not a set of lessons count as none.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: 0, lessons: "many", now })).toBeNull();
+    expect(backupNudge({ lastBackupAt: null, firstSeenAt: 0, lessons: "many", units: "many", now })).toBeNull();
+  });
+
+  it("asks somebody who only learns Vim: the steps of those units are not kept as lessons", () => {
+    const vim = (units: unknown) => backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: {}, units, now });
+    expect(vim({ "vim-words": { checkPassed: true } })?.fact).toBe("You have learned a lot and have no backup yet.");
+    expect(vim({ "vim-words": { checkPassed: false } })).toBeNull();
+    // The lessons of a typing unit are counted one by one already.
+    expect(vim({ "home-fj": { checkPassed: true } })).toBeNull();
   });
 });

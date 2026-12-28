@@ -13,7 +13,7 @@
 //      found" screen, and a plain static host would serve that as a real
 //      page. The scripts, styles and fonts that only those pages used go
 //      with them, so no learner's browser fetches a file made for a review
-//      page. This comes first, so the stamp and both lists below are taken
+//      page. This comes first, so the stamp and the lists below are taken
 //      from the folder that ships.
 //   1. Reads public/sw.js as the template. (It never reads the stamped copy,
 //      so running it twice gives the same file.)
@@ -27,10 +27,13 @@
 //      list is one that succeeds on a slow connection.
 //   4. Lists what the worker stores afterwards, in the background: every
 //      other page, and every other hashed script, style and font. With these
-//      the whole site opens offline after one visit. Books, and the page data
-//      Next fetches to move between pages, are not listed: they are stored as
-//      the learner uses them.
-//   5. Writes the template with all three filled in to <out-dir>/sw.js.
+//      the site opens offline after one visit. The units of the Vim course
+//      are the one exception (WHEN_OPENED): there are many and few learners
+//      need them all, so each is stored when it is first opened. They have a
+//      list of their own, by which the worker knows them again after an
+//      update. Books, and the page data Next fetches to move between pages,
+//      are not listed at all: they are stored as the learner uses them.
+//   5. Writes the template with all of these filled in to <out-dir>/sw.js.
 //   6. Warns, without failing, when sitemap.xml or robots.txt still carries
 //      the placeholder address: the build was not told the site's real one.
 //
@@ -62,6 +65,9 @@ const DEV_DIR = "dev";
  */
 const NOT_PAGES = new RegExp(`^(?:404|_not-found|${DEV_DIR})/`);
 
+/** Pages the worker stores only when a learner opens them: the units of the Vim course. */
+const WHEN_OPENED = /^\/vim\/vim-[^/]+\/$/;
+
 /**
  * The host of the address the sitemap and robots.txt carry until the build is
  * told the real one: `PLACEHOLDER_SITE_URL` in src/features/guides/site.ts.
@@ -87,23 +93,25 @@ export function assetsIn(html) {
 }
 
 /**
- * Fills the three placeholder lines of the worker. Neither list may name a
+ * Fills the four placeholder lines of the worker. No list may name a
  * file under /dev/: those pages do not ship, and one file the worker cannot
  * fetch makes every install fail.
  * @param {string} source  public/sw.js, stamped or not
  * @param {string} build   the build stamp
  * @param {string[]} precache  site paths to store at install
  * @param {string[]} [later]   site paths to store afterwards, in the background
+ * @param {string[]} [whenOpened]  site paths to store when a learner opens them
  * @returns {string}
  */
-export function stampWorker(source, build, precache, later = []) {
+export function stampWorker(source, build, precache, later = [], whenOpened = []) {
   if (!/^[\w.-]+$/.test(build)) throw new Error(`"${build}" cannot be a build stamp: use letters, digits, ".", "_" or "-".`);
-  const dev = [...precache, ...later].filter((path) => path.startsWith(`/${DEV_DIR}/`));
+  const dev = [...precache, ...later, ...whenOpened].filter((path) => path.startsWith(`/${DEV_DIR}/`));
   if (dev.length > 0) throw new Error(`The worker must not store the pages for development, which do not ship: ${dev.join(", ")}.`);
   const lines = [
     { name: "BUILD", pattern: /^const BUILD = .*;$/gm, line: `const BUILD = ${JSON.stringify(build)};` },
     { name: "PRECACHE", pattern: /^const PRECACHE = .*;$/gm, line: `const PRECACHE = ${JSON.stringify(precache)};` },
     { name: "LATER", pattern: /^const LATER = .*;$/gm, line: `const LATER = ${JSON.stringify(later)};` },
+    { name: "WHEN_OPENED", pattern: /^const WHEN_OPENED = .*;$/gm, line: `const WHEN_OPENED = ${JSON.stringify(whenOpened)};` },
   ];
   let stamped = source;
   for (const { name, pattern, line } of lines) {
@@ -291,8 +299,8 @@ function polyfillsIn(html) {
 
 /**
  * What the worker stores after it has taken over, as site paths, in the order
- * it fetches them: every page a learner can open, those nearest the home page
- * first, then every hashed script, style and font of the export. (The worker
+ * it fetches them: every page a learner can open but those in WHEN_OPENED,
+ * the ones nearest the home page first, then every hashed script, style and font of the export. (The worker
  * fetches a page's own files along with it, so a list cut short has stored
  * whole pages.) What the install stores already is left out, and so are the
  * polyfills for old browsers. A page that names a file the export does not
@@ -313,12 +321,26 @@ export function laterList(outDir, precache = precacheList(outDir)) {
     const html = readFileSync(join(outDir, file), "utf8");
     for (const polyfill of polyfillsIn(html)) skip.add(polyfill);
     const missing = assetsIn(html).filter((asset) => !isFile(join(outDir, decodeURIComponent(asset))));
-    if (missing.length === 0) pages.push(page);
-    else console.warn(`stamp-sw: ${page} refers to ${missing.join(", ")}, not in the export. The page is left out.`);
+    if (missing.length === 0) {
+      if (!WHEN_OPENED.test(page)) pages.push(page);
+    } else console.warn(`stamp-sw: ${page} refers to ${missing.join(", ")}, not in the export. The page is left out.`);
   }
   pages.sort((a, b) => depth(a) - depth(b));
   const hashed = files.filter((file) => HASHED.test(file)).map(sitePath);
   return [...pages, ...hashed].filter((path) => !skip.has(path));
+}
+
+/**
+ * The pages neither list names, because the worker stores each of them when a learner opens it.
+ * After an update it fetches those the learner had opened, and knows them by this list.
+ * @param {string} outDir
+ * @returns {string[]}
+ */
+export function whenOpenedList(outDir) {
+  return filesIn(outDir)
+    .filter((file) => /(?:^|\/)index\.html$/.test(file))
+    .map((file) => sitePath(file).slice(0, -"index.html".length))
+    .filter((page) => WHEN_OPENED.test(page));
 }
 
 function main() {
@@ -328,7 +350,7 @@ function main() {
     process.exit(1);
   }
 
-  // First of all: the stamp and both lists must describe the folder that ships.
+  // First of all: the stamp and the lists must describe the folder that ships.
   const unused = removeDevPages(outDir);
   if (unused.length > 0) {
     console.log(
@@ -339,8 +361,9 @@ function main() {
   const build = buildStamp(outDir);
   const precache = precacheList(outDir);
   const later = laterList(outDir, precache);
+  const opened = whenOpenedList(outDir);
   const template = readFileSync(join(ROOT, "public", "sw.js"), "utf8");
-  writeFileSync(join(outDir, "sw.js"), stampWorker(template, build, precache, later));
+  writeFileSync(join(outDir, "sw.js"), stampWorker(template, build, precache, later, opened));
 
   const kB = (paths) => {
     const bytes = paths.reduce((sum, path) => {
@@ -353,6 +376,10 @@ function main() {
     `stamp-sw: build ${build}, ${precache.length} files to store at install (${kB(precache)}), ` +
       `${later.length} more afterwards (${kB(later)}).`,
   );
+  if (opened.length > 0) {
+    const what = opened.length === 1 ? "1 page is stored when it is opened" : `${opened.length} pages are stored when they are opened`;
+    console.log(`stamp-sw: ${what} (${kB(opened)}).`);
+  }
 
   // Last, so it is the line left on screen. A warning only: a build for trying the site out needs no address.
   const warning = placeholderWarning(outDir);

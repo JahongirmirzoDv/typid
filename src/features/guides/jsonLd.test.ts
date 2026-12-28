@@ -24,7 +24,7 @@ const COURSE_TEXT = "Short units that teach where every key is and which finger 
 const home = webApplicationLd({ description: HOME_TEXT });
 const course = courseLd({ name: COURSE_NAME, description: COURSE_TEXT });
 
-/** Every object the site puts on a page: 14 articles + 14 trails + the index's trail and list + home + course = 32. */
+/** Every object the site puts on a page: 15 articles + 15 trails + the index's trail and list + home + course = 34. */
 const ALL: JsonLdObject[] = [
   ...GUIDES.map(guideArticleLd),
   ...GUIDES.map(guideBreadcrumbsLd),
@@ -55,7 +55,7 @@ const UNFOUNDED = new Set(["rating", "ratings", "review", "reviews", "date", "aw
 
 describe("guideArticleLd", () => {
   it("gives every guide an Article with its own title, summary and address", () => {
-    expect(GUIDES).toHaveLength(14);
+    expect(GUIDES).toHaveLength(15);
     for (const guide of GUIDES) {
       const url = `${SITE_URL}/guide/${guide.slug}/`;
       expect(guideArticleLd(guide)).toStrictEqual({
@@ -138,10 +138,10 @@ describe("the guides index", () => {
     );
     // The first and the last, by hand: posture opens the list and shortcuts closes it.
     const items = list.itemListElement as JsonLdObject[];
-    expect(items).toHaveLength(14);
+    expect(items).toHaveLength(15);
     expect(items[0]).toMatchObject({ position: 1, name: "Sitting and posture", url: `${SITE_URL}/guide/posture/` });
-    expect(items[13]).toMatchObject({
-      position: 14,
+    expect(items[14]).toMatchObject({
+      position: 15,
       name: "Keyboard shortcuts on this site",
       url: `${SITE_URL}/guide/shortcuts/`,
     });
@@ -181,7 +181,7 @@ describe("courseLd", () => {
 
 describe("what the site says about itself", () => {
   it("leaves no field empty or undefined", () => {
-    expect(ALL).toHaveLength(32);
+    expect(ALL).toHaveLength(34);
     for (const object of ALL) {
       const all = fields(object);
       expect(all.length).toBeGreaterThan(0);
@@ -240,9 +240,9 @@ describe("what the site says about itself", () => {
         expect((value as string).startsWith(HOME), path).toBe(true);
       }
     }
-    // Each article: url, page, author, publisher = 4. Each guide's trail: 3. Index trail: 2. List: 14.
-    // Home: 1. Course: url and provider = 2. 14 * 4 + 14 * 3 + 2 + 14 + 1 + 2 = 117.
-    expect(addresses).toBe(117);
+    // Each article: url, page, author, publisher = 4. Each guide's trail: 3. Index trail: 2. List: 15.
+    // Home: 1. Course: url and provider = 2. 15 * 4 + 15 * 3 + 2 + 15 + 1 + 2 = 125.
+    expect(addresses).toBe(125);
   });
 
   it("refuses a blank name or description, so a page cannot ship with a hollow field", () => {

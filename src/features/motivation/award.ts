@@ -11,7 +11,8 @@ import { getSettings } from "@/store/settings";
 import { toast } from "@/ui/toast";
 import { loadCourse, type Course } from "./courseData";
 import { useToday } from "./today";
-import { buildContext, foldRun, sanitizeTotals, totalsFromRuns, type RunFact, type Totals } from "./totals";
+import { buildContext, foldRun, sanitizeTotals, totalsFromRuns, type RunFact, type Totals, type VimTotals } from "./totals";
+import { loadVim } from "./vimData";
 
 /** What a finished run earned. */
 export interface Award {
@@ -174,15 +175,17 @@ interface Stored {
   homeChars: string[];
   scores: { game: string; score: number }[];
   course: Course;
+  vim: VimTotals;
 }
 
 async function readStored(): Promise<Stored> {
   const layoutId = getSettings().layout;
-  const [days, knowledge, scores, course] = await Promise.all([
+  const [days, knowledge, scores, course, vim] = await Promise.all([
     getDays(),
     loadKnowledge(layoutId),
     db().scores.toArray(),
     loadCourse(),
+    loadVim(getProgress().units),
   ]);
   const layout = getLayout(layoutId);
   return {
@@ -191,6 +194,7 @@ async function readStored(): Promise<Stored> {
     homeChars: HOME_CODES.flatMap((code) => layout.chars[code]?.[0] ?? []),
     scores,
     course,
+    vim,
   };
 }
 
@@ -233,6 +237,7 @@ function contextFor(
     learnedKeys: stored.learnedKeys,
     homeChars: stored.homeChars,
     scores: stored.scores,
+    vim: stored.vim,
   });
 }
 

@@ -17,6 +17,13 @@ describe("hasCourseProgress", () => {
   });
 });
 
+describe("hasCourseProgress and Vim", () => {
+  it("is false for somebody who has only done Vim units: they are still invited to the typing course", () => {
+    expect(hasCourseProgress({ units: { "vim-modes": {}, "vim-start-check": {} }, lessons: {} })).toBe(false);
+    expect(hasCourseProgress({ units: { "vim-modes": {}, "home-fj": {} }, lessons: {} })).toBe(true);
+  });
+});
+
 describe("learnBanner", () => {
   it("invites a new visitor to start the course", () => {
     expect(learnBanner({ started: false, units: UNITS, nextId: "home-fj" })).toEqual({

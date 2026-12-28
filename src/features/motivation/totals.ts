@@ -18,7 +18,7 @@ import type { RunKind } from "@/store/db";
 
 export const TOTALS_VERSION = 1;
 
-const KINDS: readonly RunKind[] = ["test", "lesson", "practice", "recall", "game"];
+const KINDS: readonly RunKind[] = ["test", "lesson", "practice", "recall", "game", "vim"];
 
 export interface Totals {
   v: number;
@@ -40,7 +40,7 @@ export interface Totals {
 
 export const EMPTY_TOTALS: Totals = {
   v: TOTALS_VERSION,
-  runs: { test: 0, lesson: 0, practice: 0, recall: 0, game: 0 },
+  runs: { test: 0, lesson: 0, practice: 0, recall: 0, game: 0, vim: 0 },
   bestTestWpm: 0,
   bestTestAccuracy: 0,
   accurateRun: 0,
@@ -52,7 +52,7 @@ export const EMPTY_TOTALS: Totals = {
 /** The few things about a finished run that the totals need. */
 export interface RunFact {
   kind: RunKind;
-  /** What was run: "time-30", a lesson step id, a recall exercise, a game id. */
+  /** What was run: "time-30", a lesson step id, a recall exercise, a game id, a Vim unit. */
   mode: string;
   wpm: number;
   /** 0 to 100. */
@@ -156,6 +156,22 @@ export interface CourseTotals {
   courseComplete: boolean;
 }
 
+/** How far the learner is in the Vim course, as badges need it. It is never part of `CourseTotals`. */
+export interface VimTotals {
+  /** Vim units finished, stage checks included. */
+  units: number;
+  /** Stage checks passed. */
+  checks: number;
+  /** True when the check of every stage that has one is passed. */
+  allChecks: boolean;
+  /** Commands with every light they can earn. */
+  commands: number;
+  /** True once the Vim exam is passed. */
+  exam: boolean;
+}
+
+export const NO_VIM: VimTotals = { units: 0, checks: 0, allChecks: false, commands: 0, exam: false };
+
 /** Everything a badge check draws on, gathered from the stores. */
 export interface ContextParts {
   totals: Totals;
@@ -173,6 +189,7 @@ export interface ContextParts {
   homeChars: readonly string[];
   /** Saved game scores. */
   scores: readonly { game: string; score: number }[];
+  vim: VimTotals;
 }
 
 const LETTERS = "abcdefghijklmnopqrstuvwxyz";
@@ -214,5 +231,10 @@ export function buildContext(p: ContextParts): BadgeContext {
     practiceRuns: p.totals.runs.practice,
     gamesPlayed: Math.max(p.totals.runs.game, p.scores.length),
     bestScores,
+    vimUnits: p.vim.units,
+    vimChecks: p.vim.checks,
+    vimAllChecks: p.vim.allChecks,
+    vimCommands: p.vim.commands,
+    vimExam: p.vim.exam,
   };
 }

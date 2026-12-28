@@ -37,9 +37,6 @@ import { recordScore, type Recorded } from "./scores";
 
 const INFO = gameBySlug("bot-race") as GameInfo;
 
-/** How many recent results are looked at for the learner's speed. */
-const RESULTS_READ = 60;
-
 const PLACE_HEADLINE = ["You won the race!", "Second place", "Third place", "Fourth place"] as const;
 const PLACE_SHORT = ["1st", "2nd", "3rd", "4th"] as const;
 
@@ -121,7 +118,7 @@ export function BotRaceGame() {
   // The learner's recent speed and the factor, read again after every race.
   useEffect(() => {
     let live = true;
-    Promise.all([recentResults({ limit: RESULTS_READ }), getValue<unknown>(FACTOR_KEY)])
+    Promise.all([recentResults(), getValue<unknown>(FACTOR_KEY)])
       .then(([rows, factor]) => {
         if (live) setSetup({ wpm: averageWpm(rows), factor: sanitizeFactor(factor) });
       })

@@ -13,6 +13,7 @@ import {
   precacheList,
   removeDevPages,
   stampWorker,
+  whenOpenedList,
 } from "./stamp-sw.mjs";
 
 const SCRIPT = fileURLToPath(new URL("./stamp-sw.mjs", import.meta.url));
@@ -33,6 +34,12 @@ const EXPORT: Record<string, string> = {
   "learn/keyboard-tour/index.html": page("/_next/static/chunks/site.css", "/_next/static/chunks/main.js"),
   "learn/keyboard-tour/index.txt": "flight",
   "games/word-rain/index.html": page("/_next/static/chunks/main.js"),
+  // The Vim course: its front pages, one way to practise, and a unit.
+  "vim/index.html": page("/_next/static/chunks/main.js", "/_next/static/chunks/vim-hub.js"),
+  "vim/practice/index.html": page("/_next/static/chunks/main.js"),
+  "vim/practice/hop/index.html": page("/_next/static/chunks/main.js"),
+  "vim/vim-first-win/index.html": page("/_next/static/chunks/main.js", "/_next/static/chunks/vim-unit.js"),
+  "vim/vim-first-win/index.txt": "flight",
   // Names a script the export does not have, so the worker could never store it whole.
   "guide/broken/index.html": page("/_next/static/chunks/main.js", "/_next/static/chunks/not-built.js"),
   // Not pages a learner can open: the two "not found" screens and the development pages.
@@ -44,6 +51,8 @@ const EXPORT: Record<string, string> = {
   "_next/static/chunks/main.js": "main",
   "_next/static/chunks/home.js": "home",
   "_next/static/chunks/learn.js": "learn",
+  "_next/static/chunks/vim-hub.js": "vim hub",
+  "_next/static/chunks/vim-unit.js": "vim unit",
   // Loaded by a script when it is needed, so no page names it.
   "_next/static/chunks/words-10k.js": "words",
   "_next/static/chunks/polyfills.js": "old browsers",
@@ -88,7 +97,21 @@ describe("precacheList", () => {
 describe("laterList", () => {
   it("lists every other page a learner can open, those nearest the home page first", () => {
     const pages = laterList(out).filter((path) => path.endsWith("/"));
-    expect(pages).toEqual(["/learn/", "/games/word-rain/", "/learn/keyboard-tour/"]);
+    expect(pages).toEqual([
+      "/learn/",
+      "/vim/",
+      "/games/word-rain/",
+      "/learn/keyboard-tour/",
+      "/vim/practice/",
+      "/vim/practice/hop/",
+    ]);
+  });
+
+  it("leaves the units of the Vim course for when they are opened, and still lists the files they need", () => {
+    const later = laterList(out);
+    expect(later).not.toContain("/vim/vim-first-win/");
+    expect(later).toContain("/_next/static/chunks/vim-unit.js");
+    expect(whenOpenedList(out)).toEqual(["/vim/vim-first-win/"]);
   });
 
   it("lists pages before files, so that a list cut short has stored whole pages", () => {
@@ -103,6 +126,8 @@ describe("laterList", () => {
     expect(files).toEqual([
       "/_next/static/abc123/_buildManifest.js",
       "/_next/static/chunks/learn.js",
+      "/_next/static/chunks/vim-hub.js",
+      "/_next/static/chunks/vim-unit.js",
       "/_next/static/chunks/words-10k.js",
       "/_next/static/media/lexend-s.p.woff2",
     ]);
@@ -132,9 +157,9 @@ describe("laterList", () => {
     }
   });
 
-  it("together with the install list, covers every page of the export", () => {
-    const stored = new Set([...precacheList(out), ...laterList(out)]);
-    for (const path of ["/", "/learn/", "/learn/keyboard-tour/", "/games/word-rain/"]) expect(stored).toContain(path);
+  it("together with the install list and the pages stored when opened, covers every page of the export", () => {
+    const stored = new Set([...precacheList(out), ...laterList(out), ...whenOpenedList(out)]);
+    for (const path of ["/", "/learn/", "/learn/keyboard-tour/", "/games/word-rain/", "/vim/", "/vim/vim-first-win/"]) expect(stored).toContain(path);
   });
 });
 
@@ -429,6 +454,7 @@ describe("the script, run on an export", () => {
       build: JSON.parse(line("BUILD")) as string | null,
       precache: JSON.parse(line("PRECACHE")) as string[] | null,
       later: JSON.parse(line("LATER")) as string[] | null,
+      whenOpened: JSON.parse(line("WHEN_OPENED")) as string[] | null,
     };
   }
 
@@ -491,6 +517,15 @@ describe("the script, run on an export", () => {
     expect(result.stderr).toContain("no index.html");
     expect(readFileSync(join(dir, "dev/notes.txt"), "utf8")).toBe("keep me");
     expect(existsSync(join(dir, "sw.js"))).toBe(false);
+  });
+
+  it("says how much is stored at install, afterwards, and only when a page is opened", () => {
+    const ran = run({ "sitemap.xml": sitemap("https://typid.app"), "robots.txt": robots("https://typid.app") });
+    expect(ran.stdout).toMatch(/\d+ files to store at install \(\d+ kB\), \d+ more afterwards \(\d+ kB\)/);
+    expect(ran.stdout).toMatch(/1 page is stored when it is opened \(\d+ kB\)/);
+    expect(ran.later).not.toContain("/vim/vim-first-win/");
+    // The worker knows them by name: after an update it fetches those the learner had opened.
+    expect(ran.whenOpened).toEqual(["/vim/vim-first-win/"]);
   });
 
   it("names nothing under /dev/ in either list of the stamped worker", () => {

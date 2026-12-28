@@ -1,0 +1,99 @@
+import { describe, expect, it } from "vitest";
+import { createVim, parseMarked, run, type VimEvent, type VimState } from "@/engine/vim";
+import { isReached, proves, startTask, whatIsMissing } from "@/engine/vim/task";
+import { parseKeys } from "@/engine/vim/keys";
+import { vimUnitSteps } from "./index";
+import { jobs } from "./jobs";
+import { loadPool } from "./pool";
+import type { VimJob, VimStep, VimTask } from "./types";
+import { VIM_STAGES, VIM_UNITS } from "./units";
+
+/**
+ * Every answer the course gives, played in the practice box. scripts/vim-content.mjs plays the same in real Vim, so
+ * a problem that only this test finds is one of the engine.
+ */
+const shown = (state: VimState) => {
+  const lines = state.lines.map((line, i) => {
+    if (i !== state.cursor.line) return line;
+    const c = [...line];
+    return [...c.slice(0, state.cursor.col), "▮", ...c.slice(state.cursor.col)].join("");
+  });
+  return `${JSON.stringify(lines.join("\n"))} in ${state.mode}${state.message ? `, "${state.message}"` : ""}`;
+};
+
+const strange = (events: readonly VimEvent[]) => events.flatMap((e) => (e.type === "command" && e.unknown ? [`the box does not know ${e.name}`] : []));
+
+function problemsOfTask(where: string, task: VimTask): string[] {
+  const start = startTask(task);
+  const out: string[] = [];
+  if (!task.uses && !task.saved && !task.quit && isReached(task, start, [])) out.push(`${where}: is reached before it starts`);
+  for (const keys of [task.best, ...(task.also ?? [])]) {
+    const { state, events } = run(start, keys);
+    const say = (what: string) => out.push(`${where} ${keys}: ${what}`);
+    strange(events).forEach(say);
+    const missing = whatIsMissing(task, state, events);
+    if (missing) say(`${missing} is not as in the goal ${JSON.stringify(task.goal)}, but ${shown(state)}`);
+    if (!proves(task, parseKeys(keys))) say("does not pass the proof");
+  }
+  return out;
+}
+
+function problemsOfJob(where: string, job: VimJob): string[] {
+  const out: string[] = [];
+  let state = createVim(job.start);
+  job.notes.forEach((note, i) => {
+    const { state: after, events } = run(state, note.best);
+    const say = (what: string) => out.push(`${where} note ${i + 1} ${note.best}: ${what}`);
+    strange(events).forEach(say);
+    const text = after.lines.join("\n");
+    for (const n of job.notes.slice(0, i + 1)) {
+      for (const has of n.has ?? []) if (!text.includes(has)) say(`lacks ${JSON.stringify(has)}`);
+      for (const gone of n.gone ?? []) if (text.includes(gone)) say(`still has ${JSON.stringify(gone)}`);
+    }
+    if (after.mode !== "normal" || after.pending !== "") say(`ends in ${after.mode} with "${after.pending}"`);
+    state = after;
+  });
+  if (state.lines.join("\n") !== job.goal) out.push(`${where}: ends as ${shown(state)}`);
+  return out;
+}
+
+function problemsOfStep(where: string, step: VimStep): string[] {
+  if (step.kind === "job") return problemsOfJob(where, step.job);
+  if (step.kind === "watch") {
+    let state = createVim(step.start);
+    return step.beats.flatMap((beat, i) => {
+      const { state: after, events } = run(state, beat.keys);
+      state = after;
+      const failed = events.some((e) => e.type === "command" && e.failed && !e.replayed);
+      return [...strange(events), ...(failed !== (beat.fails ?? false) ? [failed ? "fails" : "does not fail"] : [])].map((what) => `${where} beat ${i + 1} ${beat.keys}: ${what}, ${shown(after)}`);
+    });
+  }
+  const tasks = step.kind === "do" || step.kind === "check" ? step.tasks : [];
+  const questions = step.kind === "ask" || step.kind === "check" ? (step.questions ?? []) : [];
+  return [
+    ...tasks.flatMap((task, i) => problemsOfTask(`${where} task ${i + 1}`, task)),
+    ...questions.flatMap((q, i) => {
+      if (!q.runs || q.text === undefined) return [];
+      const { state, events } = run(createVim(q.text), q.runs.keys);
+      const goal = parseMarked(q.runs.gives);
+      const same = state.lines.join("\n") === goal.lines.join("\n") && (!goal.marked || (state.cursor.line === goal.cursor.line && state.cursor.col === goal.cursor.col));
+      return [...strange(events), ...(same ? [] : [`gives ${shown(state)} and not ${JSON.stringify(q.runs.gives)}`])].map((what) => `${where} question ${i + 1} ${q.runs?.keys}: ${what}`);
+    }),
+  ];
+}
+
+describe("the Vim course in the practice box", () => {
+  it.each(VIM_STAGES.map((s) => s.id))("reaches every goal of the lessons of %s", (stage) => {
+    const problems = VIM_UNITS.filter((u) => u.stage === stage).flatMap((u) => vimUnitSteps(u.id)?.steps.flatMap((step) => problemsOfStep(step.id, step)) ?? []);
+    expect(problems).toEqual([]);
+  });
+
+  it.each(VIM_STAGES.map((s) => s.id))("reaches every goal of the pool of %s", async (stage) => {
+    const { tasks } = await loadPool(stage);
+    expect(tasks.flatMap((task) => problemsOfTask(task.id, task))).toEqual([]);
+  });
+
+  it("ticks every note of the jobs", () => {
+    expect(jobs.flatMap((job) => problemsOfJob(job.id, job))).toEqual([]);
+  });
+});

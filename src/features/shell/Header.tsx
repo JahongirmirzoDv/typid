@@ -43,12 +43,12 @@ export function Header() {
             >
               <Icon aria-hidden size={17} strokeWidth={2} />
               {/*
-                Icons alone until `lg`: a tablet held upright has no room for eight labels. From `lg` they fit, with
-                the spacing kept tight until `xl`: at 1024px the row needs about 925px of the 960px there is, even
-                with the longest streak and level showing.
+                Icons alone until `lg`: a tablet held upright has no room for nine labels. From `lg` they fit, with the
+                spacing kept tight until `xl`, and with a gear alone for the settings: at 1024px the row then
+                fills the page to within a few pixels when the longest streak and level are showing.
               */}
-              <span className="hidden lg:inline">{label}</span>
-              <span className="sr-only lg:hidden">{label}</span>
+              <span className={href === "/settings/" ? "hidden xl:inline" : "hidden lg:inline"}>{label}</span>
+              <span className={`sr-only ${href === "/settings/" ? "xl:hidden" : "lg:hidden"}`}>{label}</span>
             </Link>
           );
         })}

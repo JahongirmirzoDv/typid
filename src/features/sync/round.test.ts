@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "@/engine/rng";
-import type { DayRow, KeyStatRow, ResultRow } from "@/store/db";
+import type { VimLight } from "@/content/vim/types";
+import { DAY_MS } from "@/engine/review";
+import { newVimKnowledge, recordVim, type VimKnowledge } from "@/engine/vimSkill";
+import { betterVimBest, type VimBest, type VimDaily, type VimHabitNote } from "@/features/vim/notes";
+import type { DayRow, KeyStatRow, KvRow, ResultRow } from "@/store/db";
 import { DEFAULT_PROGRESS, type Progress } from "@/store/progress";
 import { sameTables, type Tables } from "./merge";
 import { NEVER_MET, joinProgress, joinTables, readSnapshot, syncRound, type LocalPort, type Past, type RemotePort, type Snapshot } from "./round";
@@ -667,6 +671,203 @@ describe("many devices, a bad network, and a long time", () => {
       busy.clear();
       await story(`story ${i}`);
     }
+  }, 60_000);
+});
+
+/** A device whose learner does Vim. Its notes are written the way `features/vim/store.ts` writes them. */
+class VimDevice extends Device {
+  note<T>(key: string): T | undefined {
+    return ((this.tables.kv ?? []) as KvRow[]).find((row) => row.key === key)?.value as T | undefined;
+  }
+  protected change<T>(key: string, at: number, change: (old: T | undefined) => T) {
+    const kv = (this.tables.kv ?? []) as KvRow[];
+    this.tables = { ...this.tables, kv: [...kv.filter((row) => row.key !== key), { key, value: change(this.note<T>(key)), updatedAt: at }] } as Tables;
+  }
+  skill(id: string) {
+    return this.note<VimKnowledge>(`vim.skill.${id}`);
+  }
+  meet(id: string, at: number) {
+    this.change<VimKnowledge>(`vim.skill.${id}`, at, (old) => old ?? newVimKnowledge(id, at));
+  }
+  use(id: string, right: boolean, at: number, light: VimLight = "do") {
+    const day = new Date(at).toISOString().slice(0, 10);
+    const moment = { now: at, day, until: Date.parse(`${day}T23:59:59.999Z`), lights: ["know", "do", "choose"] as const };
+    this.change<VimKnowledge>(`vim.skill.${id}`, at, (old) => recordVim(old ?? newVimKnowledge(id, at), light, right, moment));
+  }
+  habit(id: string, at: number) {
+    this.change<VimHabitNote>(`vim.habit.${id}`, at, (old) => ({ id, n: (old?.n ?? 0) + 1, fixed: old?.fixed ?? 0, last: at }));
+  }
+  best(id: string, keys: number, at: number) {
+    const now = { keys, ms: 1000, at };
+    this.change<VimBest>(`vim.best.${id}`, at, (old) => (old ? betterVimBest(old, now) : now));
+  }
+  daily(day: string, keys: number, at: number) {
+    this.change<VimDaily>("vim.daily", at, (old) => ({ [day]: { at, keys, reached: true }, ...old }));
+  }
+}
+
+/** The same site before there was Vim: to it these notes are like any other, and of two the newer one stays. */
+class OldDevice extends VimDevice {
+  private rename(tables: Tables, from: string, to: string): Tables {
+    const kv = ((tables.kv ?? []) as KvRow[]).map((row) => (row.key.startsWith(from) ? { ...row, key: to + row.key.slice(from.length) } : row));
+    return { ...tables, kv } as Tables;
+  }
+  async join(theirs: Snapshot | null) {
+    // Under a name that no rule is for.
+    this.tables = this.rename(this.tables, "vim.", "unknown.");
+    const out = await super.join(theirs && { ...theirs, tables: this.rename(theirs.tables, "vim.", "unknown.") });
+    this.tables = this.rename(this.tables, "unknown.", "vim.");
+    return { ...out, next: { ...out.next, tables: this.rename(out.next.tables, "unknown.", "vim.") } };
+  }
+}
+
+describe("notes about Vim on several devices", () => {
+  const twoVim = () => {
+    const server = new Server();
+    return { server, a: new VimDevice("a", server), b: new VimDevice("b", server) };
+  };
+  const at = (days: number) => NOON + days * DAY_MS;
+
+  it("count what both did, once", async () => {
+    const { a, b } = twoVim();
+    a.meet("find", at(0));
+    await a.sync();
+    await b.sync();
+    a.use("find", true, at(1));
+    b.use("find", true, at(1) + 5);
+    b.use("find", false, at(2), "know");
+    for (const d of [a, b, a]) await d.sync();
+    for (const d of [a, b]) {
+      expect(d.skill("find")).toMatchObject({ introduced: at(0), used: 2, missed: 1, do: { streak: 1 }, review: { box: 0, due: at(2), last: at(2) } });
+    }
+    expect(sameTables(a.tables, b.tables)).toBe(true);
+  });
+
+  it("take the larger count when two devices meet that have never met", async () => {
+    const { a, b } = twoVim();
+    for (const n of [1, 2, 3]) a.use("find", true, at(n));
+    // The learner moved with a backup file, and went on on both.
+    b.tables = structuredClone(a.tables);
+    b.use("find", true, at(4));
+    a.habit("steps-down", at(4));
+    for (const d of [a, b, a, b]) await d.sync();
+    for (const d of [a, b]) expect([d.skill("find")?.used, d.skill("find")?.do.lit, d.note<VimHabitNote>("vim.habit.steps-down")?.n]).toEqual([4, true, 1]);
+  });
+
+  it("add up a note that is new on both", async () => {
+    const { a, b } = twoVim();
+    for (const d of [a, b, a]) await d.sync();
+    a.use("till", true, at(1));
+    a.use("till", true, at(2));
+    b.use("till", true, at(1) + 9);
+    a.habit("steps-down", at(1));
+    b.habit("steps-down", at(2));
+    a.daily("2026-12-27", 9, at(1) + 50);
+    b.daily("2026-12-27", 6, at(1));
+    a.best("golf-swap", 8, at(1));
+    b.best("golf-swap", 11, at(2));
+    for (const d of [a, b, a]) await d.sync();
+    for (const d of [a, b]) {
+      expect(d.skill("till")).toMatchObject({ introduced: at(1), used: 3 });
+      expect(d.note("vim.habit.steps-down")).toEqual({ id: "steps-down", n: 2, fixed: 0, last: at(2) });
+      expect(d.note("vim.daily")).toEqual({ "2026-12-27": { at: at(1), keys: 6, reached: true } });
+      expect(d.note("vim.best.golf-swap")).toEqual({ keys: 8, ms: 1000, at: at(1) });
+    }
+  });
+
+  it("go through a device with an older version of the site unharmed", async () => {
+    const { a, b, server } = twoVim();
+    const old = new OldDevice("old", server);
+    for (const d of [a, old, b]) await d.sync();
+    a.use("find", true, at(1));
+    a.progress = { ...a.progress, units: { "vim-find": { stars: 3, checkPassed: true, bestAccuracy: 100, bestWpm: 0, attempts: 1, completedAt: at(1) } } };
+    for (const d of [a, old]) await d.sync();
+    expect(old.skill("find")?.used).toBe(1);
+    a.use("find", true, at(2));
+    b.use("find", true, at(3));
+    old.run("typed", DAYS[2], 1000, 5);
+    for (const d of [old, a, old, b, old, a, old]) await d.sync();
+    for (const d of [a, b, old]) {
+      expect(d.skill("find")).toMatchObject({ used: 3 });
+      expect(d.ids).toEqual(["typed"]);
+      expect(d.progress.units["vim-find"].checkPassed).toBe(true);
+    }
+  });
+
+  /** One story from a seed: two devices that do Vim, and an old one that hands everything on, over a bad network. */
+  async function vimStory(seed: string) {
+    const random = createRng(seed);
+    const rng = () => random.next();
+    const pick = <T,>(list: readonly T[]): T => list[Math.floor(rng() * list.length)];
+    const server = new Server();
+    const [a, b, old] = [new VimDevice("a", server), new VimDevice("b", server), new OldDevice("old", server)];
+    const devices = [a, b, old];
+    for (const d of devices) await d.sync();
+    for (const d of devices) {
+      d.fault = () => {
+        const x = rng();
+        return x < 0.12 ? "down" : x < 0.24 ? "answer lost" : "none";
+      };
+    }
+    const count = new Map<string, number>();
+    const add = (what: string) => void count.set(what, (count.get(what) ?? 0) + 1);
+    const first: Record<string, number> = {};
+    let fewest = Infinity;
+    let lit = false;
+    const busy = new Set<Device>();
+    const running: Promise<unknown>[] = [];
+    for (let step = 0; step < 100; step++) {
+      // A little later every time, over about five days.
+      const now = at(step / 20);
+      const day = new Date(now).toISOString().slice(0, 10);
+      const d = pick([a, b]);
+      const what = rng();
+      if (what < 0.3) {
+        // Never missed: once this light is on, it must stay on.
+        d.use("find", true, now);
+        add("find used");
+        lit ||= d.skill("find")!.do.lit;
+      } else if (what < 0.42) {
+        const right = rng() < 0.6;
+        d.use("till", right, now);
+        add(right ? "till used" : "till missed");
+      } else if (what < 0.5) {
+        d.habit("steps-down", now);
+        add("habit");
+      } else if (what < 0.55) {
+        const keys = 5 + Math.floor(rng() * 20);
+        d.best("golf-swap", keys, now);
+        fewest = Math.min(fewest, keys);
+      } else if (what < 0.6) {
+        d.daily(day, step, now);
+        first[day] ??= now;
+      } else {
+        const who = pick(devices);
+        if (!busy.has(who)) {
+          busy.add(who);
+          running.push(who.sync().catch(() => undefined).finally(() => busy.delete(who)));
+        }
+      }
+      for (let i = Math.floor(rng() * 6); i > 0; i--) await Promise.resolve();
+    }
+    await Promise.all(running);
+    for (const d of devices) d.fault = () => "none";
+    for (let i = 0; i < 2; i++) for (const d of devices) await d.sync();
+
+    for (const d of devices) {
+      const where = `${seed} ${d.device}`;
+      expect(d.skill("find")?.used ?? 0, where).toBe(count.get("find used") ?? 0);
+      if (lit) expect(d.skill("find")!.do.lit, where).toBe(true);
+      expect([d.skill("till")?.used ?? 0, d.skill("till")?.missed ?? 0], where).toEqual([count.get("till used") ?? 0, count.get("till missed") ?? 0]);
+      expect(d.note<VimHabitNote>("vim.habit.steps-down")?.n ?? 0, where).toBe(count.get("habit") ?? 0);
+      expect(d.note<VimBest>("vim.best.golf-swap")?.keys ?? Infinity, where).toBe(fewest);
+      expect(Object.fromEntries(Object.entries(d.note<VimDaily>("vim.daily") ?? {}).map(([k, v]) => [k, v.at])), where).toEqual(first);
+      expect(sameTables(d.tables, a.tables), where).toBe(true);
+    }
+  }
+
+  it("end up holding exactly what was done, in 200 different stories", async () => {
+    for (let i = 0; i < 200; i++) await vimStory(`vim ${i}`);
   }, 60_000);
 });
 

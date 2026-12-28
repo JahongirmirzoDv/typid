@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StageId } from "@/content/curriculum/types";
+import { VIM_UNITS } from "@/content/vim/units";
 import {
   BADGES,
   BADGE_BY_ID,
@@ -49,6 +50,11 @@ const MAXED: BadgeContext = {
   practiceRuns: 300,
   gamesPlayed: 100,
   bestScores: { "word-rain": 900, "alphabet-sprint": 40, climber: 77, "balloon-pop": 310, "bot-race": 5 },
+  vimUnits: 85,
+  vimChecks: 13,
+  vimAllChecks: true,
+  vimCommands: 120,
+  vimExam: true,
 };
 
 const ctx = (over: Partial<BadgeContext>): BadgeContext => ({ ...EMPTY_CONTEXT, ...over });
@@ -62,9 +68,11 @@ const tiers = (prefix: string) =>
   }));
 
 describe("the badge list", () => {
-  it("has about 40 badges", () => {
-    expect(BADGES.length).toBeGreaterThanOrEqual(40);
-    expect(BADGES.length).toBeLessThanOrEqual(55);
+  it("has about 40 badges for typing, and five for Vim", () => {
+    const typing = BADGES.filter((b) => b.group !== "vim").length;
+    expect(typing).toBeGreaterThanOrEqual(40);
+    expect(typing).toBeLessThanOrEqual(55);
+    expect(BADGES.length - typing).toBe(5);
   });
 
   it("gives every badge its own id and its own title", () => {
@@ -248,6 +256,26 @@ describe("memory badges", () => {
 
   it("give the fill badge for a whole keyboard placed from memory", () => {
     expect(earned({ keyboardFilled: true })).toEqual(["memory-fill"]);
+  });
+});
+
+describe("Vim badges", () => {
+  it("are the first unit, the first stage check, 25 commands, all checks and the exam", () => {
+    expect(inGroup("vim")).toEqual(["vim-first-unit", "vim-first-check", "vim-commands-25", "vim-all-checks", "vim-exam"]);
+  });
+
+  it("are each earned by their own milestone", () => {
+    expect(earned({ vimUnits: 1 })).toEqual(["vim-first-unit"]);
+    expect(earned({ vimUnits: 6, vimChecks: 1 })).toEqual(["vim-first-unit", "vim-first-check"]);
+    expect(earned({ vimCommands: 24 })).toEqual([]);
+    expect(earned({ vimCommands: 25 })).toEqual(["vim-commands-25"]);
+    expect(earned({ vimAllChecks: true })).toEqual(["vim-all-checks"]);
+    expect(earned({ vimExam: true })).toEqual(["vim-exam"]);
+  });
+
+  it("say how many checks there are", () => {
+    const checks = VIM_UNITS.filter((u) => u.kind === "checkpoint").length;
+    expect(BADGE_BY_ID.get("vim-all-checks")?.description).toContain(` ${checks} `);
   });
 });
 

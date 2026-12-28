@@ -5,6 +5,11 @@ you remember, and then gives practice for all of it: a course of 81 units, recal
 blank keyboard, a daily session with timed reviews, a typing test, practice modes, games and
 statistics.
 
+There is a second course at `/vim/`: Vim from zero, in 89 units with 135 commands. Every command is
+practised in a box that behaves as Vim 9.1 does, comes back for review on its own days, and can be
+looked up, tried and printed as a cheat sheet. It is kept apart from the typing course, which never
+counts it. `docs/VIM.md` is its specification.
+
 - No accounts, no ads, no tracking. Progress stays in the browser, with backup and restore.
 - Optional syncing between a learner's devices, with a secret code in place of an account. The copy
   is encrypted in the browser, so the server cannot read it.
@@ -117,9 +122,11 @@ npx wrangler d1 execute typid-sync --remote --command "DELETE FROM copies WHERE 
 | Folder | What is in it |
 |---|---|
 | `docs/PLAN.md` | The product plan: what the site teaches and how. |
+| `docs/VIM.md` | The same for the Vim course. |
 | `src/engine/` | The typing engine and the learning rules. Pure TypeScript, fully unit-tested. |
 | `src/content/` | Keys and fingers, layouts, the course, word lists, sentences, books, themes. |
 | `src/features/` | One folder per feature: lessons, recall, today, test, practice, games, stats, settings. |
+| `src/engine/vim/`, `src/content/vim/`, `src/features/vim/` | The Vim course: the engine, the lessons and commands, the pages. |
 | `src/store/` | Settings, course progress, stored history, backup. |
 | `src/features/sync/` | Syncing: the code, encryption, merging. Start with the note at the top of `round.ts`. |
 | `worker/` | The sync service, the only code that runs on a server. |

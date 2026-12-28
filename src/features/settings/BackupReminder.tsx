@@ -54,11 +54,12 @@ export function BackupReminder() {
   const lastBackupAt = useProgress((s) => s.lastBackupAt);
   const firstSeenAt = useProgress((s) => s.firstSeenAt);
   const lessons = useProgress((s) => s.lessons);
+  const units = useProgress((s) => s.units);
   const hidden = useSyncExternalStore(subscribe, isHidden, () => false);
   const onSettings = usePathname().startsWith("/settings");
   // Read once per visit; a reminder does not need to tick.
   const [now] = useState(() => Date.now());
-  const nudge = ready && !hidden && !onSettings ? backupNudge({ lastBackupAt, firstSeenAt, lessons, now }) : null;
+  const nudge = ready && !hidden && !onSettings ? backupNudge({ lastBackupAt, firstSeenAt, lessons, units, now }) : null;
 
   // Always in the page, so screen readers announce the line when it appears.
   return (

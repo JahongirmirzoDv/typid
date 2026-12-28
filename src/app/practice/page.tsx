@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { PracticeHub } from "@/features/practice/PracticeHub";
+import { VimPracticeCard } from "@/features/vim/hub/VimCard";
 
 export const metadata: Metadata = {
   title: "Practice: drills for speed, accuracy and weak keys",
@@ -8,5 +9,10 @@ export const metadata: Metadata = {
 };
 
 export default function PracticePage() {
-  return <PracticeHub />;
+  return (
+    <>
+      <PracticeHub />
+      <VimPracticeCard />
+    </>
+  );
 }

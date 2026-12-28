@@ -3,16 +3,18 @@
  * and anything else that needs a full URL. Pure: no DOM, no clock.
  */
 import { GUIDES } from "@/content/guides";
+import { VIM_UNITS } from "@/content/vim/units";
 import { GAME_SLUGS } from "@/features/games/catalog";
 import { MODE_IDS } from "@/features/practice/catalog";
 import { EXERCISE_IDS } from "@/features/recall/exercises";
+import { VIM_MODES } from "@/features/vim/practice/catalog";
 import { absoluteUrl } from "./siteUrl";
 
 export { PLACEHOLDER_SITE_URL, SITE_URL, absoluteUrl, hostName, siteUrl } from "./siteUrl";
 
 /**
  * Every page that is not made from a list (guides, course units, practice
- * modes, recall exercises and games are added by `sitemapEntries`). Pages
+ * modes, recall exercises, games and the Vim course are added by `sitemapEntries`). Pages
  * under /dev/ are for development and stay out. Add a route here when a new
  * page is added to `src/app`; a test checks that none is forgotten.
  */
@@ -25,6 +27,10 @@ export const STATIC_ROUTES: readonly string[] = [
   "/practice/",
   "/trainer/",
   "/games/",
+  "/vim/",
+  "/vim/practice/",
+  "/vim/commands/",
+  "/vim/certificate/",
   "/guide/",
   "/chart/",
   "/stats/",
@@ -44,6 +50,7 @@ const PERSONAL: ReadonlySet<string> = new Set([
   "/stats/",
   "/badges/",
   "/certificate/",
+  "/vim/certificate/",
   "/settings/",
   "/today/",
   "/challenge/",
@@ -75,6 +82,16 @@ export function gamePath(slug: string): string {
   return `/games/${slug}/`;
 }
 
+/** The page of one unit of the Vim course. */
+export function vimUnitPath(id: string): string {
+  return `/vim/${id}/`;
+}
+
+/** The page of one way to practise Vim. */
+export function vimModePath(id: string): string {
+  return `/vim/practice/${id}/`;
+}
+
 export interface SitemapEntry {
   url: string;
   changeFrequency: "weekly" | "monthly" | "yearly";
@@ -84,7 +101,7 @@ export interface SitemapEntry {
 
 function staticPriority(route: string): number {
   if (route === "/") return 1;
-  if (route === "/learn/") return 0.9;
+  if (route === "/learn/" || route === "/vim/") return 0.9;
   if (PERSONAL.has(route)) return 0.3;
   if (route === "/about/" || route === "/privacy/" || route === "/credits/") return 0.4;
   return 0.8;
@@ -92,8 +109,8 @@ function staticPriority(route: string): number {
 
 /**
  * Everything the sitemap lists: the static routes, then every guide, every
- * course unit, every practice mode, every recall exercise and every game, each
- * once. `unitIds` comes from the course's `UNIT_LIST`; the other lists are the
+ * course unit, every practice mode, every recall exercise, every game and every
+ * page of the Vim course, each once. `unitIds` comes from the course's `UNIT_LIST`; the other lists are the
  * ones the pages themselves are built from.
  */
 export function sitemapEntries(unitIds: readonly string[]): SitemapEntry[] {
@@ -111,6 +128,8 @@ export function sitemapEntries(unitIds: readonly string[]): SitemapEntry[] {
   for (const id of MODE_IDS) add(practicePath(id), "monthly", 0.6);
   for (const id of EXERCISE_IDS) add(recallPath(id), "monthly", 0.6);
   for (const slug of GAME_SLUGS) add(gamePath(slug), "monthly", 0.6);
+  for (const { id } of VIM_UNITS) add(vimUnitPath(id), "monthly", 0.6);
+  for (const { id } of VIM_MODES) add(vimModePath(id), "monthly", 0.6);
   return entries;
 }
 

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newKnowledge, recordPlace } from "@/engine/mastery";
+import { newVimKnowledge, type VimKnowledge } from "@/engine/vimSkill";
 import type { KnowledgeRow, ResultRow } from "@/store/db";
 import { DEFAULT_PROGRESS, type Progress } from "@/store/progress";
 import { changesTo, mergeProgress, mergeTables, sameTables, asSent, CHARTS_KEPT, type Tables } from "./merge";
@@ -313,6 +314,113 @@ describe("mergeTables: texts, bookmarks and small notes", () => {
     // With results from elsewhere, or without one that was deleted, they are counted again from the results.
     expect(mergeTables(null, mine, { results: [result("b")] }).kv).toEqual([other]);
     expect(mergeTables({ results: [result("a")] }, mine, { results: [], kv: [other] }).kv).toEqual([other]);
+  });
+});
+
+describe("mergeTables: notes about Vim", () => {
+  const kv = (key: string, value: unknown, updatedAt: number) => ({ key, value, updatedAt });
+  type Note = { key: string; value: unknown; updatedAt: number };
+  /** One note merged both ways round: both devices must come to the same. `base` null: the two never met. "none": they met, without this note. */
+  const both = (base: Note | null | "none", mine: Note, theirs: Note): Note => {
+    const past: Tables | null = base === null ? null : { kv: base === "none" ? [] : [base] };
+    const one = mergeTables(past, { kv: [mine] }, { kv: [theirs] }).kv as Note[];
+    expect(mergeTables(past, { kv: [theirs] }, { kv: [mine] }).kv).toEqual(one);
+    expect(one).toHaveLength(1);
+    return one[0];
+  };
+
+  describe("one command", () => {
+    const light = (streak: number, day: string | null, lit = false) => ({ streak, lastDay: day, lit });
+    const skill = (over: Partial<VimKnowledge> = {}, at = NOON) => kv("vim.skill.find", { ...newVimKnowledge("find", NOON), ...over }, at);
+
+    it("adds what both devices counted since they last met", () => {
+      const out = both(skill({ used: 10, missed: 2 }), skill({ used: 13, missed: 2 }, NOON + 5), skill({ used: 11, missed: 4 }, NOON + 9));
+      // 10 + 3 + 1 used, 2 + 0 + 2 missed.
+      expect(out.value).toMatchObject({ id: "find", used: 14, missed: 4 });
+      expect(out.updatedAt).toBe(NOON + 9);
+    });
+
+    it("adds them, too, when both counted exactly the same", () => {
+      expect(both(skill({ used: 10 }), skill({ used: 12 }, NOON + 5), skill({ used: 12 }, NOON + 5)).value).toMatchObject({ used: 14 });
+    });
+
+    it("takes the larger count when the two never met: one may hold a backup of the other", () => {
+      expect(both(null, skill({ used: 12, missed: 1 }, NOON + 5), skill({ used: 7, missed: 3 }, NOON + 9)).value).toMatchObject({ used: 12, missed: 3 });
+    });
+
+    it("adds what both counted of a command that was met on both since they last met", () => {
+      const mine = skill({ introduced: NOON + 7, used: 3 }, NOON + 9);
+      const theirs = skill({ introduced: NOON + 2, used: 4, missed: 1 }, NOON + 5);
+      expect(both("none", mine, theirs).value).toMatchObject({ introduced: NOON + 2, used: 7, missed: 1 });
+    });
+
+    it("keeps a light that either device lit, and one that a miss turned off where only that changed", () => {
+      const base = skill({ do: light(2, "2026-12-26"), know: light(2, "2026-12-26", true) });
+      const mine = skill({ do: light(3, "2026-12-27", true), know: light(2, "2026-12-26", true) }, NOON + 5);
+      const theirs = skill({ do: light(2, "2026-12-26"), know: light(0, "2026-12-26"), choose: light(1, "2026-12-28") }, NOON + 9);
+      expect(both(base, mine, theirs).value).toMatchObject({ do: light(3, "2026-12-27", true), know: light(0, "2026-12-26"), choose: light(1, "2026-12-28") });
+      // Both changed the same light: nothing earned is taken away.
+      expect(both(base, mine, skill({ do: light(0, "2026-12-26") }, NOON + 9)).value).toMatchObject({ do: light(3, "2026-12-27", true) });
+    });
+
+    it("follows the later review", () => {
+      const passed = { box: 3, due: NOON + 4 * 86_400_000, last: NOON + 10 };
+      const missed = { box: 0, due: NOON + 20, last: NOON + 20 };
+      expect(both(skill(), skill({ review: passed }, NOON + 10), skill({ review: missed }, NOON + 20)).value).toMatchObject({ review: missed });
+      expect(both(null, skill({ review: passed }, NOON + 10), skill({}, NOON + 20)).value).toMatchObject({ review: passed });
+    });
+
+    it("keeps the good one of two when the other is damaged, and does not trust a damaged past", () => {
+      const good = skill({ used: 5 });
+      const bad = kv("vim.skill.find", { id: "find", used: "lots" }, NOON + 99);
+      expect(both("none", good, bad)).toEqual(good);
+      expect(both(null, bad, good)).toEqual(good);
+      // A note of another command under this name is damaged, too.
+      expect(both(null, good, kv("vim.skill.find", newVimKnowledge("till", NOON), NOON + 99))).toEqual(good);
+      expect(both(bad, skill({ used: 6 }, NOON + 5), skill({ used: 4 }, NOON + 9)).value).toMatchObject({ used: 6 });
+    });
+
+    it("carries over what a newer version of the site has added to it", () => {
+      const mine = kv("vim.skill.find", { ...newVimKnowledge("find", NOON), used: 1, later: "x" }, NOON + 9);
+      expect(both(skill(), mine, skill({ used: 1 }, NOON + 5)).value).toMatchObject({ used: 2, later: "x" });
+    });
+  });
+
+  describe("a slow habit", () => {
+    const habit = (n: number, fixed: number, last: number) => kv("vim.habit.steps-down", { id: "steps-down", n, fixed, last }, last);
+
+    it("adds up how often it was seen and dropped", () => {
+      // 5 + 2 + 1 and 1 + 0 + 3
+      expect(both(habit(5, 1, NOON), habit(7, 1, NOON + 9), habit(6, 4, NOON + 5))).toEqual(habit(8, 4, NOON + 9));
+      expect(both("none", habit(2, 0, NOON + 9), habit(1, 1, NOON + 5))).toEqual(habit(3, 1, NOON + 9));
+      expect(both(null, habit(2, 0, NOON + 9), habit(1, 1, NOON + 5))).toEqual(habit(2, 1, NOON + 9));
+    });
+
+    it("keeps the good one of two when the other is damaged", () => {
+      expect(both("none", habit(2, 0, NOON), kv("vim.habit.steps-down", { n: 9 }, NOON + 9))).toEqual(habit(2, 0, NOON));
+    });
+  });
+
+  it("keeps the better answer to a golf hole, whichever came later", () => {
+    const best = (keys: number, ms: number, at: number) => kv("vim.best.golf-swap", { keys, ms, at }, at);
+    expect(both(null, best(8, 9000, NOON), best(9, 100, NOON + 9))).toEqual(best(8, 9000, NOON));
+    expect(both(best(12, 5000, NOON - 9), best(8, 9000, NOON), best(8, 7000, NOON + 9))).toEqual(best(8, 7000, NOON + 9));
+    expect(both("none", best(8, 7000, NOON), kv("vim.best.golf-swap", { keys: 1 }, NOON + 9))).toEqual(best(8, 7000, NOON));
+  });
+
+  it("begins the course where the last placement said", () => {
+    const placed = (stages: string[], at: number) => kv("vim.placed", { stages, at }, at);
+    expect(both(null, placed(["start"], NOON), placed([], NOON + 9))).toEqual(placed([], NOON + 9));
+    expect(both(placed([], NOON - 9), placed(["start", "move"], NOON + 9), placed(["start"], NOON))).toEqual(placed(["start", "move"], NOON + 9));
+  });
+
+  it("keeps the first try of every day", () => {
+    const tried = (keys: number, at: number) => ({ keys, at, reached: true });
+    const mine = kv("vim.daily", { "2026-12-27": tried(9, NOON - 100), "2026-12-28": tried(5, NOON + 50) }, NOON + 50);
+    const theirs = kv("vim.daily", { "2026-12-26": tried(7, NOON - 200), "2026-12-28": tried(11, NOON + 9) }, NOON + 9);
+    expect(both(null, mine, theirs)).toEqual(
+      kv("vim.daily", { "2026-12-26": tried(7, NOON - 200), "2026-12-27": tried(9, NOON - 100), "2026-12-28": tried(11, NOON + 9) }, NOON + 50),
+    );
   });
 });
 

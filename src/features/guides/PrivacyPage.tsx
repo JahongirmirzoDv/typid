@@ -34,18 +34,23 @@ export function PrivacyPage() {
           <li>
             <strong className="font-semibold">Local storage</strong> holds the small things: your settings, the units
             you have finished and their stars, your XP and level, your streak, your badges, the name on your
-            certificate, if you add one, and your sync code while syncing is on.
+            certificate, if you add one, the place where you stopped in a unit of the Vim course, and your sync code while
+            syncing is on.
           </li>
           <li>
             <strong className="font-semibold">IndexedDB</strong> holds the longer records: your test results, how
             quickly and how accurately you type each key and pair of letters, what you know about each key and when
             it is due for review, words you missed, your daily activity, texts you saved or pasted, your places in
-            books, game scores, practice choices and assignments.
+            books, game scores, practice choices and assignments. For the Vim course it holds what you know about each
+            command and when it is due for review, the slow habits it noticed and how often you dropped them, your best
+            results, your first try at the edit of each day, and the stages you knew already, if you let it find your
+            place.
           </li>
         </ProseList>
         <p>
           Anything you type into Typid is treated the same way, including your own practice text and the name on a
-          certificate.
+          certificate. The keys you press in the Vim box are not saved, and neither is a text of your own that you open in
+          the Vim free box.
         </p>
       </ProseSection>
 
@@ -59,7 +64,10 @@ export function PrivacyPage() {
             The copy holds your progress, your history, your key statistics, the words you missed, your places in books,
             your game scores, your practice choices and the name on your certificate. It also holds the texts you saved,
             and the text you last pasted into the test or into practice. The assignments you made as a teacher, or
-            opened as a pupil, are in it too, with their notes. It does not hold your settings.
+            opened as a pupil, are in it too, with their notes. So is what the Vim course holds about you: finished
+            units, commands, habits, best results, first tries and the stages you knew already, but not the place where
+            you stopped in a unit. It does
+            not hold your settings.
           </li>
           <li>
             It is locked on your device before it is sent. The key is made from your sync code, which is never sent. So
@@ -122,8 +130,11 @@ export function PrivacyPage() {
 
       <ProseSection title="Working offline">
         <p>
-          Typid keeps a copy of its own pages in your browser, so that it opens without a connection. That copy holds
-          the site&apos;s files. It does not hold your data and it is not sent anywhere.
+          Typid keeps a copy of its own pages in your browser, so that it opens without a connection. A unit of the Vim
+          course is added to that copy when you open it. When there is a new version of Typid, your browser fetches the
+          copy again, with up to 30 of the Vim units you opened. For that it keeps a list of those units beside the
+          copy. Nothing else about you is kept there, and nothing of it is sent anywhere. Erase everything leaves the
+          copy as it is. Clearing the site data for Typid in your browser&apos;s own settings deletes it too.
         </p>
       </ProseSection>
 

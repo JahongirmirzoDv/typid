@@ -205,7 +205,7 @@ function Legend({ legend, lowercase }: { legend: KeyLegend; lowercase: boolean }
   if (legend.kind === "pair") {
     return (
       <span className="relative flex flex-col items-center gap-[calc(var(--u)*0.07)] text-[length:max(calc(var(--u)*0.27),0.4375rem)] leading-none">
-        <span className="opacity-70">{legend.upper}</span>
+        <span className="opacity-80">{legend.upper}</span>
         <span>{legend.main}</span>
       </span>
     );

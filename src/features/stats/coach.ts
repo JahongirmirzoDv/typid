@@ -130,7 +130,8 @@ function suggest(
     };
   }
 
-  const punctuated = window.some((r) => r.info?.punctuation === true || /quote|punct/.test(r.mode));
+  // The Vim unit "vim-quotes" is about text inside quotes, not about typing any.
+  const punctuated = window.some((r) => r.kind !== "vim" && (r.info?.punctuation === true || /quote|punct/.test(r.mode)));
   if (!punctuated) {
     return {
       cause: "punctuation",

@@ -5,7 +5,7 @@ export const shortcuts: Guide = {
   slug: "shortcuts",
   title: "Keyboard shortcuts on this site",
   summary: "You can use all of Typid without touching the mouse. The few shortcuts worth knowing, and where each one works.",
-  minutes: 2,
+  minutes: 3,
   tryIt: { href: "/", label: "Try them on a test" },
   sections: [
     {
@@ -56,6 +56,19 @@ export const shortcuts: Guide = {
         ),
         p(
           "Lessons that teach a key such as `Tab` or `Esc` take that key for themselves while the lesson is running. The site's own shortcut on the same key waits until you are done.",
+        ),
+      ],
+    },
+    {
+      heading: "In the Vim course",
+      blocks: [
+        p(
+          "Nearly every key is a command in Vim. While you are in the practice box, `Esc` and `Ctrl` with a letter do what they do in Vim, and nothing else.",
+        ),
+        list(
+          "`Tab` leaves the box in Normal mode. If you are typing text, press `Esc` first, then `Tab`.",
+          "`Ctrl` + `Shift` + `P` still opens the command palette.",
+          "After a task, `Enter` goes on, `1` does it again and `2` shows the short way.",
         ),
       ],
     },

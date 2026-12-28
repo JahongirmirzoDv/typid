@@ -12,7 +12,7 @@ import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type Co
 import { useSyncStatus } from "@/features/sync/status";
 import type { FinishedRun } from "@/features/typing";
 import { useHydrated } from "@/lib/useHydrated";
-import { db, localDay, updateValue } from "@/store/db";
+import { db, endOfDay, localDay, updateValue } from "@/store/db";
 import { getProgress, useProgress, type Progress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink, Card, PageHeader } from "@/ui";
@@ -36,7 +36,7 @@ import {
   type ReviewProgress,
 } from "./plan";
 import { Recap } from "./RecapPart";
-import { endOfDay, reviewQueue, sessionDue } from "./review";
+import { reviewQueue, sessionDue } from "./review";
 import { ReviewPart } from "./ReviewPart";
 import { TextPart, WeakPart } from "./TypedParts";
 

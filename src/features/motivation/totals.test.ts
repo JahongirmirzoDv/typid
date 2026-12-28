@@ -55,7 +55,8 @@ describe("foldRun", () => {
     t = foldRun(t, aTest({ kind: "practice", mode: "bigrams" }));
     t = foldRun(t, aTest({ kind: "recall", mode: "find" }));
     t = foldRun(t, aTest({ kind: "game", mode: "climber" }));
-    expect(t.runs).toEqual({ test: 2, lesson: 1, practice: 1, recall: 1, game: 1 });
+    t = foldRun(t, aTest({ kind: "vim", mode: "vim-words" }));
+    expect(t.runs).toEqual({ test: 2, lesson: 1, practice: 1, recall: 1, game: 1, vim: 1 });
   });
 
   it("keeps the fastest and the most accurate test, each on its own", () => {
@@ -154,6 +155,29 @@ describe("totalsFromRuns", () => {
   });
 });
 
+describe("Vim rounds", () => {
+  const vim = (over: Partial<RunFact> = {}) => aTest({ kind: "vim", mode: "vim-words", wpm: 0, accuracy: 100, durationMs: 400_000, ...over });
+
+  it("are counted by themselves, and touch nothing that typing badges read", () => {
+    const before = totalsFromRuns([aTest(), aTest({ kind: "lesson", mode: "home-fj.2" })]);
+    const after = [vim(), vim({ mode: "vim-practice-hop" })].reduce(foldRun, before);
+    expect(after).toEqual({ ...before, runs: { ...before.runs, vim: 2 } });
+  });
+
+  it("do not break a row of accurate tests", () => {
+    const row = [aTest({ accuracy: 97 }), vim({ accuracy: 20 }), aTest({ accuracy: 98 })];
+    expect(totalsFromRuns(row).accurateRun).toBe(2);
+  });
+
+  it("start at none in totals that were kept before there was Vim", () => {
+    const old = JSON.parse(JSON.stringify(foldRun(EMPTY_TOTALS, aTest())));
+    delete old.runs.vim;
+    const read = sanitizeTotals(old);
+    expect(read?.runs).toEqual({ test: 1, lesson: 0, practice: 0, recall: 0, game: 0, vim: 0 });
+    expect(foldRun(read!, vim()).runs.vim).toBe(1);
+  });
+});
+
 describe("sanitizeTotals", () => {
   it("accepts totals it wrote itself", () => {
     const t = foldRun(foldRun(EMPTY_TOTALS, aTest()), aTest({ kind: "game", mode: "climber" }));
@@ -170,7 +194,7 @@ describe("sanitizeTotals", () => {
   it("repairs numbers that are missing or broken", () => {
     const t = sanitizeTotals({ ...EMPTY_TOTALS, bestTestWpm: "fast", runs: { test: 3 }, games: { climber: -2, rain: 4 } });
     expect(t?.bestTestWpm).toBe(0);
-    expect(t?.runs).toEqual({ test: 3, lesson: 0, practice: 0, recall: 0, game: 0 });
+    expect(t?.runs).toEqual({ test: 3, lesson: 0, practice: 0, recall: 0, game: 0, vim: 0 });
     expect(t?.games).toEqual({ rain: 4 });
   });
 });
@@ -185,10 +209,17 @@ const parts = (over: Partial<ContextParts> = {}): ContextParts => ({
   learnedKeys: [],
   homeChars: ["a", "s", "d", "f", "j", "k", "l", ";"],
   scores: [],
+  vim: { units: 0, checks: 0, allChecks: false, commands: 0, exam: false },
   ...over,
 });
 
 describe("buildContext", () => {
+  it("hands on what is known about Vim, and counts none of it as typing", () => {
+    const vim = { units: 7, checks: 2, allChecks: false, commands: 25, exam: false };
+    const totals = totalsFromRuns([aTest({ kind: "vim", mode: "vim-words" })]);
+    expect(buildContext(parts({ vim, totals }))).toEqual({ ...EMPTY_CONTEXT, vimUnits: 7, vimChecks: 2, vimCommands: 25 });
+  });
+
   it("is the empty context for a learner with nothing stored", () => {
     expect(buildContext(parts())).toEqual(EMPTY_CONTEXT);
   });

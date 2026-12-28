@@ -24,7 +24,7 @@ export const CACHE_PREFIX = "typid-";
 export const MESSAGE = {
   /** To the waiting worker: take over now. With `ifAlone`, only when one tab is open. */
   takeOver: "SKIP_WAITING",
-  /** To the active worker: store `page` and the files in `urls`. */
+  /** To the active worker: store `page`, with the files it names, and the files in `urls`. */
   warm: "WARM",
 } as const;
 

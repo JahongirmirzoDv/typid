@@ -57,4 +57,20 @@ describe("Header", () => {
     expect(link("/")?.hasAttribute("aria-current")).toBe(false);
     expect(link("/today/")?.hasAttribute("aria-current")).toBe(false);
   });
+
+  it("has the Vim course, marked on all of its pages and nowhere else", () => {
+    show("/vim/commands/");
+    expect(link("/vim/")?.textContent).toContain("Vim");
+    expect(link("/vim/")?.getAttribute("aria-current")).toBe("page");
+    expect(links().filter((a) => a.hasAttribute("aria-current"))).toHaveLength(1);
+  });
+
+  it("says the name of every page once for a screen reader, whichever width it has", () => {
+    show("/");
+    for (const a of links()) {
+      const [shown, spoken] = [...a.querySelectorAll("span")].map((s) => s.className);
+      // Where the word can be seen from, the spoken one is gone.
+      expect(shown.match(/(\w+):inline/)?.[1]).toBe(spoken.match(/(\w+):hidden/)?.[1]);
+    }
+  });
 });

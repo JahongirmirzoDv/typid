@@ -1,0 +1,481 @@
+/*
+ * The practice box of the Vim course. surface.ts and Screen.tsx build this DOM;
+ * every colour is a theme token.
+ */
+.vb {
+  /* One colour for the mode: its name in the status line and the cursor share it. */
+  --vb-mode: var(--caret);
+  --vb-size: 0.9375rem;
+  --vb-line: 1.75em;
+  position: relative;
+  overflow: hidden;
+  /* Not a scroller, so that the status line can stay at the edge of a low window. */
+  overflow: clip;
+  /* A key changes nothing outside, so the browser need not look there. */
+  contain: layout paint style;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--surface);
+}
+.vb[data-mode="insert"] {
+  --vb-mode: var(--success);
+}
+.vb[data-mode="replace"] {
+  --vb-mode: var(--finger-2);
+}
+.vb[data-mode^="visual"],
+.vb-still[data-mode^="visual"] {
+  --vb-mode: var(--finger-thumb);
+}
+.vb[data-mode="command"],
+.vb[data-mode="search"] {
+  --vb-mode: var(--finger-4);
+}
+@container (min-width: 40rem) {
+  .vb {
+    --vb-size: 1.0625rem;
+  }
+}
+.vb[data-focused="true"] {
+  border-color: color-mix(in srgb, var(--main) 60%, var(--line));
+}
+.vb[data-done="true"] {
+  border-color: var(--success);
+}
+
+/* ---------------------------------------------------------------- text */
+
+.vb-window {
+  position: relative;
+  padding: 0.75rem 0.875rem 0.75rem 0.375rem;
+  /* Room for the text at the start and at the end, so nothing moves in between. */
+  min-height: calc(var(--vb-rows, 1) * var(--vb-size) * 1.75 + 1.5rem);
+  cursor: text;
+}
+
+.vb-text {
+  font-family: var(--font-typing);
+  font-size: var(--vb-size);
+  line-height: var(--vb-line);
+  font-variant-ligatures: none;
+  color: var(--text);
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+.vb-row {
+  display: grid;
+  grid-template-columns: 3ch minmax(0, 1fr);
+  column-gap: 1.25ch;
+  min-height: var(--vb-line);
+}
+.vb-num {
+  text-align: right;
+  font-size: 0.85em;
+  color: var(--sub);
+}
+/* Long lines go on in the next row, as in Vim. */
+.vb-code {
+  white-space: pre-wrap;
+  word-break: break-all;
+  tab-size: 4;
+}
+.vb-aim .vb-num {
+  color: var(--main);
+}
+
+/* -------------------------------------------------------------- cursor */
+
+.vb-block {
+  background: var(--vb-mode);
+  color: var(--bg);
+  border-radius: 2px;
+}
+.vb-line {
+  position: relative;
+}
+.vb-line::before {
+  content: "";
+  position: absolute;
+  left: -1.5px;
+  top: -0.1em;
+  bottom: -0.1em;
+  width: 3px;
+  border-radius: 2px;
+  background: var(--vb-mode);
+}
+.vb-underline {
+  box-shadow: inset 0 -0.2em 0 var(--vb-mode);
+}
+.vb-waiting,
+.vb[data-focused="false"] .vb-block {
+  background: transparent;
+  color: inherit;
+  box-shadow: inset 0 0 0 1.5px var(--vb-mode);
+  border-radius: 2px;
+}
+
+/* --------------------------------------------------------------- marks */
+
+.vb-select:not(.vb-block) {
+  background: color-mix(in srgb, var(--finger-thumb) 38%, transparent);
+  color: var(--text);
+}
+.vb-match:not(.vb-block):not(.vb-select) {
+  background: color-mix(in srgb, var(--finger-4) 28%, transparent);
+  box-shadow: inset 0 -2px 0 var(--finger-4);
+}
+/* Where the cursor has to go. */
+.vb-ring {
+  position: relative;
+  border-radius: 3px;
+  outline: 2px solid var(--main);
+  outline-offset: 2px;
+}
+.vb-ring:not(.vb-block) {
+  background: color-mix(in srgb, var(--main) 18%, transparent);
+}
+/* A word that differs: a tint and a line under it, never colour alone. */
+.vb-change {
+  background: color-mix(in srgb, var(--main) 20%, transparent);
+  box-shadow: inset 0 -2px 0 var(--main);
+  border-radius: 2px 2px 0 0;
+}
+/* Something between two characters has to go away. */
+.vb-gap {
+  position: relative;
+}
+.vb-gap::before {
+  content: "";
+  position: absolute;
+  left: -2px;
+  bottom: -0.25em;
+  border: 0.28em solid transparent;
+  border-bottom-color: var(--main);
+  border-top-width: 0;
+  transform: translateX(-0.15em);
+}
+
+.vb-right .vb-code {
+  color: var(--sub);
+}
+.vb-new {
+  background: color-mix(in srgb, var(--main) 12%, transparent);
+  box-shadow: inset 3px 0 0 var(--main);
+}
+.vb-gone,
+.vb-gone-after {
+  position: relative;
+}
+.vb-gone::before,
+.vb-gone-after::after {
+  content: "";
+  position: absolute;
+  left: 0.5ch;
+  right: 0;
+  border-top: 2px dashed var(--main);
+}
+.vb-gone::before {
+  top: -1px;
+}
+.vb-gone-after::after {
+  bottom: -1px;
+}
+
+/* ------------------------------------------------- over and under the text */
+
+.vb-output {
+  position: absolute;
+  inset: auto 0 0;
+  max-height: 100%;
+  overflow: hidden;
+  padding: 0.5rem 0.875rem;
+  border-top: 1px solid var(--line);
+  background: var(--surface-2);
+  font-family: var(--font-typing);
+  font-size: 0.875rem;
+  line-height: 1.6;
+  white-space: pre-wrap;
+  color: var(--text);
+}
+.vb-output:empty,
+.vb-chip:empty {
+  display: none;
+}
+.vb-chip {
+  position: absolute;
+  right: 0.75rem;
+  bottom: 0.625rem;
+  padding: 0.125rem 0.625rem;
+  border-radius: 999px;
+  background: var(--main);
+  color: var(--on-main);
+  font-size: 0.8125rem;
+}
+.vb-chip[data-up="true"] {
+  top: 0.625rem;
+  bottom: auto;
+}
+
+.vb-input {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 1px;
+  height: 1em;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  outline: none;
+  resize: none;
+  opacity: 0;
+  caret-color: transparent;
+  pointer-events: none;
+  /* 16px stops iOS from zooming the page when the field gains focus. */
+  font-size: 16px;
+}
+
+/* -------------------------------------------------------------- status */
+
+.vb-status {
+  position: relative;
+  border-top: 1px solid var(--line);
+  background: var(--bg);
+}
+/*
+ * In a window that is too low for the box, the mode and the : line stay in sight, over the last lines of the text.
+ * Not before the first focus: then only the text is of use.
+ */
+.vb[data-used="true"] .vb-status {
+  position: sticky;
+  bottom: 0;
+  z-index: 1;
+}
+.vb-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  height: 2.75rem;
+  padding: 0 0.875rem;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.vb-mode {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.1875rem 0.625rem;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vb-mode) 18%, transparent);
+  font-size: 0.875rem;
+  color: var(--text);
+}
+.vb-mode::before {
+  content: "";
+  width: 0.5rem;
+  height: 0.5rem;
+  border-radius: 999px;
+  background: var(--vb-mode);
+}
+.vb-pending {
+  flex-shrink: 0;
+  font-family: var(--font-typing);
+  font-size: 1.375rem;
+  line-height: 1;
+  color: var(--main);
+}
+.vb-pending:not(:empty)::after {
+  content: "…";
+}
+.vb-recording {
+  flex-shrink: 0;
+  font-size: 0.875rem;
+  color: var(--error);
+}
+.vb-recording:not(:empty)::before {
+  content: "●";
+  margin-right: 0.375rem;
+}
+/* The newest key is always in sight; older ones run out on the left. */
+.vb-last {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  justify-content: flex-end;
+  gap: 0.25rem;
+  overflow: hidden;
+  mask-image: linear-gradient(to right, transparent, var(--text) 1.5rem);
+}
+.vb-last kbd {
+  flex-shrink: 0;
+  min-width: 1.375rem;
+  padding: 0 0.3125rem;
+  border-radius: 4px;
+  background: var(--surface);
+  text-align: center;
+  font-family: var(--font-typing);
+  font-size: 0.75rem;
+  line-height: 1.375rem;
+  color: var(--sub);
+}
+.vb-last kbd:last-child {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.vb-says {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem 0.75rem;
+  height: 3.25rem;
+  padding: 0 0.875rem 0.5rem;
+  overflow: hidden;
+  font-size: 0.9375rem;
+  line-height: 1.375;
+  color: var(--sub);
+}
+@container (min-width: 40rem) {
+  .vb-says {
+    height: 2.25rem;
+  }
+}
+.vb-says[data-tone="error"] {
+  color: var(--error);
+}
+.vb-says[data-tone="next"] {
+  color: var(--main);
+}
+.vb-says[data-tone="done"] {
+  color: var(--success);
+  font-weight: 500;
+}
+.vb-says[data-tone="prompt"] {
+  color: var(--text);
+  font-family: var(--font-typing);
+  font-size: 1.0625rem;
+  white-space: pre;
+}
+/* Vim's own words, where there is room for them. */
+.vb-says small {
+  display: none;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-family: var(--font-typing);
+  font-size: 0.8125rem;
+  color: var(--sub);
+}
+@container (min-width: 40rem) {
+  .vb-says small {
+    display: block;
+  }
+}
+
+/* The keys go somewhere else. It takes the place of the note, so that all of the text can be read. */
+.vb-away {
+  position: absolute;
+  inset: auto 0 0;
+  display: flex;
+  align-items: center;
+  height: 3.25rem;
+  padding: 0 0.875rem;
+  background: var(--main);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  line-height: 1.375;
+  color: var(--on-main);
+  cursor: pointer;
+  visibility: hidden;
+}
+@container (min-width: 40rem) {
+  .vb-away {
+    height: 2.25rem;
+  }
+}
+/* It waits a moment, so that it does not flash up while a button is clicked that gives the focus back. */
+.vb[data-focused="false"][data-live="true"][data-frozen="false"] .vb-away {
+  visibility: visible;
+  transition: visibility 0s 0.2s;
+}
+
+/* A text that stands still has no window of its own. */
+.vb-still {
+  --vb-mode: var(--caret);
+  --vb-size: 0.9375rem;
+  --vb-line: 1.75em;
+}
+.vb-still[data-size="sm"] {
+  --vb-size: 0.8125rem;
+}
+.vb-still[data-size="md"] {
+  --vb-size: 0.9375rem;
+}
+@container (min-width: 40rem) {
+  .vb-still[data-size="md"] {
+    --vb-size: 1.0625rem;
+  }
+}
+
+/*
+ * Contrast themes of the system take every fill and shadow away, and the cursor and the marks are made of those. Here they
+ * are drawn in the colours of the system.
+ */
+@media (forced-colors: active) {
+  .vb-block,
+  .vb-select {
+    forced-color-adjust: none;
+  }
+  .vb-block {
+    background: CanvasText;
+    color: Canvas;
+  }
+  .vb-select:not(.vb-block) {
+    background: Highlight;
+    color: HighlightText;
+  }
+  .vb-line::before {
+    background: CanvasText;
+  }
+  .vb-underline {
+    border-bottom: 0.2em solid CanvasText;
+  }
+  .vb-waiting,
+  .vb[data-focused="false"] .vb-block {
+    background: Canvas;
+    color: CanvasText;
+    outline: 2px solid CanvasText;
+    outline-offset: -2px;
+  }
+  .vb-ring {
+    outline: 2px solid Highlight;
+    outline-offset: 2px;
+  }
+  .vb-match:not(.vb-block):not(.vb-select) {
+    border-bottom: 2px dotted CanvasText;
+  }
+  .vb-change:not(.vb-block) {
+    border-bottom: 2px solid CanvasText;
+  }
+  .vb-gap::before {
+    forced-color-adjust: none;
+    border-bottom-color: CanvasText;
+  }
+  .vb-new {
+    margin-left: -3px;
+    border-left: 3px solid CanvasText;
+  }
+  .vb-chip,
+  .vb-away,
+  .vb-last kbd {
+    outline: 1px solid CanvasText;
+    outline-offset: -1px;
+  }
+}
+
+@media print {
+  .vb,
+  .vb-still {
+    border-color: var(--line);
+  }
+}

@@ -133,6 +133,12 @@ describe("coach: plateau", () => {
     );
   });
 
+  it("does not take a Vim unit for punctuation practice: \"vim-quotes\" is about text inside quotes", () => {
+    const plain = fourWeeks(45, 46, { info: { tier: "1k", punctuation: false } });
+    const vim = test(2, 0, { kind: "vim", mode: "vim-quotes", info: { unit: "vim-quotes", right: 7, total: 8 } });
+    expect(coach(input([...plain, vim])).cause).toBe("punctuation");
+  });
+
   it("then at single keys: one or two far slower than the rest means the trainer", () => {
     // Ten keys at 200 ms and two at 320 ms and 400 ms. The median is 200 ms, so "very slow" starts at 300 ms.
     const keyStats: Record<string, KeyStat> = { q: stat(40, 400), z: stat(40, 320), x: stat(4, 900) };

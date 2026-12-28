@@ -159,8 +159,12 @@ badges, a self-issued certificate (labelled as not externally verified).
 generated in the browser, mistake and backspace rules, layout, ANSI/ISO shape, Mac/PC key labels,
 which finger types `6`. A command palette (Esc or Ctrl/Cmd+Shift+P) reaches everything.
 
-**Guides** — 14 short original guides (how to practise, both Shift keys, plateaus, relearning and
-the expected dip, how scores are calculated, and others).
+**Guides** — 15 short original guides (how to practise, both Shift keys, plateaus, relearning and
+the expected dip, how scores are calculated, learning Vim, and others).
+
+**Vim course** — a second course under `/vim/`, for somebody who has never opened Vim: 14 stages, 89
+units, 135 commands. It has its own specification, [VIM.md](VIM.md). The typing course, its counts,
+badges and certificates never count it.
 
 **Private and offline** — no ads, no analytics, no cookies, no sign-up; installable; works offline.
 

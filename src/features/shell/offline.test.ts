@@ -18,6 +18,7 @@ const HOME = `${ORIGIN}/`;
 
 /** The worker exactly as it is shipped, before the build stamps it. */
 const WORKER_SOURCE = readFileSync(fileURLToPath(new URL("../../../public/sw.js", import.meta.url)), "utf8");
+const PRIVACY_SOURCE = readFileSync(fileURLToPath(new URL("../guides/PrivacyPage.tsx", import.meta.url)), "utf8");
 
 // ---------------------------------------------------------------------------
 // One table of requests. It is run against offlineRules.ts and against the copy of
@@ -290,9 +291,21 @@ interface Fetched {
   cache?: string;
 }
 
-function startWorker(options: { build?: string; precache?: string[]; later?: string[]; tabs?: number } = {}) {
+type Stores = Map<string, Map<string, Response>>;
+
+interface WorkerOptions {
+  build?: string;
+  precache?: string[];
+  later?: string[];
+  whenOpened?: string[];
+  tabs?: number;
+  /** The cache storage of the worker before this one, for an update. */
+  stores?: Stores;
+}
+
+function startWorker(options: WorkerOptions = {}) {
   const build = options.build ?? "b1";
-  const source = stampWorker(WORKER_SOURCE, build, options.precache ?? ["/"], options.later ?? []);
+  const source = stampWorker(WORKER_SOURCE, build, options.precache ?? ["/"], options.later ?? [], options.whenOpened ?? []);
 
   /** What the host answers, by path: like a static host, it ignores the query. Anything else is a 404. */
   const site = new Map<string, () => Response>();
@@ -318,7 +331,7 @@ function startWorker(options: { build?: string; precache?: string[]; later?: str
     }
   }
 
-  const stores = new Map<string, Map<string, Response>>();
+  const stores: Stores = options.stores ?? new Map();
   const cachesFake = {
     async open(name: string) {
       if (!stores.has(name)) stores.set(name, new Map());
@@ -327,7 +340,9 @@ function startWorker(options: { build?: string; precache?: string[]; later?: str
         async match(key: string) {
           return store.get(String(key))?.clone();
         },
+        // Like the real one: a new copy goes to the end of the list.
         async put(key: string, response: Response) {
+          store.delete(String(key));
           store.set(String(key), response);
         },
         async keys() {
@@ -399,6 +414,7 @@ function startWorker(options: { build?: string; precache?: string[]; later?: str
     rules,
     site,
     state,
+    stores,
     fetched,
     page,
     file,
@@ -525,7 +541,8 @@ describe("public/sw.js", () => {
       expect(response!.headers.get("location")).toBeNull();
       expect(response!.headers.get("content-type")).toContain("text/html");
       const note = await response!.text();
-      expect(note).toContain("This page is not saved on this device yet.");
+      // Not "yet": a unit of the Vim course may have been here once, and gone with an update.
+      expect(note).toContain("This page is not saved on this device.");
       expect(note).toContain("Connect to the internet and open it once.");
       // The way on is the home page, which is stored. Nothing in the note needs the network.
       expect(note).toContain('<a href="/">');
@@ -762,6 +779,170 @@ describe("public/sw.js", () => {
     });
   });
 
+  describe("the units of the Vim course, across an update", () => {
+    const UNITS = Array.from({ length: 40 }, (_, i) => `/vim/vim-unit-${i + 1}/`);
+    const url = (path: string) => ORIGIN + path;
+    const unitsIn = (w: ReturnType<typeof startWorker>) => w.cached().filter((key) => UNITS.includes(key.slice(ORIGIN.length)));
+
+    /** The site as one build has it. Every page names a file that only that build has. */
+    function deploy(build: string, stores?: Stores, units = UNITS) {
+      const w = startWorker({ build, stores, later: ["/learn/"], whenOpened: units });
+      for (const path of ["/", "/learn/", ...units]) w.page(path, `<script src="/_next/static/chunks/${build}.js" async=""></script>${path} of ${build}`);
+      w.file(`/_next/static/chunks/${build}.js`, build);
+      return w;
+    }
+
+    /** The learner takes the update: the new worker installs and takes over. Its page load comes after this. */
+    async function update(build: string, before: ReturnType<typeof startWorker>, units = UNITS) {
+      const w = deploy(build, before.stores, units);
+      await w.install();
+      await w.activate();
+      return w;
+    }
+
+    it("fetches the opened ones again, from the new build, and leaves the others alone", async () => {
+      const old = deploy("b1");
+      await old.install();
+      await old.visit("/");
+      await old.visit("/vim/vim-unit-3/");
+      await old.message({ type: MESSAGE.warm, page: url("/vim/vim-unit-5/#step-2"), urls: [] });
+
+      const w = await update("b2", old);
+      // Nothing of the old build is taken over: its pages name files that are gone.
+      expect(w.cacheNames()).toEqual([`${CACHE_PREFIX}b2`]);
+      expect(unitsIn(w)).toEqual([]);
+      await w.visit("/");
+
+      expect(unitsIn(w).sort()).toEqual([url("/vim/vim-unit-3/"), url("/vim/vim-unit-5/")]);
+      expect(w.cached()).toContain(url("/learn/"));
+      expect(w.fetched.find((f) => f.url === url("/vim/vim-unit-3/"))!.cache).toBe("reload");
+      w.state.online = false;
+      const unit = await w.visit("/vim/vim-unit-3/");
+      expect(unit.response!.status).toBe(200);
+      expect(await unit.response!.text()).toContain("/vim/vim-unit-3/ of b2");
+      expect((await w.visit("/vim/vim-unit-4/")).response!.status).toBe(503);
+    });
+
+    it("has nothing to fetch after the version that had no Vim course", async () => {
+      const old = startWorker({ build: "b0", later: ["/learn/"] });
+      old.page("/");
+      old.page("/learn/");
+      await old.install();
+      await old.visit("/");
+
+      const w = await update("b1", old);
+      await w.visit("/");
+      expect(w.cached().sort()).toEqual([HOME, url("/learn/"), url("/_next/static/chunks/b1.js")].sort());
+    });
+
+    it("goes on with the others when one cannot be fetched, and tries that one again at the next page load", async () => {
+      const old = deploy("b1");
+      await old.install();
+      for (const n of [1, 2, 3]) await old.visit(`/vim/vim-unit-${n}/`);
+
+      const w = await update("b2", old);
+      const answers = [
+        () => {
+          throw new TypeError("Failed to fetch");
+        },
+        () => new Response("Busy", { status: 503 }),
+      ];
+      const good = w.site.get(url("/vim/vim-unit-3/"))!;
+      for (const answer of answers) {
+        w.site.set(url("/vim/vim-unit-3/"), answer);
+        expect((await w.visit("/")).failed).toBeUndefined();
+        expect(unitsIn(w).sort()).toEqual([url("/vim/vim-unit-1/"), url("/vim/vim-unit-2/")]);
+        expect(w.cached()).toContain(url("/learn/"));
+      }
+
+      w.site.set(url("/vim/vim-unit-3/"), good);
+      await w.visit("/");
+      expect(unitsIn(w)).toHaveLength(3);
+      // From then on there is nothing to ask for but the page itself.
+      const before = w.fetched.length;
+      await w.visit("/");
+      expect(w.fetched).toHaveLength(before + 1);
+    });
+
+    it("stops asking when the connection is gone, and has them all at the next page load", async () => {
+      const old = deploy("b1");
+      await old.install();
+      for (const path of UNITS.slice(0, 20)) await old.visit(path);
+
+      const w = await update("b2", old);
+      const answers = new Map(w.site);
+      for (const path of [...UNITS, "/learn/"]) {
+        w.site.set(url(path), () => {
+          throw new TypeError("Failed to fetch");
+        });
+      }
+      await w.visit("/");
+      expect(w.fetched.length).toBeLessThan(15);
+      expect(unitsIn(w)).toEqual([]);
+
+      for (const [key, answer] of answers) w.site.set(key, answer);
+      await w.visit("/");
+      expect(unitsIn(w)).toHaveLength(20);
+    });
+
+    it("still knows them when another version comes before they were fetched", async () => {
+      const old = deploy("b1");
+      await old.install();
+      await old.visit("/vim/vim-unit-7/");
+      // This version takes over with no connection, as it does when the last tab is closed.
+      const between = await update("b2", old);
+      between.state.online = false;
+      await between.visit("/");
+      expect(unitsIn(between)).toEqual([]);
+
+      const w = await update("b3", between);
+      await w.visit("/");
+      expect(unitsIn(w)).toEqual([url("/vim/vim-unit-7/")]);
+    });
+
+    it("keeps the 30 newest, and drops the oldest first, update after update", async () => {
+      const old = deploy("b1");
+      await old.install();
+      for (const path of UNITS.slice(0, 35)) await old.visit(path);
+
+      const second = await update("b2", old);
+      await second.visit("/");
+      expect(unitsIn(second).sort()).toEqual(UNITS.slice(5, 35).map(url).sort());
+      // The newest come first, for a connection that does not last.
+      expect(unitsIn(second)[0]).toBe(url("/vim/vim-unit-35/"));
+
+      for (const path of UNITS.slice(35, 38)) await second.visit(path);
+      const third = await update("b3", second);
+      await third.visit("/");
+      expect(unitsIn(third).sort()).toEqual(UNITS.slice(8, 38).map(url).sort());
+    });
+
+    it("keeps as many as the privacy page says", () => {
+      const most = /^const OPENED_MOST = (\d+);$/m.exec(WORKER_SOURCE)![1];
+      expect(PRIVACY_SOURCE.replace(/\s+/g, " ")).toContain(`with up to ${most} of the Vim units you opened`);
+    });
+
+    it("does not ask for a unit the new version no longer has", async () => {
+      const old = deploy("b1");
+      await old.install();
+      await old.visit("/vim/vim-unit-1/");
+      await old.visit("/vim/vim-unit-2/");
+      const w = await update("b2", old, UNITS.slice(1));
+      await w.visit("/");
+      expect(w.fetched.map((f) => f.url)).not.toContain(url("/vim/vim-unit-1/"));
+      expect(unitsIn(w)).toEqual([url("/vim/vim-unit-2/")]);
+    });
+
+    it("takes over all the same when the older cache cannot be read", async () => {
+      const w = deploy("b2");
+      w.stores.set(`${CACHE_PREFIX}b1`, new Map([["not an address", new Response("x")]]));
+      await w.install();
+      expect((await w.activate()).failed).toBeUndefined();
+      expect(w.cacheNames()).toEqual([`${CACHE_PREFIX}b2`]);
+      expect(w.self.clients.claim).toHaveBeenCalledTimes(1);
+    });
+  });
+
   describe("requests it must not touch", () => {
     it("leaves other origins and anything but GET to the browser", async () => {
       const w = startWorker();
@@ -838,6 +1019,21 @@ describe("public/sw.js", () => {
       expect(w.cached().sort()).toEqual(
         [HOME, `${ORIGIN}/learn/`, `${ORIGIN}/_next/static/chunks/learn.js`, `${ORIGIN}/_next/static/chunks/site.css`].sort(),
       );
+    });
+
+    it("stores a page opened by a link, whose own HTML no browser asked for, so that it can be opened again offline", async () => {
+      // A unit of the Vim course: not in LATER, and moving to it by a link fetches its data only.
+      const w = startWorker({ precache: ["/"], later: [] });
+      w.page("/", "home");
+      w.page("/vim/vim-first-win/", '<script src="/_next/static/chunks/unit.js" async=""></script>first win');
+      w.file("/_next/static/chunks/unit.js", "unit");
+      await w.install();
+      await w.activate();
+      await w.message({ type: MESSAGE.warm, page: `${ORIGIN}/vim/vim-first-win/#step-3`, urls: [] });
+
+      w.state.online = false;
+      expect(await (await w.visit("/vim/vim-first-win/")).response!.text()).toContain("first win");
+      expect((await w.visit("/vim/vim-modes/")).response!.status).toBe(503);
     });
 
     it("fetches a file once when the list and a page both name it", async () => {

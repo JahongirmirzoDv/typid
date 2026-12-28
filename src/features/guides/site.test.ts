@@ -6,6 +6,8 @@ import { UNIT_LIST } from "@/content/curriculum";
 import { GAME_SLUGS } from "@/features/games/catalog";
 import { MODE_IDS } from "@/features/practice/catalog";
 import { EXERCISE_IDS } from "@/features/recall/exercises";
+import { VIM_UNITS } from "@/content/vim/units";
+import { VIM_MODES } from "@/features/vim/practice/catalog";
 import {
   PLACEHOLDER_SITE_URL,
   SITE_URL,
@@ -103,8 +105,8 @@ describe("sitemapEntries", () => {
   const entries = sitemapEntries(unitIds);
   const urls = entries.map((e) => e.url);
 
-  /** The pages made from a list other than the course: 31 practice modes, 8 recall exercises, 5 games. */
-  const LIST_PAGES = 31 + 8 + 5;
+  /** The pages made from a list other than the course: 31 practice modes, 8 recall exercises, 5 games, and 89 units and 14 ways to practise of the Vim course. */
+  const LIST_PAGES = 31 + 8 + 5 + 89 + 14;
 
   it("lists every static route, every guide and every unit", () => {
     for (const route of STATIC_ROUTES) expect(urls).toContain(absoluteUrl(route));
@@ -119,10 +121,17 @@ describe("sitemapEntries", () => {
     expect([MODE_IDS.length, EXERCISE_IDS.length, GAME_SLUGS.length]).toEqual([31, 8, 5]);
   });
 
+  it("lists every public page of the Vim course", () => {
+    for (const route of ["/vim/", "/vim/practice/", "/vim/commands/", "/vim/certificate/"]) expect(urls).toContain(`${SITE_URL}${route}`);
+    for (const { id } of VIM_UNITS) expect(urls).toContain(`${SITE_URL}/vim/${id}/`);
+    for (const { id } of VIM_MODES) expect(urls).toContain(`${SITE_URL}/vim/practice/${id}/`);
+    expect([VIM_UNITS.length, VIM_MODES.length]).toEqual([89, 14]);
+  });
+
   it("lists as many pages as the site has", () => {
-    // 20 static routes + 14 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games = 159.
-    expect(entries).toHaveLength(STATIC_ROUTES.length + 14 + 81 + LIST_PAGES);
-    expect(entries).toHaveLength(159);
+    // 24 static routes + 15 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games + 89 Vim units + 14 Vim modes = 267.
+    expect(entries).toHaveLength(STATIC_ROUTES.length + 15 + 81 + LIST_PAGES);
+    expect(entries).toHaveLength(267);
   });
 
   it("has an entry for every kind of page in src/app, apart from the pages for development", () => {
@@ -167,11 +176,11 @@ describe("sitemapEntries", () => {
   });
 
   it("still lists everything else when the course is not there", () => {
-    expect(sitemapEntries([])).toHaveLength(STATIC_ROUTES.length + 14 + LIST_PAGES);
+    expect(sitemapEntries([])).toHaveLength(STATIC_ROUTES.length + 15 + LIST_PAGES);
   });
 
   it("skips a unit id that is repeated", () => {
-    expect(sitemapEntries(["home-fj", "home-fj"])).toHaveLength(STATIC_ROUTES.length + 14 + 1 + LIST_PAGES);
+    expect(sitemapEntries(["home-fj", "home-fj"])).toHaveLength(STATIC_ROUTES.length + 15 + 1 + LIST_PAGES);
   });
 });
 

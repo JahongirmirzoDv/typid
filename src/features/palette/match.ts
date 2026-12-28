@@ -11,6 +11,8 @@ export interface Matchable {
   group?: string;
   /** Other words that should find it. */
   keywords?: string;
+  /** Shown only when something is typed that finds it, after all the others. For long lists of pages. */
+  quiet?: true;
 }
 
 /** Lower-case, with punctuation turned into single spaces. */
@@ -55,14 +57,14 @@ export function matchRank(query: string, item: Matchable): number | null {
   return null;
 }
 
-/** The items that match, best first. Equal matches keep the order they came in. */
+/** The items that match, best first, the quiet ones last. Equal matches keep the order they came in. */
 export function filterByQuery<T extends Matchable>(items: readonly T[], query: string): T[] {
-  if (normalize(query) === "") return [...items];
+  if (normalize(query) === "") return items.filter((item) => !item.quiet);
   const ranked: { item: T; rank: number; at: number }[] = [];
   items.forEach((item, at) => {
     const rank = matchRank(query, item);
     if (rank !== null) ranked.push({ item, rank, at });
   });
-  ranked.sort((a, b) => a.rank - b.rank || a.at - b.at);
+  ranked.sort((a, b) => Number(a.item.quiet ?? false) - Number(b.item.quiet ?? false) || a.rank - b.rank || a.at - b.at);
   return ranked.map((r) => r.item);
 }

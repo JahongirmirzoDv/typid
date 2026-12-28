@@ -97,7 +97,7 @@ describe("GuideIndex", () => {
     const [, list] = data as { name: string; itemListElement: { name: string; url: string }[] }[];
     expect(list.name).toBe(doc.querySelector("h1")?.textContent);
     const links = [...doc.querySelectorAll("ol a")];
-    expect(links).toHaveLength(14);
+    expect(links).toHaveLength(15);
     // Each entry of the list is a link on the page, with the same title and the same path.
     expect(list.itemListElement.map((item) => item.url)).toEqual(
       links.map((link) => `${SITE_URL}${link.getAttribute("href")}`),

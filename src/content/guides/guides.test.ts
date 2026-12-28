@@ -7,7 +7,7 @@ import { GUIDES, getGuide, guideNeighbours } from "./index";
 import { blockTexts, guideWordCount, plainText, readingMinutes, sectionId } from "./text";
 import type { Guide } from "./types";
 
-/** The fourteen topics, in reading order. */
+/** The fifteen topics, in reading order. */
 const SLUGS = [
   "posture",
   "home-row",
@@ -19,6 +19,7 @@ const SLUGS = [
   "relearning",
   "numbers-and-symbols",
   "typing-code",
+  "learn-vim",
   "scores",
   "layouts",
   "breaks",
@@ -26,7 +27,7 @@ const SLUGS = [
 ];
 
 /** Pages a "Try it now" button may open, besides the units of the course. */
-const PAGES = new Set(["/", "/learn/", "/recall/", "/recall/find/", "/practice/", "/settings/", "/chart/", "/stats/"]);
+const PAGES = new Set(["/", "/learn/", "/recall/", "/recall/find/", "/practice/", "/settings/", "/chart/", "/stats/", "/vim/"]);
 
 function allTexts(guide: Guide): string[] {
   const texts = [guide.title, guide.summary, guide.tryIt.label];
@@ -42,9 +43,9 @@ function body(guide: Guide): string {
 }
 
 describe("the guides", () => {
-  it("are the fourteen topics, in order", () => {
+  it("are the fifteen topics, in order", () => {
     expect(GUIDES.map((g) => g.slug)).toEqual(SLUGS);
-    expect(GUIDES).toHaveLength(14);
+    expect(GUIDES).toHaveLength(15);
   });
 
   it("have unique slugs that are safe in a URL", () => {
@@ -135,7 +136,7 @@ describe("getGuide", () => {
 describe("guideNeighbours", () => {
   it("has no previous guide at the start and no next guide at the end", () => {
     expect(guideNeighbours(SLUGS[0])).toEqual({ previous: null, next: GUIDES[1] });
-    expect(guideNeighbours(SLUGS[13])).toEqual({ previous: GUIDES[12], next: null });
+    expect(guideNeighbours(SLUGS[14])).toEqual({ previous: GUIDES[13], next: null });
   });
 
   it("gives the guides either side of one in the middle", () => {

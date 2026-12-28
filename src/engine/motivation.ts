@@ -8,7 +8,7 @@
  */
 
 /** The sections a run can come from. Matches `RunKind` in the store. */
-export type XpKind = "test" | "lesson" | "practice" | "recall" | "game";
+export type XpKind = "test" | "lesson" | "practice" | "recall" | "game" | "vim";
 
 /** XP earned per second of typing at full accuracy. */
 export const XP_PER_SECOND = 2;

@@ -213,6 +213,16 @@ describe("PrivacyPage on syncing", () => {
     expect(text).toContain("The key is made from your sync code, which is never sent.");
   });
 
+  it("says what the Vim course keeps, what of it is synced, and what is never saved", () => {
+    const here = items.find((item) => item.startsWith("IndexedDB"));
+    expect(here).toMatch(/what you know about each command and when it is due for review/);
+    expect(here).toMatch(/the slow habits .*, your best results, your first try at the edit of each day, and the stages you knew already/);
+    const holds = items.find((item) => item.startsWith("The copy holds your progress"));
+    expect(holds).toMatch(/finished units, commands, habits, best results, first tries and the stages you knew already, but not the place where you stopped/);
+    expect(items.find((item) => item.startsWith("Local storage"))).toMatch(/the place where you stopped in a unit of the Vim course/);
+    expect(text).toContain("The keys you press in the Vim box are not saved");
+  });
+
   it("names everything that is in a copy", () => {
     // Every table that is sent, in words. `kv` is the box of small things: the text last pasted into the test
     // (test.customText) and into practice (practice.ownText), practice choices, and assignments (teacher-assignments, assignment).

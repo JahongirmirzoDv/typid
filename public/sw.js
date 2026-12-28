@@ -3,7 +3,7 @@
  * and it is built so that a learner never gets a stale or a broken page.
  *
  * Written by hand and served as it stands. The only build step is
- * scripts/stamp-sw.mjs, which fills in the three lines marked "stamp" below
+ * scripts/stamp-sw.mjs, which fills in the four lines marked "stamp" below
  * after `next build`. The page's side lives in src/features/shell/Offline.tsx.
  *
  * WHAT HAPPENS TO A REQUEST
@@ -24,12 +24,17 @@
  *                          All of them or none, so the list is kept short.
  *   after the first visit  what that page loaded before there was a worker.
  *                          The page hands over the list (WARM).
- *   in the background      every other page, and every hashed script, style
- *                          and font (LATER). This starts once the first page
- *                          has handed over its list, and again at each page
- *                          load the network answers, until nothing is missing.
- *                          From then on the whole site opens offline.
- *   as the learner goes    whatever a page asks for: page data, books.
+ *   in the background      every other page but the units of the Vim course,
+ *                          and every hashed script, style and font (LATER).
+ *                          This starts once the first page has handed over its
+ *                          list, and again at each page load the network
+ *                          answers, until nothing is missing. From then on the
+ *                          site opens offline, those units apart. After an
+ *                          update the units the learner had opened come first.
+ *   as the learner goes    whatever a page asks for: page data, books. And
+ *                          each page they open, a unit of the Vim course too:
+ *                          moving by a link fetches the page data only, so
+ *                          Offline.tsx names the page (WARM).
  *
  * WHY A STORED PAGE CANNOT BREAK
  *
@@ -40,8 +45,8 @@
  *      names first, and the page only when it holds them all.
  *   2. Only complete, successful answers are stored (status 200, not a
  *      redirect), and never a page of HTML in the place of a script or style.
- *   3. There is one cache per build stamp. A new build never reads an old
- *      build's cache.
+ *   3. There is one cache per build stamp. A new build never takes a file from
+ *      an old build's cache.
  *
  * THE UPDATE PATH
  *
@@ -74,10 +79,11 @@
  *      way and the page finds B already waiting as it loads. In both cases
  *      the page sends B a SKIP_WAITING message. (For the second case B only
  *      agrees if that tab is the one open tab, and the page only asks if it
- *      is online and nobody is typing.) B activates, deletes typid-A, claims
- *      the tab, and the page reloads itself once. That load is answered by B
- *      from the network and stored in typid-B, and B starts to fetch the rest
- *      of the site into typid-B. Everything is B from here on.
+ *      is online and nobody is typing.) B activates, writes down which units
+ *      of the Vim course typid-A held, deletes typid-A, claims the tab, and
+ *      the page reloads itself once. That load is answered by B from the
+ *      network and stored in typid-B, and B starts to fetch those units and
+ *      the rest of the site into typid-B. Everything is B from here on.
  *
  *   If the learner does neither, B takes over when the last tab closes: the
  *   browser's own rule.
@@ -91,18 +97,24 @@
  *   only the home page.
  */
 
-// The next three "const" lines are rewritten by scripts/stamp-sw.mjs. Keep each on one line.
+// The next four "const" lines are rewritten by scripts/stamp-sw.mjs. Keep each on one line.
 // stamp: a fingerprint of the build. A new one means a new worker and a new cache.
 const BUILD = "dev";
 // stamp: site paths stored at install: the home page and the files it needs.
 const PRECACHE = ["/"];
-// stamp: site paths stored afterwards, in the background: every other page and hashed file.
+// stamp: site paths stored afterwards, in the background: the other pages, but for the Vim units, and every hashed file.
 const LATER = [];
+// stamp: site paths stored when a learner opens them, and fetched again after an update: the Vim units.
+const WHEN_OPENED = [];
 
 const PREFIX = "typid-";
 const CACHE = PREFIX + BUILD;
 const ORIGIN = self.location.origin;
 const HOME = ORIGIN + "/";
+// Where a cache keeps the list of the units opened before its build came, the newest last. No page has this address.
+const OPENED = ORIGIN + "/opened-before";
+// No more of them than this: all 89 would add a third to what every update fetches.
+const OPENED_MOST = 30;
 // A static host does not vary its answers, so stored copies match on URL alone.
 const BY_URL = { ignoreVary: true };
 
@@ -237,13 +249,34 @@ self.addEventListener("install", (event) => {
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
-      for (const name of await caches.keys()) {
-        if (name.startsWith(PREFIX) && name !== CACHE) await caches.delete(name);
-      }
+      const older = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
+      await noteOpened(older).catch(() => {});
+      for (const name of older) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
 });
+
+// The units the learner opened are in no list, so their addresses would be
+// lost with the older caches. Write them down here, and fill() fetches the
+// pages from this build. The pages themselves are not taken over: they name
+// the scripts of the old one.
+async function noteOpened(older) {
+  const opened = new Set();
+  for (const name of older) {
+    const cache = await caches.open(name);
+    // That build's own list first: it may not have fetched them all, and what it holds besides is newer.
+    for (const path of await openedBefore(cache)) opened.add(path);
+    for (const request of await cache.keys()) opened.add(new URL(request.url).pathname);
+  }
+  const units = [...opened].filter((path) => WHEN_OPENED.includes(path)).slice(-OPENED_MOST);
+  if (units.length) await (await caches.open(CACHE)).put(OPENED, new Response(JSON.stringify(units)));
+}
+
+async function openedBefore(cache) {
+  const list = await cache.match(OPENED);
+  return list ? list.json() : [];
+}
 
 // Messages from Offline.tsx.
 self.addEventListener("message", (event) => {
@@ -266,6 +299,7 @@ async function takeOver(ifAlone) {
 // A first-time visitor's page loaded before this worker existed, so nothing
 // it fetched went past us. The page sends its address and the list of what it
 // loaded; store whatever is not here yet, so that page works offline at once.
+// Later the same message, with no list, names a page the learner went to by a link.
 // The list also has the pages behind the links on screen, which Next's router
 // asked about. Those are stored like any page the worker fetches by itself:
 // with their files or not at all.
@@ -284,15 +318,17 @@ async function warm(page, urls) {
   );
 }
 
-// Stores the rest of the site: whatever is in LATER and not in the cache yet,
-// a few requests at a time so a page that is loading is not held up. Pages
-// are fetched past the browser's own cache, like the home page at install.
-// It gives up at the first request that fails outright, since that means the
-// connection has gone, and after a few answers that cannot be stored, since
-// then the host is serving something other than this build. What is left is
-// fetched at a later page load. (The browser may also stop the worker before
-// a long list is done. The same holds then: nothing stored is lost, and the
-// next run fetches the rest.)
+// Stores the rest of the site: the units opened before the last update, then
+// whatever is in LATER, each only if it is not in the cache yet. A few
+// requests at a time, so a page that is loading is not held up. Pages are
+// fetched past the browser's own cache, like the home page at install.
+// It gives up on LATER at the first request that fails outright, since that
+// means the connection has gone, and on either list after a few answers that
+// cannot be stored, since then the host is serving something other than this
+// build. One unit that fails stops nothing: the others and LATER still get
+// their turn. What is left is fetched at a later page load. (The browser may
+// also stop the worker before a long list is done. The same holds then:
+// nothing stored is lost, and the next run fetches the rest.)
 const AT_A_TIME = 4;
 const GIVE_UP_AFTER = 5;
 let filling = null;
@@ -310,8 +346,16 @@ function fill() {
 
 async function fetchTheRest() {
   const shelf = await openShelf();
-  const queue = LATER.map((path) => new URL(path, ORIGIN).href).filter((url) => !shelf.held.has(url));
+  const units = await openedBefore(shelf.cache);
+  await fetchAll(shelf, units.reverse(), GIVE_UP_AFTER);
+  await fetchAll(shelf, LATER, 1);
+}
+
+// `failures`: it gives up when this many requests have failed outright.
+async function fetchAll(shelf, paths, failures) {
+  const queue = paths.map((path) => new URL(path, ORIGIN).href).filter((url) => !shelf.held.has(url));
   let refused = 0;
+  let failed = 0;
   let going = true;
   const fetchInTurn = async () => {
     while (going && queue.length) {
@@ -321,7 +365,7 @@ async function fetchTheRest() {
         const kept = await (hashed ? keep(shelf, url, "cors", "default") : keep(shelf, url, "navigate", "reload"));
         if (!kept && ++refused >= GIVE_UP_AFTER) going = false;
       } catch {
-        going = false;
+        if (++failed >= failures) going = false;
       }
     }
   };
@@ -378,7 +422,7 @@ const NOT_SAVED = `<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Not saved yet &middot; Typid</title>
+<title>Not saved &middot; Typid</title>
 <style>
 :root { color-scheme: light dark; }
 body { max-width: 32rem; margin: 0 auto; padding: 20vh 1.5rem 0; font: 1.125rem/1.6 system-ui, sans-serif; }
@@ -388,7 +432,7 @@ h1 { font-size: 1.5rem; }
 <body>
 <main>
 <h1>You are offline</h1>
-<p>This page is not saved on this device yet. Connect to the internet and open it once.</p>
+<p>This page is not saved on this device. Connect to the internet and open it once.</p>
 <p><a href="/">Go to the typing test</a></p>
 </main>
 </body>

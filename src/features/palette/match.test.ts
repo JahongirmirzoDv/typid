@@ -74,4 +74,13 @@ describe("filterByQuery", () => {
     const themes = [item("Ember", "Theme"), item("Paper", "Theme"), item("Theme editor"), item("Ocean", "Theme")];
     expect(titles(filterByQuery(themes, "theme"))).toEqual(["Theme editor", "Ember", "Paper", "Ocean"]);
   });
+
+  it("keeps the quiet ones for when something is typed, and after all others", () => {
+    const quiet = { ...item("Start again"), quiet: true };
+    const all = [quiet, ...list];
+    expect(filterByQuery(all, "")).toEqual(list);
+    // "Start again" would come before "Test start" by rank.
+    expect(titles(filterByQuery(all, "sta"))).toEqual(["Stats", "Start", "Test start", "Restart", "Start again"]);
+    expect(titles(filterByQuery(all, "again"))).toEqual(["Start again"]);
+  });
 });

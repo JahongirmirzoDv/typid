@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { StructuredData } from "@/features/guides/StructuredData";
 import { courseLd } from "@/features/guides/jsonLd";
 import { CourseMap } from "@/features/learn/CourseMap";
+import { VimCourseCard } from "@/features/vim/hub/VimCard";
 
 /** The course's name and what it is. Search engines read both twice: in the page's tags and in the structured data. */
 const TITLE = "Learn to touch type";
@@ -18,6 +19,7 @@ export default function LearnPage() {
     <>
       <StructuredData data={courseLd({ name: TITLE, description: DESCRIPTION })} />
       <CourseMap />
+      <VimCourseCard />
     </>
   );
 }

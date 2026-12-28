@@ -8,6 +8,7 @@ import { eyesOnScreen } from "./eyes-on-screen";
 import { homeRow } from "./home-row";
 import { howToPractise } from "./how-to-practise";
 import { layouts } from "./layouts";
+import { learnVim } from "./learn-vim";
 import { numbersAndSymbols } from "./numbers-and-symbols";
 import { plateaus } from "./plateaus";
 import { posture } from "./posture";
@@ -34,6 +35,7 @@ export const GUIDES: readonly Guide[] = [
   relearning,
   numbersAndSymbols,
   typingCode,
+  learnVim,
   scores,
   layouts,
   breaks,

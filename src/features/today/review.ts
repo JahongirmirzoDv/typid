@@ -98,14 +98,6 @@ export function inReviews(layout: Layout, taught: ReadonlySet<string>, key: stri
 }
 
 /**
- * The last millisecond of the calendar day `now` falls in, in the device's
- * own time: the same days `localDay` in src/store/db.ts counts.
- */
-export function endOfDay(now: number): number {
-  return new Date(now).setHours(23, 59, 59, 999);
-}
-
-/**
  * The keys a session reviews, most overdue first: every key `inReviews` whose
  * review falls due by `until`. The page passes the end of the learner's day
  * (`endOfDay`), because reviews are spaced in days: a key answered at eight

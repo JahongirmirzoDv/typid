@@ -8,7 +8,7 @@
  */
 import type { StageId } from "@/content/curriculum/types";
 
-export type BadgeGroup = "speed" | "accuracy" | "streaks" | "time" | "course" | "memory" | "explore";
+export type BadgeGroup = "speed" | "accuracy" | "streaks" | "time" | "course" | "memory" | "explore" | "vim";
 
 /** What the app knows about a learner when it checks for badges. */
 export interface BadgeContext {
@@ -56,6 +56,16 @@ export interface BadgeContext {
    * only look at which games are here.)
    */
   bestScores: Readonly<Record<string, number>>;
+  /** Units of the Vim course finished, its stage checks included. They are never part of `unitsCompleted`. */
+  vimUnits: number;
+  /** Stage checks of the Vim course passed. */
+  vimChecks: number;
+  /** True when the check of every Vim stage that has one is passed. */
+  vimAllChecks: boolean;
+  /** Vim commands with every light they can earn. */
+  vimCommands: number;
+  /** True once the Vim exam is passed. */
+  vimExam: boolean;
 }
 
 export interface Badge {
@@ -90,6 +100,11 @@ export const EMPTY_CONTEXT: BadgeContext = {
   practiceRuns: 0,
   gamesPlayed: 0,
   bestScores: {},
+  vimUnits: 0,
+  vimChecks: 0,
+  vimAllChecks: false,
+  vimCommands: 0,
+  vimExam: false,
 };
 
 /** How many games the site has; the "every game" badge needs a score in each. */
@@ -98,6 +113,8 @@ export const GAME_COUNT = 5;
 export const CHAR_COUNT = 94;
 export const HOME_KEY_COUNT = 8;
 export const LETTER_COUNT = 26;
+/** Vim commands to learn for the "Fluent in Vim" badge. */
+export const VIM_COMMANDS = 25;
 /** A test must last at least this long to count for speed and accuracy badges. */
 export const BADGE_TEST_MIN_SECONDS = 15;
 /** Tests in the accuracy run must be above this accuracy. */
@@ -112,6 +129,7 @@ export const BADGE_GROUPS: readonly { id: BadgeGroup; title: string; about: stri
   { id: "course", title: "Course", about: "Stages you have completed." },
   { id: "memory", title: "Memory", about: "Keys you know by heart: all three lights lit." },
   { id: "explore", title: "Games and exploring", about: "Trying everything the site has." },
+  { id: "vim", title: "Vim", about: "What you have done in the Vim course." },
 ];
 
 const speed = (wpm: number, title: string): Badge => ({
@@ -295,6 +313,42 @@ export const BADGES: readonly Badge[] = [
     group: "explore",
     test: (c) =>
       c.testsTaken >= 1 && c.lessonsCompleted >= 1 && c.practiceRuns >= 1 && c.recallRounds >= 1 && c.gamesPlayed >= 1,
+  },
+
+  {
+    id: "vim-first-unit",
+    title: "Hello, Vim",
+    description: "Finish your first Vim unit.",
+    group: "vim",
+    test: (c) => c.vimUnits >= 1,
+  },
+  {
+    id: "vim-first-check",
+    title: "No help needed",
+    description: "Pass your first stage check in the Vim course.",
+    group: "vim",
+    test: (c) => c.vimChecks >= 1,
+  },
+  {
+    id: "vim-commands-25",
+    title: "Fluent in Vim",
+    description: `Learn ${VIM_COMMANDS} Vim commands: light every light they have.`,
+    group: "vim",
+    test: (c) => c.vimCommands >= VIM_COMMANDS,
+  },
+  {
+    id: "vim-all-checks",
+    title: "Check, check, check",
+    description: "Pass all 13 stage checks of the Vim course.",
+    group: "vim",
+    test: (c) => c.vimAllChecks,
+  },
+  {
+    id: "vim-exam",
+    title: "Vim graduate",
+    description: "Pass the Vim exam.",
+    group: "vim",
+    test: (c) => c.vimExam,
   },
 ];
 

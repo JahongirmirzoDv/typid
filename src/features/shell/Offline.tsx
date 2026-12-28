@@ -1,7 +1,8 @@
 "use client";
 
 import { RefreshCw, WifiOff } from "lucide-react";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { usePathname } from "next/navigation";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useUi } from "@/store/ui";
 import { Button, toast } from "@/ui";
 import { ASK_MS, CACHE_PREFIX, MESSAGE, WORKER_URL, warmUrls, whenControlChanges, whenWaiting } from "./offlineRules";
@@ -188,6 +189,22 @@ function followWorker(offerUpdate: (apply: () => void) => void): () => void {
 }
 
 /**
+ * Moving to a page by a link fetches its data and not its HTML, which is what a
+ * reload asks for. So name each page the learner goes to, and the worker stores
+ * it if it is not there yet. The page the visit began with needs no such help.
+ */
+function useKeepOpenedPages(): void {
+  const path = usePathname();
+  const told = useRef(path);
+  useEffect(() => {
+    if (told.current === path) return;
+    told.current = path;
+    if (process.env.NODE_ENV !== "production" || !("serviceWorker" in navigator)) return;
+    navigator.serviceWorker.controller?.postMessage({ type: MESSAGE.warm, page: window.location.href, urls: [] });
+  }, [path]);
+}
+
+/**
  * Offline support for the whole site. Render once in the root layout, as a
  * direct child of <body>, after <Footer />.
  *
@@ -199,6 +216,7 @@ function followWorker(offerUpdate: (apply: () => void) => void): () => void {
 export function OfflineSupport() {
   const online = useOnline();
   const [applyUpdate, setApplyUpdate] = useState<(() => void) | null>(null);
+  useKeepOpenedPages();
 
   useEffect(() => {
     if (!("serviceWorker" in navigator)) return;

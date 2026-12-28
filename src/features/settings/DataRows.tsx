@@ -8,12 +8,13 @@ import { downloadBackup, eraseEverything, parseBackup, restoreBackup, type Backu
 import { localDay, recentResults, requestPersistence } from "@/store/db";
 import { PROBLEMS, SYNC_ABOUT, SYNC_IS_OFF } from "@/features/sync/messages";
 import { useSyncStatus } from "@/features/sync/status";
+import { forgetVimPlaces } from "@/features/vim/place";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { endedElsewhere, onSyncSwitch, readSync } from "@/store/syncState";
 import { Button, Dialog, toast } from "@/ui";
 import { resultsFileName, resultsToCsv } from "./csv";
-import { backupNudge, forgetSavedPlaces, formatDay, summarizeBackup } from "./data";
+import { backupHolds, backupNudge, forgetSavedPlaces, formatDay, plural, summarizeBackup } from "./data";
 import { Row } from "./rows";
 
 // Loaded as its own chunk, when this page is opened: it brings the code for syncing along, and every page
@@ -113,8 +114,6 @@ function saveFile(name: string, text: string, type: string): void {
   URL.revokeObjectURL(url);
 }
 
-const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en")} ${n === 1 ? one : many}`;
-
 /**
  * For after an erase or a restore, so nothing of the learner who was here
  * before stays on screen or resumes: no half-done lesson reopens in the
@@ -126,6 +125,7 @@ async function showStoredData(): Promise<void> {
   } catch {
     // Session storage is switched off, so no place was saved.
   }
+  forgetVimPlaces();
   await loadToday(Date.now());
 }
 
@@ -135,9 +135,10 @@ function StorageNote() {
   const lastBackupAt = useProgress((s) => s.lastBackupAt);
   const firstSeenAt = useProgress((s) => s.firstSeenAt);
   const lessons = useProgress((s) => s.lessons);
+  const units = useProgress((s) => s.units);
   // Read once when the row appears; a reminder does not need to tick.
   const [now] = useState(() => Date.now());
-  const nudge = ready ? backupNudge({ lastBackupAt, firstSeenAt, lessons, now }) : null;
+  const nudge = ready ? backupNudge({ lastBackupAt, firstSeenAt, lessons, units, now }) : null;
 
   return (
     <div className="max-w-2xl space-y-3 text-sm text-sub">
@@ -317,12 +318,7 @@ export function DataRows() {
             <div className="space-y-3 text-sm text-sub">
               <p>
                 {summary.madeAt === null ? "This backup" : `This backup, made on ${formatDay(summary.madeAt)},`} holds{" "}
-                <span className="text-text">
-                  {summary.hasSettings ? "your settings, " : ""}
-                  {plural(summary.lessons, "finished lesson", "finished lessons")} and{" "}
-                  {plural(summary.results, "result", "results")}
-                </span>
-                .
+                <span className="text-text">{backupHolds(summary)}</span>.
               </p>
               <p>
                 Restoring it replaces everything saved in this browser now: your settings, your course progress, points

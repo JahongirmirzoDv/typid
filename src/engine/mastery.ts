@@ -122,7 +122,11 @@ export function isUnhinted(level: HintLevel): boolean {
   return level >= 2;
 }
 
-function countDay(light: StreakLight, success: boolean, day: string, daysNeeded: number): StreakLight {
+/**
+ * One answer for a light that is earned on separate days. Right counts once per
+ * `day`, and `daysNeeded` counted days light it; a miss starts again and turns it off.
+ */
+export function countDay(light: StreakLight, success: boolean, day: string, daysNeeded: number): StreakLight {
   if (!success) return { streak: 0, lastDay: light.lastDay, lit: false };
   // One count per calendar day, even when a miss came between two successes.
   if (light.lastDay === day) return light;

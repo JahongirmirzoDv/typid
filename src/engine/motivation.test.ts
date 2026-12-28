@@ -53,6 +53,12 @@ describe("xpForRun", () => {
     expect(run({ kind: "game" })).toBe(120);
   });
 
+  it("gives Vim the same points for its time as any practice", () => {
+    // 60 s × 2 = 120; nine of ten tasks done: (90 − 70) / 27 = 0.7407 → 120 × 0.7407 = 88.9
+    expect(run({ kind: "vim" })).toBe(120);
+    expect(run({ kind: "vim", accuracy: 90 })).toBe(89);
+  });
+
   it("halves the XP of a failed run", () => {
     // 120 × 0.5 = 60
     expect(run({ failed: true })).toBe(60);

@@ -3,8 +3,10 @@
  * optional time zone so tests do not depend on where they run.
  */
 import { unitMeta } from "@/content/curriculum";
+import { vimUnit } from "@/content/vim/units";
 import { gameBySlug } from "@/features/games/catalog";
 import { getExercise } from "@/features/recall/exercises";
+import { vimModeOfRun } from "@/features/vim/practice/catalog";
 import type { RunKind } from "@/store/db";
 import { dayNumber } from "./days";
 
@@ -77,6 +79,7 @@ const KIND_LABEL: Readonly<Record<RunKind, string>> = {
   practice: "Practice",
   recall: "Recall",
   game: "Game",
+  vim: "Vim",
 };
 
 export function kindLabel(kind: RunKind): string {
@@ -109,12 +112,18 @@ function recallLabel(mode: string): string {
   return inPart ? `${name}, in part` : name;
 }
 
+/** A Vim unit reads as its title, a round of practice as "Vim practice: Target hop". */
+function vimLabel(mode: string): string {
+  const practice = vimModeOfRun(mode);
+  return practice ? `Vim practice: ${practice.name}` : (vimUnit(mode)?.title ?? mode);
+}
+
 /**
  * A stored mode id as it reads on the page: "time-30" becomes "time 30",
  * "practice-slow-pairs" becomes "slow pairs", a lesson is named by its unit
- * and step ("F and J, step 10"), a game by its title ("Word Rain") and a
- * recall round by its exercise ("Find the key"). The id of a unit, game or
- * exercise that no longer exists stays as it is.
+ * and step ("F and J, step 10"), a game by its title ("Word Rain"), a recall
+ * round by its exercise ("Find the key") and Vim by its unit or its kind of
+ * practice. The id of something that no longer exists stays as it is.
  */
 export function modeLabel(kind: RunKind, mode: string): string {
   if (kind === "test") return mode.replace("-", " ");
@@ -122,6 +131,7 @@ export function modeLabel(kind: RunKind, mode: string): string {
   if (kind === "lesson") return lessonLabel(mode);
   if (kind === "game") return gameBySlug(mode)?.title ?? mode;
   if (kind === "recall") return recallLabel(mode);
+  if (kind === "vim") return vimLabel(mode);
   return mode;
 }
 
