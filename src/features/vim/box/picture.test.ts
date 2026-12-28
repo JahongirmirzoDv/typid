@@ -35,6 +35,13 @@ describe("rowsOf", () => {
     expect(show(goal)[0]).toBe("one {change:two}");
   });
 
+  it("draws a space that is too many as a dot", () => {
+    expect(show({ lines: ["a  b ", "c"], spaces: [{ line: 0, col: 2, n: 1, at: "middle" }, { line: 0, col: 4, n: 1, at: "end" }] })).toEqual(["a {space:·}b{space:·}", "c"]);
+    // Under the cursor too. A space that is missing has nothing to draw.
+    expect(show({ lines: ["a "], cursor: { line: 0, col: 1, shape: "block" }, spaces: [{ line: 0, col: 1, n: 1, at: "end" }] })).toEqual(["a{block space:·}"]);
+    expect(show({ lines: ["ab"], spaces: [{ line: 0, col: 1, n: -1, at: "middle" }] })).toEqual(["ab"]);
+  });
+
   it("shows where something must go away between two characters", () => {
     const at = (col: number) => show({ compared: [{ text: "one two", isNew: false, gone: 0, ranges: [[col, col]] as const }] })[0];
     expect(at(4)).toBe("one {gap:t}wo");

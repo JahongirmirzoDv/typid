@@ -308,7 +308,7 @@ function startWorker(options: WorkerOptions = {}) {
   const source = stampWorker(WORKER_SOURCE, build, options.precache ?? ["/"], options.later ?? [], options.whenOpened ?? []);
 
   /** What the host answers, by path: like a static host, it ignores the query. Anything else is a 404. */
-  const site = new Map<string, () => Response>();
+  const site = new Map<string, () => Response | Promise<Response>>();
   const fetched: Fetched[] = [];
   const state = { online: true };
 
@@ -340,8 +340,9 @@ function startWorker(options: WorkerOptions = {}) {
         async match(key: string) {
           return store.get(String(key))?.clone();
         },
-        // Like the real one: a new copy goes to the end of the list.
+        // Like the real one: it takes a moment, and a new copy goes to the end of the list.
         async put(key: string, response: Response) {
+          await new Promise((done) => setImmediate(done));
           store.delete(String(key));
           store.set(String(key), response);
         },
@@ -864,6 +865,23 @@ describe("public/sw.js", () => {
       expect(w.fetched).toHaveLength(before + 1);
     });
 
+    it("fetches all the others when the request for one of them always fails", async () => {
+      const old = deploy("b1");
+      await old.install();
+      // More than are asked for at the same time.
+      const opened = UNITS.slice(0, 12);
+      for (const path of opened) await old.visit(path);
+
+      const w = await update("b2", old);
+      // The newest: the first one to be asked for.
+      w.site.set(url(opened[11]), () => {
+        throw new TypeError("Failed to fetch");
+      });
+      await w.visit("/");
+      expect(unitsIn(w).sort()).toEqual(opened.slice(0, 11).map(url).sort());
+      expect(w.cached()).toContain(url("/learn/"));
+    });
+
     it("stops asking when the connection is gone, and has them all at the next page load", async () => {
       const old = deploy("b1");
       await old.install();
@@ -915,6 +933,72 @@ describe("public/sw.js", () => {
       const third = await update("b3", second);
       await third.visit("/");
       expect(unitsIn(third).sort()).toEqual(UNITS.slice(8, 38).map(url).sort());
+    });
+
+    /** 30 units were opened, an update came, and all of them are here again. */
+    async function thirtyAndAnUpdate() {
+      const old = deploy("b1");
+      await old.install();
+      for (const path of UNITS.slice(0, 30)) await old.visit(path);
+      const w = await update("b2", old);
+      await w.visit("/");
+      expect(unitsIn(w)).toHaveLength(30);
+      return w;
+    }
+    const AGAIN: [string, (w: ReturnType<typeof startWorker>, path: string) => Promise<unknown>][] = [
+      ["by its address", (w, path) => w.visit(path)],
+      ["by a link", (w, path) => w.message({ type: MESSAGE.warm, page: `${url(path)}#step-2`, urls: [] })],
+      [
+        "without a connection",
+        async (w, path) => {
+          w.state.online = false;
+          expect((await w.visit(path)).response!.status).toBe(200);
+          w.state.online = true;
+        },
+      ],
+    ];
+
+    it.each(AGAIN)("counts a unit that is opened again %s as the one opened last", async (_, open) => {
+      const second = await thirtyAndAnUpdate();
+      // One more than there is room for. The first unit is the one in use, so the second one has to go.
+      await second.visit(UNITS[30]);
+      await open(second, UNITS[0]);
+
+      const third = await update("b3", second);
+      await third.visit("/");
+      expect(unitsIn(third).sort()).toEqual([UNITS[0], ...UNITS.slice(2, 31)].map(url).sort());
+      expect(unitsIn(third)[0]).toBe(url(UNITS[0]));
+    });
+
+    it("counts every one of several that are opened at the same moment", async () => {
+      const old = deploy("b1");
+      await old.install();
+      // A browser that opens its tabs again.
+      await Promise.all(UNITS.slice(0, 6).map((path) => old.visit(path)));
+      const list = old.stores.get(old.cacheName)!.get(url("/opened-before"))!;
+      expect(((await list.clone().json()) as string[]).sort()).toEqual(UNITS.slice(0, 6).sort());
+    });
+
+    it("asks for a unit once when it is opened, however long it takes to store it", async () => {
+      const w = deploy("b1");
+      await w.install();
+      const answer = w.site.get(url("/vim/vim-unit-3/"))!;
+      // As with a real connection, the list has the unit before its page is here.
+      w.site.set(url("/vim/vim-unit-3/"), async () => {
+        while (!w.cached().includes(url("/opened-before"))) await new Promise((done) => setImmediate(done));
+        return answer();
+      });
+      await w.visit("/vim/vim-unit-3/");
+      expect(w.fetched.filter((f) => f.url === url("/vim/vim-unit-3/"))).toHaveLength(1);
+    });
+
+    it("finds the opened ones also in the cache of a worker that kept no list", async () => {
+      // The worker from before the course stores the units that the new pages ask it for, until it is replaced.
+      const old = startWorker({ build: "b0" });
+      for (const n of [2, 9]) old.seedCache(old.cacheName, url(`/vim/vim-unit-${n}/`), "a page");
+      const w = await update("b1", old);
+      await w.visit("/");
+      expect(unitsIn(w).sort()).toEqual([url("/vim/vim-unit-2/"), url("/vim/vim-unit-9/")]);
     });
 
     it("keeps as many as the privacy page says", () => {

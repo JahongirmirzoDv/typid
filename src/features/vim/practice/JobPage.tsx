@@ -4,7 +4,9 @@ import { Check } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { jobs } from "@/content/vim/jobs";
 import type { VimJob } from "@/content/vim/types";
+import { JobRun } from "../learn/jobRun";
 import { JobView } from "../learn/JobView";
+import { readJobPlace } from "../place";
 import type { VimNotes } from "../store";
 import { keysText } from "./summary";
 import { useRecorder } from "./useRecorder";
@@ -27,11 +29,18 @@ function Jobs({ notes, left, onOpen }: { notes: VimNotes; left: VimJob | null; o
   // The button that led back here is gone. The focus goes to the job and not to its button, which an Enter that is still down would press.
   const back = useRef<HTMLLIElement>(null);
   useEffect(() => back.current?.focus({ preventScroll: true }), []);
+  /** Of the jobs that were left before their end: the notes that are still to do. */
+  const [open] = useState(() =>
+    jobs.map((job) => {
+      const place = readJobPlace(job.id, job.notes.length);
+      return place && new JobRun(job, place).ticked.filter((is) => !is).length;
+    }),
+  );
   return (
     <section aria-label="Jobs" className="flex flex-col gap-5">
       <p className="text-text">Pick a text. You get a list of things to change in it, in any order you like.</p>
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-        {jobs.map((job) => {
+        {jobs.map((job, i) => {
           const best = notes.bests[job.id];
           return (
             <li key={job.id} ref={job === left ? back : undefined} tabIndex={job === left ? -1 : undefined} className="rounded-theme">
@@ -45,11 +54,17 @@ function Jobs({ notes, left, onOpen }: { notes: VimNotes; left: VimJob | null; o
                   {job.notes.length} things to change{job.language === "text" ? "" : `, in ${NAMES[job.language] ?? job.language}`}
                 </span>
                 <span className="flex min-h-5 items-center gap-1.5 text-sm text-sub">
-                  {best && (
-                    <>
-                      <Check aria-hidden className="size-4 text-success" />
-                      Done. Your best: {keysText(best.keys)}
-                    </>
+                  {open[i] !== null ? (
+                    <span className="text-main">
+                      Go on: {open[i]} of {job.notes.length} to go
+                    </span>
+                  ) : (
+                    best && (
+                      <>
+                        <Check aria-hidden className={`size-4 ${best.helped ? "" : "text-success"}`} />
+                        {best.helped ? "Done, with help" : `Done. Your best: ${keysText(best.keys)}`}
+                      </>
+                    )
                   )}
                 </span>
               </button>

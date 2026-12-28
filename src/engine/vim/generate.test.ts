@@ -6,7 +6,7 @@ import { VIM_SKILLS } from "@/content/vim/skills";
 import type { VimTask } from "@/content/vim/types";
 import { VIM_UNITS } from "@/content/vim/units";
 import { createRng } from "@/engine/rng";
-import { findHabits } from "./coach";
+import { betterWay, findHabits } from "./coach";
 import { isSaid, makeEdit, makeHop, makePredict, makeSay, makeSlow } from "./generate";
 import type { SayItem } from "./generate.types";
 import { createVim, parseKeys, parseMarked, run, type VimEvent } from "./index";
@@ -383,6 +383,8 @@ describe("makeSlow", () => {
     if (!/^(?:steps|many-words|select)/.test(item.habit)) expect(task.skills.some((id) => vimHabit(item.habit)!.skills.includes(id)), where).toBe(true);
     const shown = (keys: string) => findHabits(startTask(task), parseKeys(keys), met).map((h) => h.id);
     if (item.habit !== "undo-too-far") expect(shown(slow), where).toContain(item.habit);
+    // What it says about the short way is about the keys of the short way.
+    expect(task.why, where).toBe(betterWay(item.habit, skillsUsed(run(startTask(task), task.best).events), met) ?? undefined);
     expect(shown(task.best), where).not.toContain(item.habit);
     expect(cost(task, slow) - cost(task, task.best), where).toBeGreaterThanOrEqual(["arrow-keys", "back-then-word"].includes(item.habit) ? 0 : 1);
     return item;

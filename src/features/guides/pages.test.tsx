@@ -216,11 +216,11 @@ describe("PrivacyPage on syncing", () => {
   it("says what the Vim course keeps, what of it is synced, and what is never saved", () => {
     const here = items.find((item) => item.startsWith("IndexedDB"));
     expect(here).toMatch(/what you know about each command and when it is due for review/);
-    expect(here).toMatch(/the slow habits .*, your best results, your first try at the edit of each day, and the stages you knew already/);
+    expect(here).toMatch(/the slow habits .*, your best results, how you first finished the edit of each day, whether you looked at the keys for these, and the stages you knew already/);
     const holds = items.find((item) => item.startsWith("The copy holds your progress"));
-    expect(holds).toMatch(/finished units, commands, habits, best results, first tries and the stages you knew already, but not the place where you stopped/);
-    expect(items.find((item) => item.startsWith("Local storage"))).toMatch(/the place where you stopped in a unit of the Vim course/);
-    expect(text).toContain("The keys you press in the Vim box are not saved");
+    expect(holds).toMatch(/finished units, commands, habits, best results, how you first finished the edit of each day, and the stages you knew already, but not the place where you stopped in a unit, or a text or a round that you have not finished/);
+    expect(items.find((item) => item.startsWith("Local storage"))).toMatch(/the place where you stopped in a unit of the Vim course, a text of the Vim course that you began to work on, as you left it, a round of Vim practice until its result is saved/);
+    expect(text).toContain("The keys you press in the Vim box are not saved, only how many there were.");
   });
 
   it("names everything that is in a copy", () => {

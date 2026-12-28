@@ -19,8 +19,11 @@ export interface Comparison {
 /** Past this many pairs of lines they are only paired in order. */
 const MAX_PAIRS = 2_500;
 
-/** For each item of `a`, its partner in `b` or -1, so that the sum of `worth` is the highest. Partners never cross. */
-function align<T>(a: readonly T[], b: readonly T[], worth: (x: T, y: T) => number): number[] {
+/**
+ * For each item of `a`, its partner in `b` or -1, so that the sum of `worth` is the highest. Partners never cross. Of two
+ * that changed places only one can have its partner: `mover` is the item of `a` that goes without.
+ */
+function align<T>(a: readonly T[], b: readonly T[], worth: (x: T, y: T) => number, mover = -1): number[] {
   const best = Array.from({ length: a.length + 1 }, () => new Float64Array(b.length + 1));
   for (let i = a.length - 1; i >= 0; i--) {
     for (let j = b.length - 1; j >= 0; j--) {
@@ -32,7 +35,7 @@ function align<T>(a: readonly T[], b: readonly T[], worth: (x: T, y: T) => numbe
   for (let i = 0, j = 0; i < a.length && j < b.length; ) {
     const pair = worth(a[i], b[j]);
     if (pair > 0 && best[i][j] === pair + best[i + 1][j + 1]) partner[i++] = j++;
-    else if (best[i][j] === best[i + 1][j]) i++;
+    else if (best[i][j] === best[i + 1][j] && !(mover > i && mover < a.length && best[i][j] === best[i][j + 1])) i++;
     else j++;
   }
   return partner;
@@ -80,7 +83,8 @@ function rangesOf(goal: string, now: string): [number, number][] {
   return ranges;
 }
 
-export function compareTexts(goal: readonly string[], now: readonly string[]): Comparison {
+/** `at`: the line of the goal with the cursor. When two lines changed places, it is the one that was moved. */
+export function compareTexts(goal: readonly string[], now: readonly string[], at = -1): Comparison {
   let start = 0;
   while (start < goal.length && start < now.length && goal[start] === now[start]) start++;
   let end = 0;
@@ -88,7 +92,7 @@ export function compareTexts(goal: readonly string[], now: readonly string[]): C
 
   const a = goal.slice(start, goal.length - end);
   const b = now.slice(start, now.length - end);
-  const partner = a.length * b.length > MAX_PAIRS ? a.map((_, i) => (i < b.length ? i : -1)) : align(a, b, likeness);
+  const partner = a.length * b.length > MAX_PAIRS ? a.map((_, i) => (i < b.length ? i : -1)) : align(a, b, likeness, at - start);
 
   let next = 0;
   const middle = a.map((text, i): GoalLine => {
@@ -107,4 +111,47 @@ export function compareTexts(goal: readonly string[], now: readonly string[]): C
     goneAtEnd: after.length > 0 ? 0 : left,
     same: a.length === 0 && b.length === 0,
   };
+}
+
+/** A place with spaces too many or too few. */
+export interface SpaceGap {
+  line: number;
+  /** Of the first space that is too many, or of the character that needs one before it. */
+  col: number;
+  /** How many are too many. Below 0, how many are missing. */
+  n: number;
+  at: "start" | "middle" | "end";
+}
+
+/** A line without its spaces, and how many stand before each of the other characters and at the end. */
+function withoutSpaces(line: string) {
+  let rest = "";
+  const spaces = [0];
+  /** Where each run of spaces ends. */
+  const ends: number[] = [];
+  const chars = [...line];
+  chars.forEach((ch, col) => {
+    if (ch === " ") return void spaces[spaces.length - 1]++;
+    rest += ch;
+    ends.push(col);
+    spaces.push(0);
+  });
+  return { rest, spaces, ends: [...ends, chars.length] };
+}
+
+/** The places where spaces are wrong, when nothing but spaces is. Null when more differs. */
+export function spacesApart(goal: readonly string[], now: readonly string[]): SpaceGap[] | null {
+  if (goal.length !== now.length) return null;
+  const gaps: SpaceGap[] = [];
+  for (const [line, text] of now.entries()) {
+    if (text === goal[line]) continue;
+    const wanted = withoutSpaces(goal[line]);
+    const { rest, spaces, ends } = withoutSpaces(text);
+    if (rest !== wanted.rest) return null;
+    spaces.forEach((had, i) => {
+      const n = had - wanted.spaces[i];
+      if (n !== 0) gaps.push({ line, col: ends[i] - Math.max(0, n), n, at: i === spaces.length - 1 ? "end" : i === 0 ? "start" : "middle" });
+    });
+  }
+  return gaps;
 }

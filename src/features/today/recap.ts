@@ -12,12 +12,12 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 
 /**
  * How many keys will be waiting in tomorrow's session: everything due by the
- * end of tomorrow, in the learner's own calendar (`offsetMinutes` is
- * `-new Date().getTimezoneOffset()`). Keys missed today are among them.
+ * end of tomorrow, in the learner's own calendar (`dayOf` is `localDay`; left
+ * out, days are UTC days). Keys missed today are among them.
  */
-export function dueByTomorrow(list: readonly KeyKnowledge[], now: number, offsetMinutes = 0): number {
-  const today = dayKey(now, offsetMinutes);
-  return list.filter((k) => dayDiff(today, dayKey(k.review.due, offsetMinutes)) <= 1).length;
+export function dueByTomorrow(list: readonly KeyKnowledge[], now: number, dayOf: (at: number) => string = (at) => dayKey(at)): number {
+  const today = dayOf(now);
+  return list.filter((k) => dayDiff(today, dayOf(k.review.due)) <= 1).length;
 }
 
 export interface RecapInput {

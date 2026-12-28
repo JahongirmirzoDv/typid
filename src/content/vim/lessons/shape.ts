@@ -39,7 +39,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -146,7 +146,7 @@ export const lessons: VimLessons = {
           goal: "Please turn off the light when you leave.",
           best: "rl",
           skills: ["replace-char"],
-          why: "~ changes only the size of a letter. For another letter there is r.",
+          why: "~ changes only the size of a letter. To put another letter there, use r.",
         },
         {
           say: "The sign on the door shouts. Write the text between the quotes in small letters.",
@@ -275,7 +275,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {

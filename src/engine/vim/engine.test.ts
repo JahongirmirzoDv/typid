@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createVim, formatMarked, press, run, type CommandEvent, type VimState } from "./index";
+import { workOf } from "./testTime";
 
 /** The golden files hold what the text becomes. Here is the rest of the contract in types.ts. */
 const after = (text: string, keys: string): VimState => run(createVim(text), keys).state;
@@ -12,9 +13,8 @@ describe("nothing goes on for ever", () => {
   /** The best of three tries: a busy machine makes one slow, a slow engine all of them. */
   const timed = (text: string, keys: string) => {
     const tries = [1, 2, 3].map(() => {
-      const begun = performance.now();
-      const { state } = run(createVim(text), keys);
-      return { state, took: performance.now() - begun };
+      const { result, ms } = workOf(() => run(createVim(text), keys));
+      return { state: result.state, took: ms };
     });
     return tries.reduce((best, t) => (t.took < best.took ? t : best));
   };

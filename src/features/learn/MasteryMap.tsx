@@ -225,7 +225,7 @@ export function MasteryMap({ compact = false, version }: { compact?: boolean; ve
   // Read once: the map does not need to tick.
   const [clock] = useState(() => {
     const now = Date.now();
-    return { now, today: localDay(now), offsetMinutes: -new Date(now).getTimezoneOffset() };
+    return { now, today: localDay(now), dayOf: localDay };
   });
 
   const layout = getLayout(layoutId);

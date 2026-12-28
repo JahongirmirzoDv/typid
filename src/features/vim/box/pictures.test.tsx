@@ -94,6 +94,28 @@ describe("VimPlayer", () => {
     expect(onEnd).toHaveBeenCalledTimes(1);
   });
 
+  it("moves the page once, when its sentence would play out of sight", () => {
+    const scrolled = vi.fn();
+    vi.stubGlobal("scrollBy", scrolled);
+    vi.stubGlobal("innerHeight", 800);
+    // The player begins at 300. Its sentence ends at 900, and its buttons at 960.
+    const rects = vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
+      const [top, bottom] = this.matches("[data-see]") ? [840, 900] : this.matches(".vb") ? [300, 780] : this.matches(".vb-status") ? [700, 780] : this.matches(".vb-block") ? [320, 340] : [300, 960];
+      return { top, bottom, height: bottom - top } as DOMRect;
+    });
+    show(<VimPlayer start="▮abc" beats={BEATS} autoPlay />);
+    // 960 + 16 - 800 = 176 shows the buttons too: no title stands over it.
+    expect(scrolled.mock.calls).toEqual([[0, 176]]);
+    for (let i = 0; i < 40; i++) act(() => void vi.advanceTimersByTime(500));
+    expect(scrolled).toHaveBeenCalledTimes(1);
+    rects.mockRestore();
+  });
+
+  it("draws a long text smaller, as the box does", () => {
+    show(<VimPlayer start={Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n")} beats={BEATS} />);
+    expect(host.querySelector<HTMLElement>(".vb")!.dataset.small).toBe("alone");
+  });
+
   it("waits to be asked, and pauses", () => {
     show(<VimPlayer start="▮abc" beats={BEATS} />);
     act(() => void vi.advanceTimersByTime(5000));

@@ -477,10 +477,10 @@ export const pool: VimPool = {
     },
     {
       id: "move-count-words-back",
-      say: "There are ten eggs, not six. Go back and change it.",
-      start: "Sasha says we have six eggs for the cake and a so▮up",
+      say: "There are ten eggs, not six. Go seven words back and change it.",
+      start: "Sasha says we have six eggs for the cake and a ▮soup",
       goal: "Sasha says we have ten eggs for the cake and a soup",
-      best: "8bciwten<Esc>",
+      best: "7bciwten<Esc>",
       skills: ["count-move", "change-word"],
     },
     {
@@ -855,7 +855,7 @@ export const pool: VimPool = {
       text: "sun▮flower field",
       choices: ["To the start of the next word", "To the start of the same word", "To the end of the same word"],
       answer: 0,
-      why: "w always goes on. Back to the start of the same word goes b.",
+      why: "w always goes on. b takes you back to the start of the same word.",
       skills: ["word-forward"],
       runs: { keys: "w", gives: "sunflower ▮field" },
     },

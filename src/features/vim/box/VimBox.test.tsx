@@ -62,7 +62,8 @@ function press(key: VimKey, more: KeyboardEventInit = {}, target: EventTarget = 
   });
   if (down.defaultPrevented) return true;
   const inputType = key === "<BS>" ? "deleteContentBackward" : key === "<CR>" ? "insertLineBreak" : [...key].length === 1 ? "insertText" : null;
-  if (!inputType || chord || target !== field()) return false;
+  // A browser types into what has the focus after the keydown, which may have moved it.
+  if (!inputType || chord || more.ctrlKey || document.activeElement !== field()) return false;
   const input = new InputEvent("beforeinput", { inputType, data: inputType === "insertText" ? key : null, bubbles: true, cancelable: true });
   act(() => {
     field().dispatchEvent(input);
@@ -179,6 +180,8 @@ describe("doing a task", () => {
     box({ task: task({ start: "▮aab", before: "x", goal: "aab", best: ":q!<CR>", quit: "unsaved" }) });
     type(":wq<CR>");
     expect(says()).toBe("This time, leave without saving. Here is your text again.");
+    type(":w<CR>:q!<CR>");
+    expect(says()).toBe("This time, leave without saving. Here is your text again.");
   });
 
   it("puts what Vim says in plain words, with Vim's own beside it", () => {
@@ -204,6 +207,15 @@ describe("doing a task", () => {
     box({ met: new Set(["change-word"]) });
     type("v");
     expect(says()).toBe("Visual mode. You learn this later. Press Esc.");
+  });
+
+  it("draws spaces that are too many, once nothing else is wrong", () => {
+    box({ task: task({ start: "▮ab", goal: "ab cd", best: "A cd<Esc>" }) });
+    type("A  c");
+    expect(host.querySelector(".vb-window .vb-space")).toBeNull();
+    type("d<Esc>");
+    expect(says()).toBe("There is one space too many before “cd”.");
+    expect(host.querySelectorAll(".vb-window .vb-space")).toHaveLength(1);
   });
 
   it("shows the last keys as caps", () => {
@@ -251,7 +263,7 @@ describe("when it is done", () => {
     expect(isFirstTry(tries[1])).toBe(false);
   });
 
-  it("plays the short way with 2, which counts as help from then on", () => {
+  it("plays the short way with 2, and a new go after it is done alone", () => {
     const { tries, onNext } = finish();
     now += 600;
     press("2");
@@ -261,8 +273,55 @@ describe("when it is done", () => {
     press("1");
     expect(document.activeElement).toBe(field());
     type("ciwblue<Esc>");
-    expect(tries[1].helped).toBe(true);
+    // The keys are not on the screen any more. It is no first try either.
+    expect(tries[1]).toMatchObject({ helped: false, restarts: 1 });
     expect(onNext).not.toHaveBeenCalled();
+  });
+
+  it("closes the help for a new go, and keeps it for a start in the middle of one", () => {
+    const { tries } = box({ hint: "unaided" });
+    click("Show me the keys");
+    type("x");
+    click("Start again");
+    expect(host.querySelector("[data-turn]")).not.toBeNull();
+    type("ciwblue<Esc>");
+    expect(tries[0].helped).toBe(true);
+    now += 600;
+    press("1");
+    expect(host.querySelector("[data-turn]")).toBeNull();
+    expect(button("Show me the keys")).toBeDefined();
+    type("ciwblue<Esc>");
+    expect(tries[1].helped).toBe(false);
+  });
+
+  it("says that a change was left out of the count", () => {
+    box();
+    type("xuciwblue<Esc>");
+    expect(says()).toBe("8 keys, without the change you took back. That is the short way.");
+  });
+
+  it("counts no keys for somebody who was shown all of them", () => {
+    box({ hint: "guided" });
+    type("ciwblue<Esc>");
+    expect(says()).toBe("That is it.");
+    expect(live()).toContain("Done. That is it.");
+  });
+
+  it("lets the learner scroll to what stands under the text, and zoom", () => {
+    const scrolled = vi.fn();
+    vi.stubGlobal("scrollBy", scrolled);
+    vi.stubGlobal("innerHeight", 700);
+    finish();
+    press("<Down>");
+    // Right after the last key it can be one key too many.
+    expect(scrolled).not.toHaveBeenCalled();
+    now += 600;
+    press("<Down>");
+    press(" ");
+    expect(scrolled.mock.calls.map(([to]) => to.top)).toEqual([70, 595]);
+    expect(press("+", { ctrlKey: true })).toBe(false);
+    expect(press("<C-r>")).toBe(true);
+    vi.unstubAllGlobals();
   });
 
   it("has a button for each", () => {
@@ -303,6 +362,13 @@ describe("when it is done", () => {
     expect(help().filter((p) => p === "ciw takes the whole word.")).toHaveLength(1);
   });
 
+  it("does not call its own way the short one when the learner's was shorter", () => {
+    box({ task: task({ best: "0wciwblue<Esc>" }) });
+    type("ciwblue<Esc>");
+    expect(button("Show our way")).toBeDefined();
+    expect(button("Show the short way")).toBeUndefined();
+  });
+
   it("says nothing about why when it was as short as it can be", () => {
     finish({ task: task({ why: "ciw takes the whole word." }) });
     expect(help()).not.toContain("ciw takes the whole word.");
@@ -323,7 +389,7 @@ describe("once more with the command the task is about", () => {
   it("asks for it, and Enter begins the same task with it", () => {
     const { tries, onNext, props } = another();
     expect(tries[0].asked).toBeUndefined();
-    expect(help()).toContain("That works. This task is about ciw: Change a word. Do it once more, now with ciw.");
+    expect(help()).toContain("That works. This task is about ciw: Change a word. Do it once more, now that way.");
     expect(live()).toContain("This task is about ciw");
     press("<CR>");
     expect(onNext).not.toHaveBeenCalled();
@@ -338,6 +404,16 @@ describe("once more with the command the task is about", () => {
     now += 600;
     press("<CR>");
     expect(onNext).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows every key of a command that has a backtick in its own", () => {
+    const { props } = box();
+    type("bcwblue<Esc>");
+    show(<VimBox {...props} aim={vimSkill("marks")!} />);
+    expect([...host.querySelectorAll("p kbd")].map((k) => k.textContent)).toEqual(["ma", "`a", "'a"]);
+    now += 600;
+    press("<CR>");
+    expect([...host.querySelectorAll("p kbd")].map((k) => k.textContent)).toEqual(["ma", "`a", "'a"]);
   });
 
   it("begins it with 1 as well, the key for once more everywhere else", () => {
@@ -434,6 +510,18 @@ describe("help", () => {
     expect(tries[0]).toMatchObject({ reached: true, proved: true });
   });
 
+  it("does not call a slip a way of one's own, when the box has just said what it was", () => {
+    box({ hint: "guided", task: task({ start: "▮car", goal: "blue car", best: "iblue <Esc>" }) });
+    type("blu");
+    expect(says()).toMatch(/^You are in/);
+    expect(help().join(" ")).not.toContain("own way");
+    expect(caps().filter((cap) => cap.endsWith(":next"))).toEqual([]);
+    box({ hint: "guided", met: new Set(["change-word"]) });
+    type("v");
+    expect(says()).toBe("Visual mode. You learn this later. Press Esc.");
+    expect(help().join(" ")).not.toContain("That was v");
+  });
+
   it("shows one key at a time, or all", () => {
     const { tries } = box({ hint: "prompted" });
     expect(caps()).toEqual([]);
@@ -514,13 +602,54 @@ describe("the focus", () => {
     expect(press("<Tab>", { shiftKey: true })).toBe(false);
   });
 
+  it("says before a check what starting again costs", () => {
+    box({ check: true });
+    expect(button("Start again").textContent).toBe("Start againThis counts as a miss");
+    box({ check: false });
+    expect(button("Start again").textContent).toBe("Start again");
+  });
+
+  it("shows the keys to press right under the text, and above the buttons, when they are there from the start", () => {
+    const placeOf = (el: Element) => [...host.querySelectorAll("*")].indexOf(el);
+    box({ hint: "guided" });
+    const cap = host.querySelector("[data-turn]")!;
+    expect(placeOf($(".vb"))).toBeLessThan(placeOf(cap));
+    expect(placeOf(cap)).toBeLessThan(placeOf(button("Start again")));
+    // Asked for, they come under the buttons, so that no button moves away from the hand.
+    box({ hint: "prompted" });
+    click("Show me the keys");
+    expect(placeOf(host.querySelector("[data-turn]")!)).toBeGreaterThan(placeOf(button("Show the next key")));
+  });
+
+  it("wants the place of Next in sight: the row under the box, or the keys to press that stand there", () => {
+    const needed = () => [...host.querySelectorAll("[data-see]")].map((el) => el.textContent);
+    box({ hint: "prompted" });
+    expect(needed()).toHaveLength(1);
+    expect(needed()[0]).toContain("Start again");
+    box({ hint: "guided" });
+    expect(needed()).toEqual(["Press c with your left middle finger."]);
+  });
+
+  it("draws a long text smaller, so that it fits in the window", () => {
+    const long = Array.from({ length: 14 }, (_, i) => `line ${i}`).join("\n");
+    box({ task: task({ start: long, goal: long.replace("line 3", "lime 3"), best: "3Gfnrm" }) });
+    expect($(".vb").dataset.small).toBe("half");
+    expect($(".vb-still").dataset.size).toBe("sm");
+    // Six lines that each need two rows beside the goal.
+    const wide = Array.from({ length: 7 }, () => "a line of sixty letters does not fit in half of the page, no").join("\n");
+    box({ task: task({ start: wide, goal: wide.replace("no", "yes"), best: "x" }) });
+    expect($(".vb").dataset.small).toBe("half");
+    box();
+    expect($(".vb").dataset.small).toBeUndefined();
+  });
+
   it("has the ways on in their order after the text", () => {
     box({ hint: "prompted" });
     const order = [...host.querySelectorAll("textarea, button")].map((el) => el.textContent || el.tagName);
     expect(order).toEqual(["TEXTAREA", "Back to the text", "Show me the keys", "Start again", "Skip this one"]);
   });
 
-  it("says when the keys go nowhere, and comes back with the button, a click or a key that does nothing else", () => {
+  it("says when the keys go nowhere, and comes back with the button, a click, Enter or the first key of a command", () => {
     box();
     act(() => field().blur());
     expect($(".vb").dataset.focused).toBe("false");
@@ -528,10 +657,12 @@ describe("the focus", () => {
     // It stands in the line for notes, where it covers nothing of the text.
     expect($(".vb-away").closest(".vb-status")).not.toBeNull();
 
-    press("x");
+    press("<CR>");
     expect(document.activeElement).toBe(field());
-    expect(lines()).toEqual(["a red car"]);
+    expect(textOf(".vb-last")).toBe("");
+    act(() => field().blur());
     type("x");
+    expect(document.activeElement).toBe(field());
     expect(lines()).toEqual(["a re car"]);
 
     act(() => field().blur());
@@ -544,12 +675,42 @@ describe("the focus", () => {
     expect(lines()).toEqual(["a re car"]);
 
     act(() => field().blur());
+    // The browser would load the page again.
     expect(press("<C-r>")).toBe(true);
     expect(document.activeElement).toBe(field());
     act(() => field().blur());
-    expect(press("5")).toBe(false);
+    // These scroll the page or belong to the browser.
+    expect(press(" ")).toBe(false);
+    expect(press("<Down>")).toBe(false);
     expect(press("<C-t>")).toBe(false);
     expect(document.activeElement).toBe(document.body);
+  });
+
+  it("loses no key of a command that is typed without the focus", () => {
+    const { tries } = box();
+    act(() => field().blur());
+    // Without its first key, ciw would write a w into the text.
+    type("ciwblue<Esc>");
+    expect(tries[0]).toMatchObject({ reached: true, restarts: 0 });
+    expect(tries[0].keys).toHaveLength(8);
+  });
+
+  it.each([":s/r/b/<CR>", "2x", "$x", "/car<CR>"])("begins with any character: %s", (keys) => {
+    box();
+    act(() => field().blur());
+    type(keys);
+    expect(document.activeElement).toBe(field());
+    expect(textOf(".vb-last")).toHaveLength(parseKeys(keys).map((k) => (k === "<CR>" ? "Enter" : k)).join("").length);
+  });
+
+  it("says that Caps Lock is on, for as long as it is", () => {
+    box();
+    expect($(".vb-caps").hidden).toBe(true);
+    press("J", { modifierCapsLock: true });
+    expect($(".vb-caps").hidden).toBe(false);
+    expect(textOf(".vb-caps")).toBe("Caps Lock is on");
+    press("j");
+    expect($(".vb-caps").hidden).toBe(true);
   });
 
   it("does not send anybody back to a text that takes no more keys", () => {

@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { VIM_SKILLS, lightsOf, vimSkill } from "@/content/vim/skills";
-import { VIM_STAGES } from "@/content/vim/units";
+import { VIM_STAGES, VIM_UNITS, vimUnitsOfStage } from "@/content/vim/units";
 import { newVimKnowledge, type VimKnowledge } from "@/engine/vimSkill";
 import type { VimHabitNote } from "../notes";
-import { habitToDrop, lightsByStage, litOf } from "./view";
+import { habitToDrop, inHours, lightsByStage, litOf, minutesUpTo, moreIsDue } from "./view";
 
 const lit = { streak: 3, lastDay: "2026-12-28", lit: true };
 const note = (id: string, over: Partial<VimKnowledge> = {}): VimKnowledge => ({ ...newVimKnowledge(id, 0), ...over });
@@ -35,6 +35,39 @@ describe("lightsByStage", () => {
     expect([move.met, move.learned]).toEqual([1, 0]);
     expect(start.commands.find((c) => c.skill.id === "change-word")).toMatchObject({ met: true, on: 1, of: 3 });
     expect(start.commands.find((c) => c.skill.id === "redo")).toMatchObject({ met: false, on: 0, of: lightsOf(vimSkill("redo")!).length });
+  });
+});
+
+describe("moreIsDue", () => {
+  /** Days as numbers, so that nothing hangs on the time zone. */
+  const dayOf = (at: number) => `2026-12-${String(at).padStart(2, "0")}`;
+  const due = (id: string, day: number) => ({ [id]: note(id, { review: { ...newVimKnowledge(id, 0).review, due: day } }) });
+
+  it("is true while a command is due today or was due before", () => {
+    expect(moreIsDue({ ...due("dot", 30), ...due("undo", 27) }, "2026-12-28", dayOf)).toBe(true);
+    expect(moreIsDue(due("undo", 28), "2026-12-28", dayOf)).toBe(true);
+    expect(moreIsDue(due("undo", 29), "2026-12-28", dayOf)).toBe(false);
+    expect(moreIsDue({}, "2026-12-28", dayOf)).toBe(false);
+  });
+
+  it("does not count a command that this copy does not know", () => {
+    expect(moreIsDue(due("gone", 20), "2026-12-28", dayOf)).toBe(false);
+  });
+});
+
+describe("how long the course is", () => {
+  it("is said in whole hours", () => {
+    expect(inHours(20)).toBe("1 hour");
+    // 74 minutes are 1.2 hours, 90 are 1.5, 838 are 13.97.
+    expect(inHours(74)).toBe("1 hour");
+    expect(inHours(90)).toBe("2 hours");
+    expect(inHours(838)).toBe("14 hours");
+  });
+
+  it("is what its units take, up to one of them", () => {
+    const start = vimUnitsOfStage("start");
+    expect(minutesUpTo(start.at(-1)!.id)).toBe(start.reduce((sum, u) => sum + u.minutes, 0));
+    expect(minutesUpTo("vim-exam")).toBe(VIM_UNITS.reduce((sum, u) => sum + u.minutes, 0));
   });
 });
 

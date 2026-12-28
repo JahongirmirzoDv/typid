@@ -134,7 +134,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -390,7 +390,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -642,7 +642,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -682,11 +682,11 @@ export const lessons: VimLessons = {
           skills: ["file-ends", "change-word"],
         },
         {
-          say: "Somebody found a mistake in line 8: river has an r too many at the start.",
-          start: "▮lake\nhill\nforest\nbridge\nroad\nvillage\nfield\nrriver\nisland\nbeach\nharbour\nsea",
-          goal: "lake\nhill\nforest\nbridge\nroad\nvillage\nfield\nriver\nisland\nbeach\nharbour\nsea",
-          best: "8Gx",
-          skills: ["go-to-line", "delete-char"],
+          say: "The lake is on the list two times. Take line 8 out.",
+          start: "▮lake\nhill\nforest\nbridge\nroad\nvillage\nfield\nlake\nisland\nbeach\nharbour\nsea",
+          goal: "lake\nhill\nforest\nbridge\nroad\nvillage\nfield\nisland\nbeach\nharbour\nsea",
+          best: "8Gdd",
+          skills: ["go-to-line", "delete-line"],
         },
         {
           say: "Each block gets a line of three dashes under it. Write them on the two empty lines.",
@@ -794,11 +794,11 @@ export const lessons: VimLessons = {
       instruction: "New texts, no help. Take your time: only the way counts, not the speed.",
       tasks: [
         {
-          say: "The last one in the team is Bea, not Ivo.",
+          say: "Bea is new in the team. Write her name on a new line at the end of the list.",
           start: "▮Marta\nPedro\nLin\nOskar\n\nYara\nNoah\nTariq\nRuth\nIvo",
-          goal: "Marta\nPedro\nLin\nOskar\n\nYara\nNoah\nTariq\nRuth\nBea",
-          best: "GciwBea<Esc>",
-          skills: ["file-ends", "change-word"],
+          goal: "Marta\nPedro\nLin\nOskar\n\nYara\nNoah\nTariq\nRuth\nIvo\nBea",
+          best: "GoBea<Esc>",
+          skills: ["file-ends", "open-below"],
         },
         {
           say: "Line 7 begins with one s too many. It is soap.",
@@ -841,7 +841,7 @@ export const lessons: VimLessons = {
           ask: "What does `G` do without a number?",
           choices: ["Goes to the last line", "Goes to the first line", "Goes to the end of this line"],
           answer: 0,
-          why: "G: bottom. gg: top. For the end of the line there is $.",
+          why: "G: bottom. gg: top. The end of the line has its own key, and that is $.",
           skills: ["file-ends"],
         },
         {
@@ -863,7 +863,7 @@ export const lessons: VimLessons = {
         { type: "p", text: "Do you press the same move again and again? Put a number in front, and Vim does it that many times at once." },
         { type: "list", items: ["`6w` six words on", "`8j` eight lines down", "`2}` two blocks down"] },
         { type: "p", text: "The number is not shown in your text. It waits at the bottom right until the move comes." },
-        { type: "tip", text: "Do not count to seventeen. When you cannot see the number at one look, go another way: an end, a block, a line number." },
+        { type: "tip", text: "Up to five you see at one look. For more, do not sit there and count. Look for another way first: an end, a block, a line number." },
       ],
     },
     {
@@ -889,7 +889,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -999,10 +999,10 @@ export const lessons: VimLessons = {
           why: "No counting here. The end of the line is one key away.",
         },
         {
-          say: "The word in the middle is wrong. The dog is brown, not green.",
-          start: "▮Today I saw a very big and green dog in the park near us.",
-          goal: "Today I saw a very big and brown dog in the park near us.",
-          best: "7wciwbrown<Esc>",
+          say: "The dog was brown, not green.",
+          start: "▮Today I saw a big green dog in the park near us.",
+          goal: "Today I saw a big brown dog in the park near us.",
+          best: "5wciwbrown<Esc>",
           skills: ["count-move", "change-word"],
         },
       ],
@@ -1013,7 +1013,7 @@ export const lessons: VimLessons = {
       instruction: "New texts, no help. Take your time: only the way counts, not the speed.",
       tasks: [
         {
-          say: "Go to the word tea.",
+          say: "Go to the word tea. It is the sixth word after this one.",
           start: "▮We had a cup of hot tea with him at the end of the day",
           goal: "We had a cup of hot ▮tea with him at the end of the day",
           best: "6w",
@@ -1028,9 +1028,9 @@ export const lessons: VimLessons = {
         },
         {
           say: "They live in a red house, not in a green one. Go back and change it.",
-          start: "She and her son live in a green house at the end of the ro▮ad",
-          goal: "She and her son live in a red house at the end of the road",
-          best: "8bciwred<Esc>",
+          start: "She and her son live in a green house near the scho▮ol",
+          goal: "She and her son live in a red house near the school",
+          best: "5bciwred<Esc>",
           skills: ["count-move", "change-word"],
         },
         {
@@ -1053,7 +1053,7 @@ export const lessons: VimLessons = {
           ask: "What does `4j` do?",
           choices: ["Goes four lines down", "Goes to line 4", "Joins four lines"],
           answer: 0,
-          why: "A number in front of a move says how many times. To line 4 goes 4G.",
+          why: "A number in front of a move says how many times. Only with G is it the name of a line: 4G goes to line 4.",
           skills: ["count-move"],
         },
         {
@@ -1104,7 +1104,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1325,7 +1325,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1424,13 +1424,12 @@ export const lessons: VimLessons = {
       hint: "unaided",
       tasks: [
         {
-          say: "The boats are cheaper now. An hour costs 7 euros, not 9.",
+          say: "There are no boats this year. Take the three lines about them out.",
           start: on(TRIP, 1),
-          goal: swap(TRIP, [11, "9", "7"]),
-          best: "/9<CR>xi7<Esc>",
-          also: ["/9<CR>ciw7<Esc>"],
-          skills: ["search", "delete-char", "insert"],
-          why: "One character is enough when nothing else in the text has it.",
+          goal: TRIP.split("\n").filter((_, i) => i < 8 || i > 10).join("\n"),
+          best: "/boats<CR>dd..",
+          skills: ["search", "delete-line", "dot"],
+          why: "The search takes you to the first of the three. After that you only need dd and the dot.",
         },
         {
           say: "The station is closed. Change station to harbour in both places.",
@@ -1549,7 +1548,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1746,11 +1745,10 @@ export const lessons: VimLessons = {
           skills: ["word-end", "append"],
         },
         {
-          say: "Our train is slow, not fast. Go back and change it.",
-          start: "The fast train to Lahore stops at every villa▮ge.",
-          goal: "The slow train to Lahore stops at every village.",
-          best: "8bciwslow<Esc>",
-          also: ["0wciwslow<Esc>"],
+          say: "It was a slow train, not a fast one. Go back and change it.",
+          start: "We took the fast train to every villa▮ge.",
+          goal: "We took the slow train to every village.",
+          best: "5bciwslow<Esc>",
           skills: ["word-back", "count-move", "change-word"],
         },
         {
@@ -1775,11 +1773,11 @@ export const lessons: VimLessons = {
           skills: ["paragraph-move", "insert"],
         },
         {
-          say: "The teacher marked line 7. It is ship, with one s.",
-          start: "▮car\nbus\ntrain\nplane\nbike\ntram\nsship\nferry\ntruck\ntaxi\nrocket\nsledge",
-          goal: "car\nbus\ntrain\nplane\nbike\ntram\nship\nferry\ntruck\ntaxi\nrocket\nsledge",
-          best: "7Gx",
-          skills: ["go-to-line", "delete-char"],
+          say: "A table does not take you anywhere. Take it out: it is line 7.",
+          start: "▮car\nbus\ntrain\nplane\nbike\ntram\ntable\nferry\ntruck\ntaxi\nrocket\nsledge",
+          goal: "car\nbus\ntrain\nplane\nbike\ntram\nferry\ntruck\ntaxi\nrocket\nsledge",
+          best: "7Gdd",
+          skills: ["go-to-line", "delete-line"],
         },
         {
           say: "The seventh day must be Sun, not Fri.",

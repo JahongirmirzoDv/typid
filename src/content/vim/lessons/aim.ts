@@ -38,7 +38,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -257,7 +257,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -479,7 +479,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -576,7 +576,7 @@ export const lessons: VimLessons = {
           goal: "The soup is ready",
           best: "D",
           skills: ["delete-to-end"],
-          why: "To the end of the line there is D. You need no character for it.",
+          why: "D goes to the end of the line. You need no character for it.",
         },
         {
           say: "The price is simply the total.",
@@ -700,7 +700,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {

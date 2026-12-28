@@ -107,7 +107,7 @@ function Next({ next }: { next: NonNullable<Summary["next"]> }) {
         <span className="font-medium text-text">{skill.name}</span>
       </p>
       <p className="mt-2 text-text">{WHY[next.why]}</p>
-      {unit && <Go href={`/vim/${unit.id}/`}>Look at “{unit.title}” again</Go>}
+      {unit && <Go href={`/vim/${unit.id}/`}>Go to the lesson “{unit.title}”</Go>}
     </Panel>
   );
 }

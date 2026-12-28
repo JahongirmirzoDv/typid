@@ -1,15 +1,15 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { createRng } from "@/engine/rng";
 import type { HopRound } from "@/engine/vim/generate.types";
 import { makeHop } from "@/engine/vim/generate";
 import type { VimTask } from "@/content/vim/types";
 import { useRestartEvent } from "@/features/practice/useEnter";
-import { localDay } from "@/store/db";
+import { useUi } from "@/store/ui";
 import { Button, ButtonLink, EmptyState } from "@/ui";
 import { QuestionView } from "../learn/QuestionView";
-import { useVimKnowledge, type VimKnowledgeView } from "../useVim";
+import { useToday, useVimKnowledge, type VimKnowledgeView } from "../useVim";
 import { HOP_TASKS, vimMode, type VimModeId, type VimModeInfo } from "./catalog";
 import { DailyView } from "./DailyView";
 import { Frame, Stars } from "./Frame";
@@ -36,7 +36,7 @@ type Known = Pick<VimKnowledgeView, "notes" | "met" | "reviews">;
 export function VimPracticePlayer({ mode, seed }: { mode: VimModeId; seed?: string }) {
   const info = vimMode(mode)!;
   const known = useVimKnowledge();
-  const day = useToday();
+  const today = useToday();
   if (!known.ready) return <Waiting info={info} />;
   switch (mode) {
     case "free":
@@ -54,23 +54,10 @@ export function VimPracticePlayer({ mode, seed }: { mode: VimModeId; seed?: stri
     case "golf":
       return <Golf info={info} known={known} />;
     case "daily":
-      return <Daily key={day} day={day} info={info} known={known} />;
+      return <Daily today={today} info={info} known={known} />;
     default:
       return <Rounds info={info} known={known} seed={seed} />;
   }
-}
-
-/** The learner's day, "YYYY-MM-DD". A page that was left open overnight is on the new one when it is looked at again. */
-function useToday(): string {
-  const [day, setDay] = useState(() => localDay(Date.now()));
-  useEffect(() => {
-    const onVisible = () => {
-      if (!document.hidden) setDay(localDay(Date.now()));
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, []);
-  return day;
 }
 
 const Waiting = ({ info }: { info: VimModeInfo }) => (
@@ -129,7 +116,19 @@ function Golf({ info, known }: { info: VimModeInfo; known: Known }) {
   );
 }
 
-function Daily({ day, info, known }: { day: string; info: VimModeInfo; known: Known }) {
+function Daily({ today, info, known }: { today: string; info: VimModeInfo; known: Known }) {
+  const [day, setDay] = useState(today);
+  /** A key was pressed for the edit on the screen, and the learner has not left it yet. */
+  const [begun, setBegun] = useState(false);
+  const handsOn = useUi((s) => s.handsOn);
+  if (handsOn && !begun) setBegun(true);
+  // Nobody's work is taken away: the edit of the new day waits for the end of the old one.
+  if (day !== today && !begun) setDay(today);
+  const onLeave = useCallback(() => setBegun(false), []);
+  return <DayEdit key={day} day={day} late={day !== today} info={info} known={known} onLeave={onLeave} />;
+}
+
+function DayEdit({ day, late, info, known, onLeave }: { day: string; late: boolean; info: VimModeInfo; known: Known; onLeave(): void }) {
   const [turn, setTurn] = useState(0);
   const task = useLoad(async (): Promise<VimTask> => {
     const { tasks } = await loadPools([dailyStage(day)]);
@@ -138,15 +137,18 @@ function Daily({ day, info, known }: { day: string; info: VimModeInfo; known: Kn
   if (task === "failed") return <Failed info={info} onAgain={() => setTurn(turn + 1)} />;
   if (!task) return <Waiting info={info} />;
   return (
-    <Frame info={info} note={info.summary}>
-      <DailyView day={day} task={task.value} notes={known.notes} met={known.met} />
+    <Frame
+      info={info}
+      note={late ? "A new day has begun. Its edit comes after this one." : "One edit a day, the same for everybody. Your first finish counts. Until then, start again or skip as often as you like."}
+    >
+      <DailyView day={day} late={late} task={task.value} notes={known.notes} met={known.met} onLeave={onLeave} />
     </Frame>
   );
 }
 
 // ---------------------------------------------------------------- rounds
 
-type Plan = { kind: "items"; items: readonly RoundItem[] } | { kind: "hop"; round: HopRound };
+type Plan = { kind: "items"; items: readonly RoundItem[] } | { kind: "hop"; round: HopRound; usable: ReadonlySet<string> };
 
 function Rounds({ info, known, seed }: { info: VimModeInfo; known: Known; seed?: string }) {
   const mode = info.id;
@@ -157,9 +159,12 @@ function Rounds({ info, known, seed }: { info: VimModeInfo; known: Known; seed?:
     const now = Date.now();
     const rng = createRng(`${seed ?? now} ${start.turn}`);
     if (mode === "hop") {
-      // Somebody who has met only typing gets the moves of the first stages.
-      const round = makeHop(rng, usableSkills(met), HOP_TASKS) ?? makeHop(rng, usableSkills(new Set()), HOP_TASKS);
-      return round ? { kind: "hop", round } : { kind: "items", items: [] };
+      // Somebody who has met only typing gets the moves of the first stages, and the ways that are shown use them too.
+      for (const usable of [usableSkills(met), usableSkills(new Set())]) {
+        const round = makeHop(rng, usable, HOP_TASKS);
+        if (round) return { kind: "hop", round, usable };
+      }
+      return { kind: "items", items: [] };
     }
     if (mode === "review" && reviews.skills.length === 0) return { kind: "items", items: [] };
     // What the makers cannot give comes from the questions of the course.
@@ -180,7 +185,7 @@ function Rounds({ info, known, seed }: { info: VimModeInfo; known: Known; seed?:
   if (plan === "failed") return <Failed info={info} onAgain={again} />;
   if (!plan) return <Waiting info={info} />;
   const { value } = plan;
-  if (value.kind === "hop") return <HopRounds key={plan.turn} info={info} round={value.round} known={start.known} onAgain={again} />;
+  if (value.kind === "hop") return <HopRounds key={plan.turn} info={info} round={value.round} usable={value.usable} known={start.known} onAgain={again} />;
   if (value.items.length === 0) return <Nothing info={info} known={start.known} />;
   return <Round key={plan.turn} info={info} items={value.items} known={start.known} onAgain={again} />;
 }
@@ -323,7 +328,7 @@ function Extra({ mode, outcomes }: { mode: VimModeId; outcomes: readonly (Outcom
   return null;
 }
 
-function HopRounds({ info, round, known, onAgain }: { info: VimModeInfo; round: HopRound; known: Known; onAgain(): void }) {
+function HopRounds({ info, round, usable, known, onAgain }: { info: VimModeInfo; round: HopRound; usable: ReadonlySet<string>; known: Known; onAgain(): void }) {
   const recorder = useRecorder("hop", known.notes.skills);
   const [at, setAt] = useState(0);
   const [finished, setFinished] = useState<Finished | null>(null);
@@ -347,9 +352,10 @@ function HopRounds({ info, round, known, onAgain }: { info: VimModeInfo; round: 
       ) : (
         <HopView
           round={round}
-          usable={usableSkills(known.met)}
+          usable={usable}
           onHop={(n, outcome) => {
-            recorder.put(n, outcome);
+            // The end names a command to train only when it was met.
+            recorder.put(n, { ...outcome, skills: outcome.skills.filter((id) => known.met.has(id)) });
             setAt(n + 1);
           }}
           onNote={recorder.keep}

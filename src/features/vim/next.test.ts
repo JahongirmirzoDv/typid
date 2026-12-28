@@ -30,7 +30,7 @@ describe("nextUnitFor", () => {
   });
 
   it("offers the check of a stage once its units are done", () => {
-    expect(nextUnitFor(new Set(ids("start").slice(0, 6)), NONE)?.id).toBe("vim-start-check");
+    expect(nextUnitFor(new Set(ids("start").slice(0, -1)), NONE)?.id).toBe("vim-start-check");
   });
 
   it("passes over a stage whose check is passed", () => {

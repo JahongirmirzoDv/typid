@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { VimTask } from "@/content/vim/types";
 import { press } from "./index";
 import { parseKeys } from "./keys";
-import { isReached, keyCost, parOf, proves, rate, startTask, whatIsMissing, withinCheck } from "./task";
+import { isReached, isSlipLeftOut, keyCost, parOf, proves, rate, startTask, whatIsMissing, withinCheck } from "./task";
 import type { VimEvent } from "./types";
 
 const task = (more: Partial<VimTask> & Pick<VimTask, "start" | "goal" | "best">): VimTask => ({ say: "", skills: [], ...more });
@@ -79,7 +79,15 @@ describe("whatIsMissing", () => {
     expect(missing(leave, "xp:q!<CR>")).toBe("quit");
     const drop = task({ start: "▮keep", goal: "keep", before: "dw", best: ":q!<CR>", quit: "unsaved" });
     expect(missing(drop, ":q!<CR>")).toBeNull();
+    expect(missing(drop, "ZQ")).toBeNull();
+    // Taken back by hand first: there is nothing left to throw away, and nothing was saved.
+    expect(missing(drop, "u:q!<CR>")).toBeNull();
     expect(missing(red, ":q<CR>")).toBe("quit");
+  });
+
+  it("does not take a text that was saved for one that was thrown away", () => {
+    const drop = task({ start: "▮keep", goal: "keep", before: "dw", best: ":q!<CR>", quit: "unsaved" });
+    for (const keys of [":wq<CR>", ":x<CR>", "ZZ", ":w<CR>:q<CR>", ":w<CR>:q!<CR>", ":w<CR>p:q!<CR>"]) expect(missing(drop, keys), keys).toBe("quit");
   });
 });
 
@@ -127,6 +135,32 @@ describe("keyCost", () => {
   it("counts the u that is the task itself", () => {
     const back = task({ start: "▮one two", before: "dw", goal: "one two", best: "u" });
     expect(cost(back, "u")).toEqual({ command: 1, typed: 0 });
+  });
+
+  it("counts from the first key when the task begins in the middle of something", () => {
+    // The mess was made for the learner, so taking it back is the task and no slip.
+    const typing = task({ start: "The lift is ▮broken.", before: "ijjjjjjj", goal: "The lift is broken.", best: "<Esc>u" });
+    expect(cost(typing, "<Esc>u")).toEqual({ command: 2, typed: 0 });
+    // Seven Backspaces on letters that stood there before, and Esc: 8 keys.
+    expect(cost(typing, "<BS><BS><BS><BS><BS><BS><BS><Esc>")).toEqual({ command: 1, typed: 7 });
+    // A slip of their own after that is still left out: x u.
+    expect(cost(typing, "<Esc>uxu")).toEqual({ command: 2, typed: 0 });
+    // The w ends the c that was waiting, the d takes what was selected.
+    expect(cost(task({ start: "one ▮two six", before: "2c", goal: "one two six", best: "<Esc>" }), "w<Esc>u")).toEqual({ command: 3, typed: 0 });
+    expect(cost(task({ start: "one ▮two", before: "vl", goal: "one two", best: "<Esc>" }), "du")).toEqual({ command: 2, typed: 0 });
+  });
+
+  it("never leaves out everything: then the change and its u were the way", () => {
+    // In Vim the cursor stands at the start of the word after diw and u.
+    const move = task({ start: "one tw▮o", goal: "one ▮two", best: "b" });
+    expect(missing(move, "diwu")).toBeNull();
+    expect(cost(move, "diwu")).toEqual({ command: 4, typed: 0 });
+  });
+
+  it("knows whether a change was left out", () => {
+    expect(isSlipLeftOut(red, parseKeys("dwuciwblue<Esc>"))).toBe(true);
+    expect(isSlipLeftOut(red, parseKeys("ciwblue<Esc>"))).toBe(false);
+    expect(isSlipLeftOut(task({ start: "▮one two", before: "dw", goal: "one two", best: "u" }), ["u"])).toBe(false);
   });
 });
 

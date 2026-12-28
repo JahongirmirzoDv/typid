@@ -10,10 +10,12 @@ import { parseKeys } from "@/engine/vim/keys";
 import type { VimKey } from "@/engine/vim/types";
 import { Button, Kbd } from "@/ui";
 import { VimKeys, VimStill } from "../box";
+import { Ticked } from "../Ticked";
 import { BackToText } from "../box/BackToText";
 import { Screen, type ScreenHandle } from "../box/Screen";
 import { TouchKeys } from "../box/TouchKeys";
 import { CAME_BACK, isTyping, metModes, restOfKeys, unmetNote, vimNote, Voice, type Note } from "../box/words";
+import { forgetJobPlace, keepJobPlace, readJobPlace, type JobPlace } from "../place";
 import { useDoneKeys } from "../practice/useDoneKeys";
 import type { VimDone } from "../scoring";
 import { noteBest, noteHabit, noteTry } from "../store";
@@ -29,8 +31,10 @@ interface End {
   list: readonly Dear[];
   keys: number;
   par: number;
-  /** One slow way that showed in the dearest notes. */
-  habit: string | null;
+  /** Notes whose keys were looked at. */
+  helped: number;
+  /** One slow way that showed in the dearest notes, and what to do instead. */
+  habit: { id: string; say: string } | null;
   /** The text at the end, where it is not quite the one that was meant. */
   other: string | null;
 }
@@ -39,13 +43,22 @@ export interface JobViewProps {
   job: VimJob;
   met: ReadonlySet<string>;
   nextLabel: string;
+  /**
+   * How many of its notes are done for the page it stands on. The job goes on where it was left when it remembers as
+   * many, and else begins with the first. Left out: it always goes on.
+   */
+  from?: number;
   /** Note `n` in the order they were done, from 0. After the last one, all of the job is done. */
   onNote(n: number, entry: VimDone): void;
   onNext(): void;
 }
 
 /** A longer text and a list of things to change in it, in any order. The notes tick themselves. */
-export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
+export function JobView({ job, met, nextLabel, from, onNote, onNext }: JobViewProps) {
+  const [left] = useState(() => {
+    const place = readJobPlace(job.id, job.notes.length);
+    return place && (from === undefined || new JobRun(job, place).count === from) ? place : null;
+  });
   const root = useRef<HTMLElement>(null);
   const side = useRef<HTMLDivElement>(null);
   const screen = useRef<ScreenHandle>(null);
@@ -60,7 +73,7 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
   /** What the notes say about commands is stored for the first round through the job only. */
   const rounds = useRef(0);
 
-  const [ticked, setTicked] = useState<readonly boolean[]>(() => job.notes.map(() => false));
+  const [ticked, setTicked] = useState<readonly boolean[]>(() => new JobRun(job, left).ticked);
   /** The keys that were asked for, by note. Null: ours do not fit here. */
   const [ways, setWays] = useState<Readonly<Record<number, string | null>>>({});
   const [end, setEnd] = useState<End | null>(null);
@@ -75,18 +88,34 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
     screen.current?.show(state, { note, done });
     root.current!.dataset.typing = String(isTyping(state.mode));
   };
-  const begin = () => {
-    run.current = new JobRun(job);
-    helped.current = new Set();
-    told.current = 0;
+  const begin = (place: JobPlace | null) => {
+    run.current = new JobRun(job, place);
+    helped.current = new Set(place?.helped);
+    told.current = run.current.count;
     const at = performance.now();
-    since.current = { start: at, tick: at };
+    since.current = { start: at - (place?.ms ?? 0), tick: at };
     voice.current.forget();
     screen.current?.pressed(null);
-    show(null);
+    show(place && { tone: "info", text: "Your text is as you left it." });
+  };
+  /** Keeps how far the job is, for a reload and for another day. */
+  const keep = () => {
+    const r = run.current!;
+    const soFar = r.soFar;
+    if (r.done || (soFar.keys === 0 && r.count === 0)) return;
+    keepJobPlace(job.id, { ...soFar, helped: [...helped.current], ms: Math.round(performance.now() - since.current.start), at: Date.now() });
   };
   const onMount = useEffectEvent(begin);
-  useEffect(() => onMount(), []);
+  const onLeave = useEffectEvent(keep);
+  useEffect(() => {
+    onMount(left);
+    const leave = () => onLeave();
+    window.addEventListener("pagehide", leave);
+    return () => {
+      window.removeEventListener("pagehide", leave);
+      leave();
+    };
+  }, [left]);
   useInSight(root);
 
   /** Stores what the way to these notes says about commands and habits. */
@@ -125,9 +154,11 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
     while (told.current < job.notes.length) onNote(told.current++, { kind: "task", finished: true, right: helped.current.size === 0, ms: 0 });
     const sums = dearest(r);
     const text = r.state.lines.join("\n");
-    const spoken = sums.list.map(({ note, part }) => advise(taskOfNote(job, note, part.start), part.keys, met)).find((a) => a?.kind === "habit");
-    setEnd({ ...sums, habit: spoken?.habit ?? null, other: text === job.goal ? null : text });
-    if (helped.current.size === 0) void noteBest(job.id, { keys: sums.keys, ms: Math.round(performance.now() - since.current.start) }, Date.now());
+    const spoken = sums.list.map(({ note, part }) => part && advise(taskOfNote(job, note, part.start), part.keys, met)).find((a) => a?.kind === "habit");
+    setEnd({ ...sums, helped: helped.current.size, habit: spoken?.habit ? { id: spoken.habit, say: spoken.say } : null, other: text === job.goal ? null : text });
+    forgetJobPlace(job.id);
+    const ms = Math.round(performance.now() - since.current.start);
+    void noteBest(job.id, { keys: sums.keys, ms, ...(helped.current.size > 0 && { helped: true }) }, Date.now());
   };
 
   const take = (key: VimKey) => {
@@ -146,6 +177,7 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
       since.current.tick = at;
       noteDown(part, ms);
       for (const i of part.notes) onNote(told.current++, { kind: "task", finished: true, right: !helped.current.has(i), ms: Math.round(ms / part.notes.length) });
+      keep();
     }
     if (r.ticked.some((is, i) => is !== wasTicked[i])) setTicked(r.ticked);
     if (news.length > 0) {
@@ -180,7 +212,8 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
   const again = () => {
     rounds.current++;
     screen.current?.freeze(false);
-    begin();
+    forgetJobPlace(job.id);
+    begin(null);
     setTicked(job.notes.map(() => false));
     setWays({});
     setEnd(null);
@@ -197,7 +230,7 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
 
   const open = ticked.filter((is) => !is).length;
   return (
-    <section ref={root} aria-label={job.title} className="group/box grid w-full grid-cols-1 items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
+    <section ref={root} aria-label={job.title} className="group/box grid w-full grid-cols-1 content-start items-start gap-x-8 gap-y-6 lg:grid-cols-[minmax(0,1fr)_23rem]">
       {/* The text stays where it is while the learner goes down a long list. In a low window it is written smaller. */}
       <div className="@container flex min-w-0 flex-col gap-3 lg:[@media(min-height:46rem)]:sticky lg:[@media(min-height:46rem)]:top-4 [@media(max-height:46rem)]:[&_.vb]:[--vb-size:0.875rem]!">
         <Screen
@@ -256,8 +289,11 @@ export function JobView({ job, met, nextLabel, onNote, onNext }: JobViewProps) {
                     {!ticked[i] && (ways[i] ? <VimKeys keys={ways[i]} size="sm" /> : ways[i] === null && <p className="text-sm text-main">{NOT_YET}</p>)}
                     {!ticked[i] && !ways[i] && (
                       <button type="button" onClick={() => showKeys(i)} className="-ml-1 inline-flex items-center gap-1.5 rounded-md px-1 py-0.5 text-sm text-sub hover:text-text">
-                        <Lightbulb aria-hidden className="size-3.5" />
-                        Show me the keys
+                        <Lightbulb aria-hidden className="size-3.5 shrink-0" />
+                        <span className="flex flex-col items-start leading-tight">
+                          Show me the keys
+                          <span className="text-xs">This counts as help</span>
+                        </span>
                       </button>
                     )}
                   </div>
@@ -275,7 +311,7 @@ const keyCount = (n: number) => `${n} ${n === 1 ? "key" : "keys"}`;
 
 /** What the job took, and the notes with a much shorter way. */
 function JobEnd({ job, end, nextLabel, onAgain, onNext }: { job: VimJob; end: End; nextLabel: string; onAgain(): void; onNext(): void }) {
-  const habit = end.habit === null ? undefined : vimHabit(end.habit);
+  const habit = end.habit && { name: vimHabit(end.habit.id)!.name, say: end.habit.say };
   return (
     <>
       <div>
@@ -283,6 +319,11 @@ function JobEnd({ job, end, nextLabel, onAgain, onNext }: { job: VimJob; end: En
         <p className="mt-1 text-sub">
           You took {keyCount(end.keys)}. Our way takes {end.par}.
         </p>
+        {end.helped > 0 && (
+          <p className="mt-1 text-sub">
+            You looked at the keys of {end.helped} {end.helped === 1 ? "note" : "notes"}, so this is done with help.
+          </p>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="primary" onClick={onNext}>
@@ -310,7 +351,7 @@ function JobEnd({ job, end, nextLabel, onAgain, onNext }: { job: VimJob; end: En
           </ul>
           {habit && (
             <p className="text-text">
-              {habit.name}: {habit.say}
+              {habit.name}. <Ticked text={habit.say} />
             </p>
           )}
         </div>

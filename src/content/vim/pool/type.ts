@@ -108,7 +108,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-fruit-item",
-      say: "Write - pear in its own line under - apple, with the same spaces in front.",
+      say: "Write - pear on a line of its own, under - apple, with the same spaces in front.",
       start: "fruit:\n  - app▮le\n  - plum",
       goal: "fruit:\n  - apple\n  - pear\n  - plum",
       best: "o- pear<Esc>",
@@ -135,7 +135,7 @@ export const pool: VimPool = {
     // ---------------------------------------------------------------- O
     {
       id: "type-date-line",
-      say: "A letter needs a date. Write 9 March in a line above the greeting.",
+      say: "A letter needs a date. Write 9 March on a line above the greeting.",
       start: "Dear Mrs No▮vak,\nthe roof is ready.",
       goal: "9 March\nDear Mrs Novak,\nthe roof is ready.",
       best: "O9 March<Esc>",
@@ -143,7 +143,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-first-step",
-      say: "Something comes before the dough. Write Wash your hands in a line above it.",
+      say: "Something comes before the dough. Write Wash your hands on a line above it.",
       start: "Pizza\nMake the do▮ugh\nWait one hour",
       goal: "Pizza\nWash your hands\nMake the dough\nWait one hour",
       best: "OWash your hands<Esc>",
@@ -177,7 +177,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-spice-shelf",
-      say: "The three jars need a heading. Write Spices in a line above pepper.",
+      say: "The three jars need a heading. Write Spices on a line above pepper.",
       start: "pep▮per\nsalt\ncinnamon",
       goal: "Spices\npepper\nsalt\ncinnamon",
       best: "OSpices<Esc>",
@@ -406,7 +406,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-mix-timetable",
-      say: "The first bus leaves at 7:05, not 7:15. And write Bus 9 in a new line above the times.",
+      say: "The first bus leaves at 7:05, not 7:15. And write Bus 9 on a new line above the times.",
       start: "7:▮15 harbour\n8:15 harbour",
       goal: "Bus 9\n7:05 harbour\n8:15 harbour",
       best: "r0OBus 9<Esc>",
@@ -414,7 +414,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-mix-recipe",
-      say: "It takes 12 eggs, not 2. And write Beat them well in a new line under the eggs.",
+      say: "It takes 12 eggs, not 2. And write Beat them well on a new line under the eggs.",
       start: "Big cake\n▮2 eggs\nflour",
       goal: "Big cake\n12 eggs\nBeat them well\nflour",
       best: "i1<Esc>oBeat them well<Esc>",
@@ -580,7 +580,7 @@ export const pool: VimPool = {
     },
     // while typing
     {
-      ask: "You press `o`, type `buy bred`, and then press `Ctrl-u`. What is in the new line?",
+      ask: "You press `o`, type `buy bred`, and then press `Ctrl-u`. What is on the new line?",
       text: "To d▮o",
       choices: ["Nothing: it is empty, and you are still typing", "Only buy", "There is no new line any more"],
       answer: 0,

@@ -12,8 +12,9 @@ import "./box.css";
 import { keyLabel } from "./caps";
 import { matcherOf } from "./matches";
 import { noteOtherPlace } from "./otherPlaces";
-import { lookOf, windowOf } from "./picture";
+import { lookOf, windowOf, type Look } from "./picture";
 import { chordOf, KeyReader, type KeyNote, type Read } from "./readKey";
+import type { Small } from "./small";
 import { TextSurface } from "./surface";
 import { useTouch } from "./TouchKeys";
 import { describeLines, describePlace, KEYBOARD_NOTES, modeWords, plainMessage, type Note } from "./words";
@@ -21,6 +22,8 @@ import { describeLines, describePlace, KEYBOARD_NOTES, modeWords, plainMessage, 
 export interface Shown {
   /** The place to go to, ringed in the text. */
   target?: Pos | null;
+  /** Where spaces are wrong, once nothing else is: those that are too many are drawn as dots. */
+  spaces?: Look["spaces"];
   /** What to say under the text. Left out: what Vim itself says. */
   note?: Note | null;
   /** The goal is reached: the text stands still. */
@@ -49,8 +52,8 @@ export interface ScreenProps {
   /** Lines to keep room for. */
   rows: number;
   autoFocus?: boolean;
-  /** The letter that brings the focus back is a key like any other, when the cursor is in sight. For a text without a goal: nothing is counted there. */
-  firstKeyCounts?: boolean;
+  /** Draw a long text smaller (`smallFor`). */
+  small?: Small;
   /** `at` is the time of the press, as `performance.now()` gives it. */
   onKey(key: VimKey, at: number): void;
   onFocus?(focused: boolean): void;
@@ -64,7 +67,7 @@ const LAST_KEYS = 12;
 const READABLE_AFTER_MS = 200;
 /** Free space left at the edge of the window when the page is moved to the cursor. */
 const EDGE = 16;
-/** With no focus anywhere, these keys bring it back to the text and do nothing else (see `firstKeyCounts`). */
+/** With no focus anywhere, these bring it back to the text, as every character does. The others belong to the browser. */
 const BACK_WITH_CTRL = new Set(["r", "d", "u", "f", "o"]);
 
 /** True when a key belongs to something else on the page: another field, or an open dialog. */
@@ -94,7 +97,7 @@ export const nothingHasFocus = () => !document.activeElement || document.activeE
  * The picture of a Vim: the text, the status line under it, and a hidden text field that takes the keys. It draws what it
  * is given and passes on what is pressed. Everything that changes with a key is written to the page directly.
  */
-export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = false, onKey, onFocus, onCtrlUsed }: ScreenProps) {
+export function Screen({ ref, label, rows, autoFocus = false, small, onKey, onFocus, onCtrlUsed }: ScreenProps) {
   const touch = useTouch();
   const leaving = useId();
   const root = useRef<HTMLDivElement>(null);
@@ -105,6 +108,7 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
   const mode = useRef<HTMLSpanElement>(null);
   const pending = useRef<HTMLSpanElement>(null);
   const recording = useRef<HTMLSpanElement>(null);
+  const caps = useRef<HTMLSpanElement>(null);
   const last = useRef<HTMLSpanElement>(null);
   const status = useRef<HTMLDivElement>(null);
   const says = useRef<HTMLDivElement>(null);
@@ -170,7 +174,7 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
   };
 
   useImperativeHandle(ref, () => ({
-    show(state, { target = null, note = plainMessage(state.message), done = false } = {}) {
+    show(state, { target = null, spaces = null, note = plainMessage(state.message), done = false } = {}) {
       const box = root.current;
       if (!box) return;
       surface.current ??= new TextSurface(text.current!);
@@ -178,12 +182,14 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
       if (now.current.state && target && (target.line !== now.current.ring?.line || target.col !== now.current.ring.col)) now.current.newRing = true;
       now.current.ring = target;
       now.current.state = state;
-      const look = { ...lookOf(state), target, matches: matcherOf(state) };
+      const look = { ...lookOf(state), target, spaces, matches: matcherOf(state) };
       surface.current.draw(look);
 
       box.dataset.mode = state.mode;
       box.dataset.done = String(done);
-      setText(mode.current!, modeWords(state.mode));
+      const [name, meaning] = modeWords(state.mode).split(/(?=:)/);
+      setText(mode.current!.firstElementChild as HTMLElement, name);
+      setText(mode.current!.lastElementChild as HTMLElement, meaning ?? "");
       setText(pending.current!, state.pending);
       setText(recording.current!, state.recording === null ? "" : `recording @${state.recording}`);
       setText(output.current!, state.output.join("\n"));
@@ -245,6 +251,11 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
       sayAloud(live.current, KEYBOARD_NOTES[note].text);
     };
     const told = new Set<KeyNote>();
+    const tellCaps = (on: boolean) => {
+      if (caps.current!.hidden !== on) return;
+      caps.current!.hidden = !on;
+      if (on) sayAloud(live.current, "Caps Lock is on. Press Caps Lock once to turn it off.");
+    };
 
     /** Does what the reader found. True when the browser must keep out of it. */
     const act = (read: Read): boolean => {
@@ -294,6 +305,7 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
     };
 
     const onKeyDown = (e: KeyboardEvent) => {
+      tellCaps(e.getModifierState?.("CapsLock") ?? false);
       if (now.current.frozen) {
         // One key too many does nothing here. It must not open the palette or load the page again.
         if ((e.key === "Escape" || e.ctrlKey) && ["keys", "nothing"].includes(readDown(e).do)) keep(e);
@@ -351,10 +363,11 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
     const onWindowKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || now.current.frozen || !nothingHasFocus() || isBusyElsewhere()) return;
       if (e.metaKey || e.altKey) return;
-      const ours = e.ctrlKey ? !e.shiftKey && BACK_WITH_CTRL.has(e.key.toLowerCase()) : /^(?:\p{L}|\/|Enter)$/u.test(e.key);
+      const ours = e.ctrlKey ? !e.shiftKey && BACK_WITH_CTRL.has(e.key.toLowerCase()) : /^(?:\S|Enter)$/u.test(e.key);
       if (!ours) return;
+      // Whoever sees the cursor means the text: without its first key, "daw" would open Insert mode and write a w.
       const cursor = text.current?.querySelector(CURSOR);
-      const counts = firstKeyCounts && e.key !== "Enter" && cursor && missing(cursor.getBoundingClientRect(), 0) === 0;
+      const counts = e.key !== "Enter" && cursor && missing(cursor.getBoundingClientRect(), 0) === 0;
       if (!counts) e.preventDefault();
       comeBack();
       // The browser types the letter into the field, which has the focus by then.
@@ -396,7 +409,7 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
   }, []);
 
   return (
-    <div ref={root} className="vb" data-mode="normal" data-focused="false" data-frozen="false" translate="no">
+    <div ref={root} className="vb" data-mode="normal" data-focused="false" data-frozen="false" data-small={small} translate="no">
       <div className="vb-window" style={{ "--vb-rows": rows } as React.CSSProperties}>
         <textarea
           ref={input}
@@ -421,9 +434,15 @@ export function Screen({ ref, label, rows, autoFocus = false, firstKeyCounts = f
       </div>
       <div ref={status} className="vb-status">
         <div className="vb-bar">
-          <span ref={mode} className="vb-mode" />
+          <span ref={mode} className="vb-mode">
+            <span />
+            <span className="vb-meaning" />
+          </span>
           <span ref={pending} className="vb-pending" />
           <span ref={recording} className="vb-recording" />
+          <span ref={caps} className="vb-caps" hidden>
+            Caps Lock is on
+          </span>
           <span ref={last} className="vb-last" aria-hidden />
         </div>
         <div ref={says} className="vb-says" />

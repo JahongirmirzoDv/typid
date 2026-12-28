@@ -50,7 +50,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -236,49 +236,43 @@ export const lessons: VimLessons = {
   "vim-delete-lines": [
     {
       kind: "read",
-      title: "Say it twice for the whole line",
+      title: "Three lines, two words, or all of it",
       instruction: "Read this, then watch it happen.",
       blocks: [
-        { type: "p", text: "The milk is bought, the job is done: often a whole line has to go. Press the action two times. `dd` deletes the line you are in, from anywhere in it." },
-        { type: "keys", keys: ["d", "d"] },
-        { type: "p", text: "For more lines, use a number, or a move that goes up or down." },
-        { type: "list", items: ["`3dd`: three lines, this one and the two below it.", "`dj`: this line and the next one. `dk`: this line and the one above.", "`dG`: this line and all below it. `dgg`: this line and all above it."] },
-        { type: "tip", text: "The number works with every action. It can stand before or after the `d`: `3dw` and `d3w` do the same." },
+        { type: "p", text: "You know `dd`: the action said two times means the whole line. Often more than one line has to go." },
+        { type: "keys", keys: ["3", "d", "d"] },
+        { type: "p", text: "A number says how many: `3dd` deletes this line and the two below it, `d2w` deletes two words." },
+        { type: "p", text: "Or do not count at all. With `j`, `k`, `G` or `gg`, `d` takes whole lines:" },
+        { type: "list", items: ["`dj`: this line and the next one. `dk`: this line and the one above.", "`dG`: this line and all below it. `dgg`: this line and all above it."] },
+        { type: "tip", text: "The number can stand before or after the `d`: `3dw` and `d3w` do the same." },
       ],
     },
     {
       kind: "watch",
-      title: "Watch: one line, then many",
+      title: "Watch: three ways to delete many lines",
       instruction: "See how many lines go each time.",
-      start: "Things to do\nbuy s▮oap\ncall the bank\nold: fix the door\nold: send the photos\nold: book a table",
+      start: "Things to do\nbuy soap\nold: fix t▮he door\nold: send the photos\nold: book a table",
       beats: [
-        { keys: "dd", say: "d two times: the whole line goes, and the lines below come up. There is no empty line left." },
-        { keys: "j", say: "Down to the first old job." },
-        { keys: "dG", say: "d: delete. G: to the final line. This line and all below it are gone." },
+        { keys: "3dd", say: "3 and dd: three lines go, this one and the two below it. You had to count them first." },
         { keys: "u", say: "Take it back, to see another way." },
-        { keys: "3dd", say: "Three lines: this one and the two below it. The same result, but here you had to count." },
+        { keys: "dG", say: "d: delete. G: to the final line. The same three lines, and nothing to count." },
+        { keys: "u", say: "Take it back once more." },
+        { keys: "dj", say: "j is only one step down. But the line you are in goes too, so two lines are gone." },
       ],
     },
     {
       kind: "fingers",
-      title: "Whole lines",
-      instruction: "Press each one as one movement.",
-      skills: ["delete-line", "count-operator", "delete-lines-move"],
-      times: 3,
+      title: "One movement",
+      instruction: "Press each one without a stop in the middle.",
+      skills: ["count-operator", "delete-lines-move"],
+      times: 4,
     },
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
-        {
-          say: "The milk is in the fridge already. Take its line out.",
-          start: "bread\nmi▮lk\nbananas",
-          goal: "bread\nbananas",
-          best: "dd",
-          skills: ["delete-line"],
-        },
         {
           say: "Bao answers Juan. The six lines with > are from the old mail: take them out.",
           start: "▮> Hi Bao,\n> are you free\n> on Sunday?\n> We could\n> go fishing.\n> Juan\nYes, I would love to!\nBao",
@@ -302,14 +296,6 @@ export const lessons: VimLessons = {
       hint: "prompted",
       tasks: [
         {
-          say: "Two guests cannot come. Take out Viktor and Lan.",
-          start: "Guests\nVik▮tor\nMaya\nLan\nOmid",
-          goal: "Guests\nMaya\nOmid",
-          best: "ddj.",
-          skills: ["delete-line", "dot"],
-          why: "After dd you are on Maya already. One step down, and the dot takes Lan.",
-        },
-        {
           say: "The first three lines are only notes. The text should begin with Once upon a time.",
           start: "draft 3\nnot finished\nask Eva abo▮ut the title\nOnce upon a time\nthere was a clever fox.",
           goal: "Once upon a time\nthere was a clever fox.",
@@ -318,7 +304,7 @@ export const lessons: VimLessons = {
           why: "gg is the first line. So dgg takes this line and all above it, and you do not have to count.",
         },
         {
-          say: "The old address has to go: this line and the one above it.",
+          say: "The old address has to go. Take out this line and the one above it.",
           start: "Lena Fischer\nOak Lane 5\nBre▮men\nMill Road 12\nUlm",
           goal: "Lena Fischer\nMill Road 12\nUlm",
           best: "dk",
@@ -333,15 +319,6 @@ export const lessons: VimLessons = {
           also: ["6dw"],
           skills: ["count-operator", "delete-move"],
           why: "delete, six words. 6dw is the same: the number may stand before or after the d.",
-        },
-        {
-          say: "The mail ends with Petra. Everything from the line -- to the end has to go.",
-          start: "▮Dear team,\nthank you for the party!\nPetra\n--\nsent from my old phone\nroom 4, second floor\nask me about the choir",
-          goal: "Dear team,\nthank you for the party!\nPetra",
-          best: "3jdG",
-          also: ["/--<CR>dG"],
-          skills: ["delete-lines-move", "count-move"],
-          why: "First go to the first line that has to go. From there, dG takes all the rest.",
         },
       ],
     },
@@ -372,7 +349,7 @@ export const lessons: VimLessons = {
           ask: "What does `dgg` delete?",
           choices: ["This line and all lines above it", "All lines above, but not this one", "The first line only"],
           answer: 0,
-          why: "With a move up or down, d takes whole lines, and the line you are in is always one of them.",
+          why: "dgg takes whole lines, and the line you are in is one of them.",
           skills: ["delete-lines-move"],
         },
         {
@@ -386,7 +363,7 @@ export const lessons: VimLessons = {
     },
     {
       kind: "do",
-      title: "A word, a rest, or whole lines?",
+      title: "One line, six, or everything above?",
       instruction: "No keys shown now. Look at how much has to go.",
       hint: "unaided",
       tasks: [
@@ -396,14 +373,7 @@ export const lessons: VimLessons = {
           goal: "total = price + tax\nsave(total)",
           best: "dd",
           skills: ["delete-line"],
-        },
-        {
-          say: "Nobody else has to know where the key is. Let the first line end after the comma.",
-          start: "Please close the door,▮ the key is under the blue pot\nand feed the hens.",
-          goal: "Please close the door,\nand feed the hens.",
-          best: "D",
-          skills: ["delete-to-end"],
-          why: "dd would take the good part too. D begins at the cursor.",
+          why: "Only one line has to go. So plain dd, with no number.",
         },
         {
           say: "The Blue team does not play. Take out its six lines.",
@@ -428,13 +398,6 @@ export const lessons: VimLessons = {
       title: "Check",
       instruction: "New texts, no help. Take your time: only the way counts, not the speed.",
       tasks: [
-        {
-          say: "The stamps and the glue are bought. Take both lines out.",
-          start: "string\nst▮amps\npaper\nglue\nenvelopes",
-          goal: "string\npaper\nenvelopes",
-          best: "ddj.",
-          skills: ["delete-line", "dot"],
-        },
         {
           say: "The seven print lines were only a test. Take them out.",
           start: "count = 1\n▮print(1)\nprint(2)\nprint(3)\nprint(4)\nprint(5)\nprint(6)\nprint(7)\nstart(count)",
@@ -466,22 +429,23 @@ export const lessons: VimLessons = {
           skills: ["count-operator", "delete-move"],
         },
         {
-          say: "Tea with Ravi is over. Take out this line and the one above it.",
-          start: "10:00 bank\n15:00 bake a cake\n16:00 tea wi▮th Ravi\n19:00 choir",
-          goal: "10:00 bank\n19:00 choir",
-          best: "dk",
-          skills: ["delete-lines-move"],
+          say: "You have read the messages from Ada and Ben. Take out this line and the five above it.",
+          start: "My messages\nAda: hello\nAda: are you there?\nAda: hello?\nBen: call me\nBen: please!\nBen: it is r▮aining\nMum: dinner is ready",
+          goal: "My messages\nMum: dinner is ready",
+          best: "d5k",
+          skills: ["delete-lines-move", "count-operator"],
+          why: "k is a move, so the number says how many steps: five lines up, and this one too.",
         },
       ],
       questions: [
         {
-          ask: "You press `dd`. What is there now?",
-          text: "jam\nho▮ney\ntea",
-          choices: ["jam and tea, in two lines", "jam, an empty line, and tea", "jam, ho, and tea"],
+          ask: "You press `dj`. Which lines are left?",
+          text: "jam\nho▮ney\ntea\nmilk",
+          choices: ["jam and milk", "jam, tea and milk", "jam, honey and milk"],
           answer: 0,
-          why: "dd takes the whole line, and the lines below come up. No empty line stays.",
-          skills: ["delete-line"],
-          runs: { keys: "dd", gives: "jam\ntea" },
+          why: "j is one step down. d takes the line you start in and the line you come to.",
+          skills: ["delete-lines-move"],
+          runs: { keys: "dj", gives: "jam\nmilk" },
         },
         {
           ask: "You want to delete from this line down to the end of a long text. What is the best way?",
@@ -545,7 +509,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -645,7 +609,7 @@ export const lessons: VimLessons = {
         {
           ask: "You press `cc`, type `bus`, and press Esc. Where does bus stand?",
           text: "By road\n    train at ni▮ne",
-          choices: ["Under the t of train", "In the first column", "In a new line under train at nine"],
+          choices: ["Under the t of train", "In the first column", "On a new line under train at nine"],
           answer: 0,
           why: "cc empties the line but keeps the spaces in front of it.",
           skills: ["change-line"],
@@ -807,7 +771,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1009,9 +973,9 @@ export const lessons: VimLessons = {
       blocks: [
         { type: "p", text: "The new action is `y`, for yank. That is Vim's word for copy. It makes the same sentences as `d` and `c`, but the text stays as it is." },
         { type: "keys", keys: ["y", "y", "p"] },
-        { type: "list", items: ["`yy`: copy the whole line. `yw`, `ye`, `y$`: copy as far as the move goes.", "`p`: paste after the cursor. A whole line comes below this line.", "`P`: paste before the cursor. A whole line comes above this line."] },
+        { type: "list", items: ["`yy`: copy the whole line. `yw`, `ye`, `y$`: copy as far as the move goes.", "`p` puts the copy back, just as it does after `dd`: a whole line under this one, a piece of a line after the cursor.", "`P` does the same, but before: a whole line above this one, a piece in front of the cursor."] },
         { type: "p", text: "Need a new line that is nearly the same as this one? `yyp` makes it, and you change one word." },
-        { type: "tip", text: "What you delete with `d`, `c` or `x` is copied too. `p` always pastes the newest one." },
+        { type: "tip", text: "What you delete with `d`, `c` or `x` is kept too. `p` always pastes the newest one." },
       ],
     },
     {
@@ -1021,7 +985,7 @@ export const lessons: VimLessons = {
       start: "ticket for S▮ara: 12 euros\nbag: 3 euros",
       beats: [
         { keys: "yy", say: "y two times: copy the whole line. Nothing changes in the text." },
-        { keys: "p", say: "p: paste. A whole line always gets a line of its own, below this one." },
+        { keys: "p", say: "p: paste, as after dd. The copy gets a line of its own, under this one." },
         { keys: "2w", say: "On to the name." },
         { keys: "cwMilan<Esc>", say: "Change what is different. Done." },
       ],
@@ -1043,13 +1007,13 @@ export const lessons: VimLessons = {
       kind: "fingers",
       title: "Copy and paste",
       instruction: "Press the keys as one movement. Big P needs Shift.",
-      skills: ["copy-line", "copy-move", "paste", "paste-before"],
-      times: 2,
+      skills: ["copy-line", "copy-move", "paste-before"],
+      times: 3,
     },
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1091,7 +1055,7 @@ export const lessons: VimLessons = {
           why: "After p the cursor stands at the start of the new line, right where the change begins.",
         },
         {
-          say: "Put the name of the winning team into the second line, in front of the !.",
+          say: "Put the name of the winning team into the second line, in front of the exclamation mark.",
           start: "Winner: ▮Team Orange and Blue\nWell done, !",
           goal: "Winner: Team Orange and Blue\nWell done, Team Orange and Blue!",
           best: "y$j$P",
@@ -1131,13 +1095,13 @@ export const lessons: VimLessons = {
       instruction: "Pick the right answer.",
       questions: [
         {
-          ask: "The cursor is in the middle of a word. You press `yy` and then `p`. Where does the copy go?",
+          ask: "You press `dd`, then `k`, then a big `P`. Which line is at the top now?",
           text: "salt\npep▮per\noil",
-          choices: ["Into a line of its own under pepper", "Into the middle of the word pepper", "Under oil, at the end of the text"],
+          choices: ["pepper", "salt", "oil"],
           answer: 0,
-          why: "Whole lines are pasted as whole lines. They never cut a line in two.",
-          skills: ["copy-line", "paste"],
-          runs: { keys: "yyp", gives: "salt\npepper\npepper\noil" },
+          why: "After dd you are in oil, and k takes you up to salt. Big P puts pepper above it.",
+          skills: ["paste-before", "delete-line"],
+          runs: { keys: "ddkP", gives: "pepper\nsalt\noil" },
         },
         {
           ask: "You press `yw` and then `p`. What is there now?",
@@ -1153,7 +1117,7 @@ export const lessons: VimLessons = {
           text: "▮apples\nplums\npears",
           choices: ["plums", "apples", "apples and plums"],
           answer: 0,
-          why: "A delete copies too, and p pastes the newest one. So paste first and delete after that. Later you will learn how to keep more than one copy.",
+          why: "Vim keeps what you delete as well, and p pastes the newest one. So paste first and delete after that. Later you will learn how to keep more than one copy.",
           skills: ["paste", "copy-line"],
           runs: { keys: "yyjddp", gives: "apples\npears\nplums" },
         },
@@ -1181,7 +1145,7 @@ export const lessons: VimLessons = {
           why: "Only one character is different. Copy the line, go to the end of the word, and swap the 1.",
         },
         {
-          say: "The next job has nothing to do with this one. Write feed the cat in a line under it.",
+          say: "The next job has nothing to do with this one. Write feed the cat on a new line under it.",
           start: "water the tom▮atoes behind the house\nsleep",
           goal: "water the tomatoes behind the house\nfeed the cat\nsleep",
           best: "ofeed the cat<Esc>",
@@ -1278,8 +1242,8 @@ export const lessons: VimLessons = {
       title: "Out here, in there",
       instruction: "Read this, then watch it happen.",
       blocks: [
-        { type: "p", text: "What you delete is not lost: `p` puts it back wherever you want. So a delete and a paste together move a text." },
-        { type: "list", items: ["`ddp`: this line changes places with the one below.", "`xp`: two letters change places. So teh becomes the."] },
+        { type: "p", text: "You know how `dd` and `p` move a line. It works with every delete: take a text out here, go there, and put it in." },
+        { type: "list", items: ["`xp`: two letters change places. So teh becomes the.", "`dw`, a move and `P`: a word goes to a new place.", "`dd`, a move up and `P`: a line goes further up."] },
         { type: "p", text: "And one new command. `J` joins: the next line comes up to the end of this one, with one space between them." },
         { type: "keys", keys: ["J"] },
         { type: "tip", text: "You can cut a line in two as well: stand on a space and press `r` and Enter." },
@@ -1291,8 +1255,7 @@ export const lessons: VimLessons = {
       instruction: "A line, a letter, and two lines that become one.",
       start: "▮eat\nwash hands\nteh end,\nmy friend",
       beats: [
-        { keys: "dd", say: "The line is gone, but Vim keeps it for you. Now you are on wash hands." },
-        { keys: "p", say: "p: it comes back, below. The two lines have changed places." },
+        { keys: "ddp", say: "You know this one. The line goes out and comes back one lower, so the two lines change places." },
         { keys: "jl", say: "On to the e of teh. It should come one place later." },
         { keys: "xp", say: "x takes the e, p puts it after the h." },
         { keys: "J", say: "J: join. The next line comes up, with one space between." },
@@ -1308,7 +1271,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1319,11 +1282,12 @@ export const lessons: VimLessons = {
           skills: ["join"],
         },
         {
-          say: "First mix, then bake. Let the two lines change places.",
-          start: "Easy bread\nBa▮ke for an hour\nMix flour, water and salt",
-          goal: "Easy bread\nMix flour, water and salt\nBake for an hour",
-          best: "ddp",
-          skills: ["paste", "delete-line"],
+          say: "Two letters stand in the wrong order. Make it the.",
+          start: "Please open t▮eh window.",
+          goal: "Please open the window.",
+          best: "xp",
+          skills: ["paste", "delete-char"],
+          why: "x takes the e out, and now you are on the h. p puts the e after it.",
         },
       ],
     },
@@ -1351,12 +1315,12 @@ export const lessons: VimLessons = {
           why: "Each J brings up one line. 3J makes one line out of three.",
         },
         {
-          say: "Sleep is the final thing you do. Move it to the end of the list.",
-          start: "Evening\nsl▮eep\nread a story\nbrush your teeth\nlock the door",
-          goal: "Evening\nread a story\nbrush your teeth\nlock the door\nsleep",
+          say: "The light goes off at the very end. Move its line to the end of the list.",
+          start: "Before you leave\nturn the li▮ght off\nshut the windows\nfeed the birds\ntake the keys",
+          goal: "Before you leave\nshut the windows\nfeed the birds\ntake the keys\nturn the light off",
           best: "ddGp",
           skills: ["paste", "delete-line", "file-ends"],
-          why: "Take it out, go there, put it in. For any other place you only change the move in the middle.",
+          why: "Take it out, go there, put it in. G is the short way to the end, however long the list is.",
         },
       ],
     },
@@ -1473,7 +1437,7 @@ export const lessons: VimLessons = {
           ask: "What does `J` do?",
           choices: ["Brings the next line up to the end of this one", "Goes down many lines at once", "Puts this line under the next one"],
           answer: 0,
-          why: "J: join. To let two lines change places there is ddp.",
+          why: "J: join. For two lines that change places, use ddp.",
           skills: ["join"],
         },
         {
@@ -1552,7 +1516,7 @@ export const lessons: VimLessons = {
           text: "one\nt▮wo\nthree\nfour",
           choices: ["A copy of two, three and four", "A copy of four", "A copy of all four lines"],
           answer: 0,
-          why: "Copy, to the final line. With a move up or down, whole lines are taken, and this line is one of them.",
+          why: "Copy, to the final line. yG takes whole lines, and this line is one of them.",
           skills: ["copy-move"],
           runs: { keys: "yGGp", gives: "one\ntwo\nthree\nfour\ntwo\nthree\nfour" },
         },

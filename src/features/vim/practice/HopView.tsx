@@ -31,14 +31,15 @@ interface Drawn {
 }
 
 /** What a hop says for the sums of the round. */
-export function outcomeOfHop({ result, rating, keys, best, ms }: Hop): Outcome {
+export function outcomeOfHop({ result, rating, keys, best, train, ms }: Hop): Outcome {
   return {
     kind: "task",
     finished: true,
     right: !result.helped && rating !== "long",
     // The wait is for looking, and nobody is hurried.
     ms,
-    skills: result.task.skills,
+    // What the end of the round names is the better way, not the one that was slow.
+    skills: train,
     keys: keys.length,
     par: Math.min(keys.length, best?.length ?? keys.length),
     rating,

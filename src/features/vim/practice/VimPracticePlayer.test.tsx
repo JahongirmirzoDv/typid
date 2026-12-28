@@ -6,6 +6,7 @@ import { VIM_SKILLS } from "@/content/vim/skills";
 import { createRng } from "@/engine/rng";
 import { makeHop } from "@/engine/vim/generate";
 import { createVim, press } from "@/engine/vim/index";
+import { parseKeys } from "@/engine/vim/keys";
 import { shortestMove } from "@/engine/vim/solver";
 import { DAY_MS } from "@/engine/review";
 import { newVimKnowledge } from "@/engine/vimSkill";
@@ -224,6 +225,23 @@ describe("Say it", () => {
   });
 });
 
+describe("a round of Say it", () => {
+  it("in which every answer was shown is no round", async () => {
+    await meetAll();
+    await start("say");
+    for (let i = 0; i < 10; i++) {
+      page.click("I do not know. Show me");
+      page.goOn();
+    }
+    await atEnd();
+    expect(page.text).toContain("You looked at 10 answers");
+    expect(page.text).toContain("You looked at the keys. Next time try it without them.");
+    page.leave();
+    await new Promise((done) => setTimeout(done, 30));
+    expect(await rounds("say")).toEqual([]);
+  });
+});
+
 describe("Target hop", () => {
   it("goes from letter to letter, sets the short way beside the learner's own, and keeps the text", async () => {
     await meetAll();
@@ -249,6 +267,27 @@ describe("Target hop", () => {
     await atEnd();
     expect(await rounds("hop")).toMatchObject([{ info: { total: 12 } }]);
     expect(page.text).toContain("first time to beat");
+  }, 15_000);
+
+  it("shows ways that work and names no command they have not met, to somebody whose commands are too few for it", async () => {
+    for (const id of ["insert", "esc"]) await setValue(`vim.skill.${id}`, newVimKnowledge(id, NOON), NOON);
+    const round = makeHop(createRng(`${SEED} 0`), usableSkills(new Set()), HOP_TASKS)!;
+    await start("hop");
+    page.click("Show me a way");
+    expect(page.text).toContain("One way");
+
+    let at = createVim(round.start).cursor;
+    for (const target of round.targets) {
+      const keys = shortestMove(createVim(round.start).lines, at, target, new Set(["hjkl"]))!;
+      page.type(keys.join(""));
+      at = target;
+      await act(async () => new Promise((done) => setTimeout(done, 250)));
+    }
+    // Every ring is at least two keys nearer than in steps.
+    expect(page.text).toContain("Short way");
+    await atEnd();
+    expect(page.text).toContain("Our short way");
+    expect(page.text).not.toContain("Train this next");
   }, 15_000);
 });
 
@@ -351,45 +390,108 @@ describe("Fewest keys", () => {
 });
 
 describe("Edit of the day", () => {
-  it("keeps the first try, and shows it in the calendar", async () => {
+  const day = localDay(NOON);
+  const today = async (of = day) => {
+    const { tasks } = await loadPools([dailyStage(of)]);
+    return dailyTask(of, () => tasks);
+  };
+  const looked = () => act(() => void window.dispatchEvent(new Event("focus")));
+
+  it("keeps the first finish, and shows it in the calendar", async () => {
     await meetAll();
-    const day = localDay(NOON);
-    const { tasks } = await loadPools([dailyStage(day)]);
-    const task = dailyTask(day, () => tasks);
+    const task = await today();
     await start("daily");
+    expect(page.text).toContain("Your first finish counts");
     page.type(task.best);
     const keys = keysOfPar(task);
     await page.until(() => page.text.includes(`done in ${keys} keys`));
     page.goOn();
-    expect(page.text).toContain("The next edit comes tomorrow");
+    expect(page.text).toContain("That is as short as it gets. The next edit comes tomorrow");
     // The button is gone. The focus is on what is new, so that a screen reader reads it.
     expect(document.activeElement?.textContent).toBe(`Done in ${keys} keys.`);
-    expect((await readVim()).daily).toEqual({ [day]: { at: NOON, keys, reached: true } });
+    expect((await readVim()).daily).toEqual({ [day]: { at: NOON, keys, helped: false } });
 
     page.click("Do it again");
     page.click("Skip this one");
     await page.until(() => true);
     expect((await readVim()).daily[day].keys).toBe(keys);
+    expect(page.text).toContain(`Done in ${keys} keys.`);
     await vi.waitFor(async () => expect(await rounds("daily")).toHaveLength(1));
     page.leave();
     await new Promise((done) => setTimeout(done, 30));
     expect(await rounds("daily")).toHaveLength(1);
   });
-});
 
-describe("Edit of the day, over midnight", () => {
+  it("is not used up by a skip: the finish after it counts, in the same visit and in a later one", async () => {
+    await meetAll();
+    const task = await today();
+    await start("daily");
+    page.click("Skip this one");
+    await page.until(() => page.text.includes("You can still do it"));
+    expect((await readVim()).daily).toEqual({});
+    expect(page.text).not.toContain("tried");
+    page.leave();
+
+    page = new TestPage();
+    vi.spyOn(Date, "now").mockReturnValue(NOON);
+    await start("daily");
+    page.click("Skip this one");
+    page.click("Do it now");
+    page.type(task.best);
+    page.goOn();
+    const keys = keysOfPar(task);
+    await vi.waitFor(async () => expect(await rounds("daily")).toMatchObject([{ info: { right: 1, total: 1 } }]));
+    expect((await readVim()).daily).toEqual({ [day]: { at: NOON, keys, helped: false } });
+    expect(page.text).toContain(`Done in ${keys} keys.`);
+  });
+
+  it("says that it was done with help, saves it as practice, and does not call it as short as it gets", async () => {
+    await meetAll();
+    const task = await today();
+    await start("daily");
+    page.click("Show me the keys");
+    page.type(task.best);
+    page.goOn();
+    const keys = keysOfPar(task);
+    expect(page.text).toContain(`Done in ${keys} keys, with help.`);
+    expect(page.text).toContain(`done in ${keys} keys, with help`);
+    expect(page.text).not.toContain("as short as it gets");
+    await vi.waitFor(async () => expect(await rounds("daily")).toMatchObject([{ info: { right: 0, total: 1 } }]));
+    expect((await readVim()).daily).toEqual({ [day]: { at: NOON, keys, helped: true } });
+  });
+
   it("is the one of the new day once the page is looked at again", async () => {
     await meetAll();
     await start("daily");
     const next = localDay(NOON + DAY_MS);
-    const { tasks } = await loadPools([dailyStage(next)]);
     vi.mocked(Date.now).mockReturnValue(NOON + DAY_MS);
-    act(() => void document.dispatchEvent(new Event("visibilitychange")));
-    const task = dailyTask(next, () => tasks);
+    // A window that stayed in view all night gets the focus, and was never hidden.
+    looked();
+    const task = await today(next);
     await page.until(() => page.text.includes(task.say.replaceAll("`", "")));
     page.type(task.best);
     await page.until(() => page.text.includes("done in"));
     expect(Object.keys((await readVim()).daily)).toEqual([next]);
+  });
+
+  it("lets a try that has begun end first, and counts it for its own day", async () => {
+    await meetAll();
+    const task = await today();
+    await start("daily");
+    const [first, ...others] = parseKeys(task.best);
+    page.type(first);
+    vi.mocked(Date.now).mockReturnValue(NOON + DAY_MS);
+    act(() => page.field!.blur());
+    looked();
+    await page.until(() => page.text.includes("A new day has begun"));
+    act(() => page.field!.focus());
+    page.type(others.join(""));
+    await page.until(() => page.text.includes("done in"));
+    expect(Object.keys((await readVim()).daily)).toEqual([day]);
+    page.goOn();
+    const next = await today(localDay(NOON + DAY_MS));
+    await page.until(() => page.text.includes(next.say.replaceAll("`", "")));
+    expect(page.text).not.toContain("A new day has begun");
   });
 });
 
@@ -407,6 +509,52 @@ describe("Real jobs", () => {
     await page.until(() => page.text.includes("Your best"));
     expect(document.activeElement?.tagName).toBe("LI");
     expect(document.activeElement?.textContent).toContain(jobs[0].title);
+  });
+
+  it("marks a job that was done with a look at the keys, until it is done alone", async () => {
+    await meetAll();
+    const { jobs } = await import("@/content/vim/jobs");
+    const [job] = jobs;
+    await start("job");
+    page.click(job.title);
+    expect(page.button("Show me the keys")!.textContent).toContain("This counts as help");
+    page.click("Show me the keys");
+    for (const note of job.notes) page.type(note.best);
+    await page.until(() => page.text.includes("Every note is done"));
+    expect(page.text).toContain("You looked at the keys of 1 note");
+    page.goOn();
+    await page.until(() => page.button(job.title)?.textContent?.includes("Done, with help"));
+
+    page.click(job.title);
+    for (const note of job.notes) page.type(note.best);
+    await page.until(() => page.text.includes("Every note is done"));
+    page.goOn();
+    await page.until(() => page.button(job.title)?.textContent?.includes("Done. Your best"));
+  });
+
+  it("goes on where it was left, and counts each note once", async () => {
+    await meetAll();
+    const { jobs } = await import("@/content/vim/jobs");
+    const [job] = jobs;
+    await start("job");
+    page.click(job.title);
+    for (const note of job.notes.slice(0, 5)) page.type(note.best);
+    const [text, left] = [page.lines, job.notes.length - 5];
+    page.leave();
+    await vi.waitFor(async () => expect(await rounds("job")).toMatchObject([{ info: { total: 5 } }]));
+
+    page = new TestPage();
+    vi.spyOn(Date, "now").mockReturnValue(NOON);
+    await start("job");
+    expect(page.button(job.title)!.textContent).toContain(`${left} of ${job.notes.length} to go`);
+    page.click(job.title);
+    expect(page.lines).toEqual(text);
+    expect(page.text).toContain(`${left} of ${job.notes.length} to go`);
+    for (const note of job.notes.slice(5)) page.type(note.best);
+    await page.until(() => page.text.includes("Every note is done"));
+    await vi.waitFor(async () => expect((await rounds("job")).map((r) => r.info!.total)).toEqual(expect.arrayContaining([5, left])));
+    page.goOn();
+    await page.until(() => page.button(job.title)?.textContent?.includes("Done. Your best"));
   });
 });
 

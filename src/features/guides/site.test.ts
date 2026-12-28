@@ -105,8 +105,8 @@ describe("sitemapEntries", () => {
   const entries = sitemapEntries(unitIds);
   const urls = entries.map((e) => e.url);
 
-  /** The pages made from a list other than the course: 31 practice modes, 8 recall exercises, 5 games, and 89 units and 14 ways to practise of the Vim course. */
-  const LIST_PAGES = 31 + 8 + 5 + 89 + 14;
+  /** The pages made from a list other than the course: 31 practice modes, 8 recall exercises, 5 games, and 90 units and 14 ways to practise of the Vim course. */
+  const LIST_PAGES = 31 + 8 + 5 + 90 + 14;
 
   it("lists every static route, every guide and every unit", () => {
     for (const route of STATIC_ROUTES) expect(urls).toContain(absoluteUrl(route));
@@ -125,13 +125,13 @@ describe("sitemapEntries", () => {
     for (const route of ["/vim/", "/vim/practice/", "/vim/commands/", "/vim/certificate/"]) expect(urls).toContain(`${SITE_URL}${route}`);
     for (const { id } of VIM_UNITS) expect(urls).toContain(`${SITE_URL}/vim/${id}/`);
     for (const { id } of VIM_MODES) expect(urls).toContain(`${SITE_URL}/vim/practice/${id}/`);
-    expect([VIM_UNITS.length, VIM_MODES.length]).toEqual([89, 14]);
+    expect([VIM_UNITS.length, VIM_MODES.length]).toEqual([90, 14]);
   });
 
   it("lists as many pages as the site has", () => {
-    // 24 static routes + 15 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games + 89 Vim units + 14 Vim modes = 267.
+    // 24 static routes + 15 guides + 81 units + 31 practice modes + 8 recall exercises + 5 games + 90 Vim units + 14 Vim modes = 268.
     expect(entries).toHaveLength(STATIC_ROUTES.length + 15 + 81 + LIST_PAGES);
-    expect(entries).toHaveLength(267);
+    expect(entries).toHaveLength(268);
   });
 
   it("has an entry for every kind of page in src/app, apart from the pages for development", () => {

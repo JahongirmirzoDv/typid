@@ -7,7 +7,7 @@ import { isTouchOnly } from "@/features/editor-sim/dom";
 import { ButtonLink } from "@/ui";
 import { VimFreeBox, VimKeys } from "../box";
 import { nothingHasFocus } from "../box/Screen";
-import { DONE, START, STEPS, begin, take } from "./firstSteps";
+import { DONE, LOST, START, STEPS, begin, take } from "./firstSteps";
 
 /** The menu stays when the page changes, and the link in it that was pressed keeps the focus. It has no more use for the keys. */
 function ledHere(el: Element | null): boolean {
@@ -47,6 +47,8 @@ export function TryFirst({ live }: { live: boolean }) {
             <Check aria-hidden className="mr-2 inline size-5 text-success" />
             {DONE}
           </>
+        ) : place.lost ? (
+          LOST
         ) : (
           <Rich text={STEPS[place.step].say} />
         )}
@@ -58,7 +60,7 @@ export function TryFirst({ live }: { live: boolean }) {
             <ArrowRight aria-hidden className="size-4" />
           </ButtonLink>
         ) : (
-          <VimKeys keys={STEPS[place.step].keys} next={place.at} />
+          <VimKeys keys={STEPS[place.step].keys} next={place.lost ? undefined : place.at} />
         )}
       </div>
       {/* A box that is there before the page is ready would lose the first key, so it takes no keys until then. */}

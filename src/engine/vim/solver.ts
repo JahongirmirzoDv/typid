@@ -486,6 +486,15 @@ export function shortestMove(lines: readonly string[], from: Pos, to: Pos, allow
   return end && end.pending === "" && end.mode === "normal" && samePos(end.cursor, to) ? keys : null;
 }
 
+/**
+ * The same Vim with nothing left over that a way of `shortestMove` knows nothing about: the column that j and k would
+ * keep, another half page, a window that was moved, an option. What was searched for, marked and copied stays.
+ */
+export function settled(state: VimState): VimState {
+  const { want, wantOld, halfPage, options, top } = createVim(state) as Ed;
+  return { ...state, want, wantOld, halfPage, options, top } as VimState;
+}
+
 // ---------------------------------------------------------------- one change
 
 /** A command that changes the text, tried from one place. */

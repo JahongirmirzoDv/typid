@@ -62,7 +62,7 @@ export const MODE_WANTS: Readonly<Record<VimModeId, ModeWants>> = {
   rescue: { stages: ["start"], fits: (t) => t.before !== undefined && t.skills.some((id) => TROUBLE.includes(id)), about: null, oneThing: true, opens: "cancel" },
   macro: { stages: ["macros"], fits: () => true, prefers: (t) => t.proof !== undefined, about: "record", oneThing: true, opens: "record" },
   lines: { stages: ["ex"], fits: () => true, prefers: (t) => t.proof !== undefined, about: null, oneThing: true, opens: "substitute" },
-  job: { ...none, opens: "delete-line" },
+  job: { ...none, opens: "count-operator" },
   golf: { stages: ["master"], fits: isGolf, about: null, oneThing: false, opens: "substitute-all" },
   daily: { ...none, opens: null },
   free: { ...none, opens: null },

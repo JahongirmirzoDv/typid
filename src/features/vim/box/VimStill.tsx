@@ -5,6 +5,7 @@ import "./box.css";
 import { compareTexts } from "./compare";
 import type { Look } from "./picture";
 import { Rows } from "./Rows";
+import { smallFor } from "./small";
 import { describeMarked } from "./words";
 
 /** How a marked text looks: its cursor where it names one, and a selection up to its other end. */
@@ -25,14 +26,14 @@ export function VimStill({ text, against, label, size = "md", mode }: VimStillPr
   const look = lookOfMarked(text, mode);
   const compared = against === undefined ? null : compareTexts(look.lines, parseMarked(against).lines);
   return (
-    <figure className="@container m-0" translate="no">
+    <figure className="@container m-0 w-full" translate="no">
       {label && <figcaption className="mb-2 text-sm text-sub">{label}</figcaption>}
       <div className="sr-only">
         {describeMarked(text).map((line, i) => (
           <p key={i}>{line}</p>
         ))}
       </div>
-      <div aria-hidden data-size={size} data-mode={mode} className="vb-still rounded-theme border border-line bg-surface py-2.5 pl-1.5 pr-3.5">
+      <div aria-hidden data-size={smallFor(look.lines, "alone") ? "sm" : size} data-mode={mode} className="vb-still rounded-theme border border-line bg-surface py-2.5 pl-1.5 pr-3.5">
         <Rows look={{ ...look, compared: compared?.lines, goneAtEnd: compared?.goneAtEnd }} />
       </div>
     </figure>

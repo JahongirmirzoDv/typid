@@ -1,8 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SkillLevel } from "@/content/vim/types";
 import { DAY_MS, dayKey } from "./review";
 import { REVIEWS_A_DAY, planVimReviews } from "./vimReview";
 import { newVimKnowledge, type VimKnowledge } from "./vimSkill";
+
+// The learner's calendar is the one of the device. These tests bring their own.
+beforeEach(() => void vi.stubEnv("TZ", "UTC"));
+afterEach(() => void vi.unstubAllEnvs());
 
 const NOON = Date.UTC(2026, 11, 28, 12);
 const HOUR = 3_600_000;
@@ -31,6 +35,21 @@ describe("planVimReviews", () => {
     expect(plan([evening], NOON - 13 * HOUR).skills).toEqual([]);
     // One that is a day late comes before it.
     expect(plan([evening, note("x1", 1)]).skills).toEqual(["x1", "e1"]);
+  });
+
+  it("asks on the next day, not earlier and not later, when the clock changes in the night", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    const at = (month: number, date: number, hours: number, minutes = 0) => new Date(2026, month - 1, date, hours, minutes).getTime();
+    const asked = (met: number, now: number) =>
+      planVimReviews([newVimKnowledge("e1", met)], { now, dayOf: (t) => dayKey(t, -new Date(t).getTimezoneOffset()), levelOf: () => "essential" }).skills;
+    // Summer time begins on 29 March, and that day has 23 hours.
+    const saturday = at(3, 28, 23, 30);
+    expect(asked(saturday, at(3, 28, 23, 50))).toEqual([]);
+    expect(asked(saturday, at(3, 29, 9))).toEqual(["e1"]);
+    // It ends on 25 October, and that day has 25.
+    const sunday = at(10, 25, 0, 30);
+    expect(asked(sunday, at(10, 25, 12))).toEqual([]);
+    expect(asked(sunday, at(10, 26, 0, 10))).toEqual(["e1"]);
   });
 
   it("starts with the most overdue", () => {

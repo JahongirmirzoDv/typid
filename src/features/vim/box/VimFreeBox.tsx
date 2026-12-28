@@ -9,6 +9,7 @@ import { Button } from "@/ui";
 import type { VimFreeBoxProps } from "../types";
 import { BackToText } from "./BackToText";
 import { Screen, type ScreenHandle } from "./Screen";
+import { smallFor } from "./small";
 import { TouchKeys } from "./TouchKeys";
 import { CAME_BACK, isTyping, unmetNote, vimNote, Voice, type Note } from "./words";
 
@@ -58,7 +59,7 @@ function FreeBox({ start, autoFocus, met, onKey, onRestart }: VimFreeBoxProps) {
 
   return (
     <section ref={root} aria-label="Practice box" className="group/box @container flex w-full flex-col gap-4">
-      <Screen ref={screen} label="A text to try commands on. Practice box." rows={rows} autoFocus={autoFocus} firstKeyCounts onKey={take} onFocus={setFocused} onCtrlUsed={() => setCtrl(false)} />
+      <Screen ref={screen} label="A text to try commands on. Practice box." rows={rows} autoFocus={autoFocus} small={smallFor(start.split("\n"), "alone")} onKey={take} onFocus={setFocused} onCtrlUsed={() => setCtrl(false)} />
       <TouchKeys
         ctrl={ctrl}
         onCtrl={(on) => {

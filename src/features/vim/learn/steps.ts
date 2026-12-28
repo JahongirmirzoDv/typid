@@ -1,6 +1,7 @@
 /** The steps of a unit as the player counts them. Pure. */
-import type { VimQuestion, VimStep, VimTask, VimUnitMeta } from "@/content/vim/types";
-import { vimUnitsOfStage } from "@/content/vim/units";
+import { vimSkill } from "@/content/vim/skills";
+import type { VimQuestion, VimSkill, VimStep, VimTask, VimUnit, VimUnitMeta } from "@/content/vim/types";
+import { VIM_UNITS, vimUnitsOfStage } from "@/content/vim/units";
 import type { VimDone } from "../scoring";
 
 export type CheckItem = { kind: "task"; task: VimTask } | { kind: "question"; question: VimQuestion };
@@ -49,12 +50,15 @@ export function restSkipped(step: VimStep, done: readonly VimDone[]): VimDone[] 
   return [...done, ...rest.filter((kind) => kind !== "step").map((kind) => ({ kind, finished: false, right: false, ms: 0 }))];
 }
 
+/** Right, then finished, then skipped. */
+const worth = (entry: VimDone | undefined) => (entry?.right ? 2 : entry?.finished ? 1 : 0);
+
 /**
- * Puts entry `n` of a step into what was done of it. A step may be done a second time: what was right stays right when
- * the learner skips it then, and what comes after it stays as it was.
+ * Puts entry `n` of a step into what was done of it. A step may be done a second time: the better of the two goes
+ * counts, and what comes after it stays as it was.
  */
 export function withEntry(done: readonly VimDone[], n: number, entry: VimDone): VimDone[] {
-  const kept = done[n]?.right && !entry.right ? done[n] : entry;
+  const kept = worth(done[n]) > worth(entry) ? done[n] : entry;
   return [...done.slice(0, n), kept, ...done.slice(n + 1)];
 }
 
@@ -66,4 +70,30 @@ export function allDone(steps: readonly Pick<VimStep, "id">[], done: Readonly<Re
 /** The commands a unit is about. The check of a stage is about all of its stage. */
 export function ownSkills(unit: Pick<VimUnitMeta, "kind" | "stage" | "teaches">): readonly string[] {
   return unit.kind === "checkpoint" ? vimUnitsOfStage(unit.stage).flatMap((u) => u.teaches) : unit.teaches;
+}
+
+export interface Need {
+  unit: VimUnitMeta;
+  skills: VimSkill[];
+}
+
+/** The commands from earlier units that the tasks of this one use and the learner has not met, by the unit that teaches them. `placed`: stages that are known. */
+export function needsFrom(unit: VimUnit, met: ReadonlySet<string>, placed: Iterable<string>): Need[] {
+  const known = new Set(placed);
+  const tasks = unit.steps.flatMap((step): readonly { skills: readonly string[] }[] => (step.kind === "do" || step.kind === "check" ? step.tasks : step.kind === "job" ? step.job.notes : []));
+  const used = new Set(tasks.flatMap((task) => task.skills));
+  return VIM_UNITS.slice(0, unit.number - 1).flatMap((from) => {
+    const skills = known.has(from.stage) ? [] : from.teaches.filter((id) => used.has(id) && !met.has(id)).map((id) => vimSkill(id)!);
+    return skills.length > 0 ? [{ unit: from, skills }] : [];
+  });
+}
+
+/**
+ * Whether step `index` holds the mixed tasks right before the check, for a learner who had everything before it right
+ * the first time: they need no more practice.
+ */
+export function readyForCheck(steps: readonly VimStep[], index: number, done: Readonly<Record<string, readonly VimDone[]>>): boolean {
+  const step = steps[index];
+  if (index === 0 || step.kind !== "do" || step.hint !== "unaided" || steps[index + 1]?.kind !== "check") return false;
+  return steps.slice(0, index).every((s) => (done[s.id]?.length ?? 0) >= entriesOf(s) && done[s.id].every((d) => d.right));
 }

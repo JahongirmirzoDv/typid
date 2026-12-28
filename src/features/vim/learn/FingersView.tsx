@@ -50,6 +50,8 @@ export function FingersView({ step, leave, onDone, onEnd }: StepViewProps<"finge
   const timer = useRef<number | undefined>(undefined);
   const shownAt = useRef(0);
   const [now, setNow] = useState(BEGIN);
+  /** It was done to its end once: a second go may be left at any time. */
+  const [once, setOnce] = useState(false);
   const [focused, setFocused] = useState(false);
   const [ctrl, setCtrl] = useState(false);
   const { layout, shape, legends, six } = useKeyboard();
@@ -96,6 +98,7 @@ export function FingersView({ step, leave, onDone, onEnd }: StepViewProps<"finge
     const done = what === "end";
     startTransition(() => setNow({ part: d.part, count: d.count, at: d.at, done, wrong: null }));
     if (done) {
+      setOnce(true);
       screen.current?.freeze(true);
       screen.current?.say("Done. Press Enter to go on.");
       onDone(0, { kind: "step", finished: true, right: true, ms: Math.round(performance.now() - shownAt.current) });
@@ -169,6 +172,11 @@ export function FingersView({ step, leave, onDone, onEnd }: StepViewProps<"finge
             <>
               <BackToText className="mr-auto" focused={focused} onBack={() => screen.current?.focus()} />
               <Count what="Time" at={now.count} marks={countMarks(now.count, step.times)} />
+              {once && (
+                <Button variant="ghost" onClick={onEnd}>
+                  {leave}
+                </Button>
+              )}
             </>
           )}
         </div>

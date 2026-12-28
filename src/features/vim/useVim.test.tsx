@@ -11,7 +11,7 @@ import { useSyncStatus } from "@/features/sync/status";
 import { setValue, wipeData } from "@/store/db";
 import { DEFAULT_PROGRESS, useProgress, type UnitProgress } from "@/store/progress";
 import { markMet } from "./store";
-import { useVimKnowledge, useVimProgress, type VimKnowledgeView, type VimProgressView } from "./useVim";
+import { useToday, useVimKnowledge, useVimProgress, type VimKnowledgeView, type VimProgressView } from "./useVim";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -85,6 +85,45 @@ describe("useVimKnowledge", () => {
     expect(known.at(-1)!.met.has("till")).toBe(false);
     act(() => useSyncStatus.setState((s) => ({ arrived: s.arrived + 1 })));
     await until(() => known.at(-1)!.met.has("till"));
+  });
+});
+
+describe("a page that is open overnight", () => {
+  const EVENING = new Date(2026, 11, 28, 20).getTime();
+  const MORNING = EVENING + 12 * 3_600_000;
+  const Day = () => <p>{useToday()}</p>;
+  const both = () => act(async () => root.render(<><Page /><Day /></>));
+  const due = () => known.at(-1)!.reviews.skills;
+
+  beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    vi.spyOn(Date, "now").mockReturnValue(EVENING);
+    const find = newVimKnowledge("find", EVENING);
+    await setValue("vim.skill.find", { ...find, review: { box: 0, due: MORNING - 1000, last: null } }, EVENING);
+    await both();
+    await until(() => known.at(-1)!.ready);
+    expect(host.textContent).toContain("2026-12-28");
+    expect(due()).toEqual([]);
+  });
+  afterEach(() => {
+    vi.restoreAllMocks();
+    vi.useRealTimers();
+  });
+
+  it("has the new day and its reviews from midnight on, without a click", async () => {
+    vi.mocked(Date.now).mockReturnValue(EVENING + 4 * 3_600_000 + 1000);
+    act(() => void vi.advanceTimersByTime(4 * 3_600_000 - 1));
+    expect(host.textContent).toContain("2026-12-28");
+    act(() => void vi.advanceTimersByTime(1001));
+    expect(host.textContent).toContain("2026-12-29");
+    await until(() => due().includes("find"));
+  });
+
+  it("has them when the window gets the focus again: a computer that sleeps counts no time", async () => {
+    vi.mocked(Date.now).mockReturnValue(MORNING);
+    act(() => void window.dispatchEvent(new Event("focus")));
+    expect(host.textContent).toContain("2026-12-29");
+    await until(() => due().includes("find"));
   });
 });
 

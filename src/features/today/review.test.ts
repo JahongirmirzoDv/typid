@@ -5,7 +5,7 @@ import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
 import { DAY_MS, applyReview } from "@/engine/review";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
-import { endOfDay } from "@/store/db";
+import { endOfDay, localDay } from "@/store/db";
 import type { ReviewProgress } from "./plan";
 import { dueByTomorrow } from "./recap";
 import {
@@ -268,8 +268,7 @@ describe("a key reviewed yesterday is in today's session, whatever the hour", ()
   });
 
   it("agrees with what Monday's recap promised for tomorrow", () => {
-    const offset = -new Date(at(MONDAY, 20, 15)).getTimezoneOffset();
-    expect(dueByTomorrow([reviewed], at(MONDAY, 20, 15), offset)).toBe(1);
+    expect(dueByTomorrow([reviewed], at(MONDAY, 20, 15), localDay)).toBe(1);
     expect(sessionDue([reviewed], endOfDay(at(TUESDAY, 20, 0)), qwerty, taught)).toHaveLength(1);
   });
 });

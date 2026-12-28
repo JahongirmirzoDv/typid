@@ -1,7 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { VimLight } from "@/content/vim/types";
 import { DAY_MS } from "./review";
 import { CHOOSE_DAYS, DO_DAYS, KNOW_DAYS, isLearned, newVimKnowledge, readVimKnowledge, recordVim, type VimKnowledge } from "./vimSkill";
+
+// The learner's calendar is the one of the device. These tests bring their own.
+beforeEach(() => void vi.stubEnv("TZ", "UTC"));
+afterEach(() => void vi.unstubAllEnvs());
 
 const T0 = Date.UTC(2026, 11, 1, 12);
 /** Noon, `n` days after 1 December 2026. */
@@ -90,6 +94,15 @@ describe("the review day", () => {
     const early = evening + DAY_MS - 2 * 3_600_000;
     const k = recordVim(newVimKnowledge("find", evening), "do", true, { day: day(1), now: early, until: endOf(1), lights: ALL });
     expect(k.review).toEqual({ box: 1, due: early + DAY_MS, last: early });
+  });
+
+  it("does not move on the day the command was met, also when that day has 25 hours", () => {
+    // Berlin, 25 October 2026: the clock goes back in the night. Met at 0:30, used at noon.
+    vi.stubEnv("TZ", "Europe/Berlin");
+    const met = newVimKnowledge("find", new Date(2026, 9, 25, 0, 30).getTime());
+    const noon = new Date(2026, 9, 25, 12).getTime();
+    const k = recordVim(met, "do", true, { day: "2026-10-25", now: noon, until: new Date(2026, 9, 25, 23, 59, 59, 999).getTime(), lights: ALL });
+    expect(k.review).toEqual(met.review);
   });
 
   it("does not move before it is due, so that ten uses in a lesson are not ten reviews", () => {

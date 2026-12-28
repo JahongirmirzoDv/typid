@@ -65,8 +65,8 @@ export const VIM_MODES: readonly VimModeInfo[] = [
   mode("lines", "One line, many changes", "Rows3", "Change many places at once with one line that starts with a colon."),
   mode("job", "Real jobs", "FileText", "Work through a list of notes on a longer text.", { tasks: null }),
   mode("golf", "Fewest keys", "Trophy", "Twelve harder edits. Try again as often as you like, your best counts.", { tasks: null }),
-  mode("daily", "Edit of the day", "CalendarDays", "One edit a day, the same for everybody. Your first try counts.", { tasks: 1 }),
-  mode("free", "Free box", "FolderOpen", "Any text, your own too, with tips for shorter ways.", { tasks: null }),
+  mode("daily", "Edit of the day", "CalendarDays", "One edit a day, the same for everybody. Your first finish counts.", { tasks: 1 }),
+  mode("free", "Free box", "FolderOpen", "Any text, your own too. Tips come for commands you have learned already.", { tasks: null }),
 ];
 
 const BY_ID: ReadonlyMap<string, VimModeInfo> = new Map(VIM_MODES.map((m) => [m.id, m]));

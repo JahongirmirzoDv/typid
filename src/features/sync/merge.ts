@@ -233,7 +233,7 @@ function mergeDaily(mine: Row, theirs: Row): Row {
   const out: Row = { ...theirs };
   for (const [day, attempt] of Object.entries(mine)) {
     const other = Object.hasOwn(out, day) ? out[day] : undefined;
-    // Only the first try of a day counts.
+    // Only the first one of a day counts.
     if (!isRow(other) || (isRow(attempt) && num(attempt.at) < num(other.at))) out[day] = attempt;
   }
   return out;

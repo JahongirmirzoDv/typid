@@ -5,7 +5,7 @@
 import type { VimTask } from "@/content/vim/types";
 import { press } from "@/engine/vim/index";
 import { parseKeys } from "@/engine/vim/keys";
-import { isReached, startTask } from "@/engine/vim/task";
+import { isReached, isResting, startTask } from "@/engine/vim/task";
 import type { VimEvent, VimKey, VimState } from "@/engine/vim/types";
 
 export interface Place {
@@ -37,8 +37,6 @@ function looksSame(a: VimState, b: VimState): boolean {
     a.lines.every((line, i) => line === b.lines[i])
   );
 }
-
-const isResting = (s: VimState) => s.mode === "normal" && s.pending === "";
 
 /** Short ways back, the first that works is offered. */
 const STEPS_BACK: readonly (readonly VimKey[])[] = [["<Esc>"], ["u"], ["h"], ["l"], ["k"], ["j"], ["<Esc>", "u"], ["u", "u"], ["b"], ["w"], ["h", "h"], ["l", "l"], ["k", "k"], ["j", "j"]];

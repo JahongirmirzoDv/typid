@@ -224,13 +224,13 @@ export function lightWords(light: LightName, k: KeyKnowledge | undefined, today:
 }
 
 /**
- * When the key next comes back for review, by calendar day. `offsetMinutes`
- * moves the clock into the learner's timezone: `-new Date().getTimezoneOffset()`.
+ * When the key next comes back for review, by calendar day. `dayOf` gives the
+ * learner's own day of a moment (`localDay`); left out, days are UTC days.
  */
-export function reviewWords(k: KeyKnowledge | undefined, now: number, offsetMinutes = 0): string {
+export function reviewWords(k: KeyKnowledge | undefined, now: number, dayOf: (at: number) => string = (at) => dayKey(at)): string {
   if (!k) return "Review: not started yet.";
   if (k.review.due <= now) return "Review: due now.";
-  const days = dayDiff(dayKey(now, offsetMinutes), dayKey(k.review.due, offsetMinutes));
+  const days = dayDiff(dayOf(now), dayOf(k.review.due));
   if (!(days > 0)) return "Review: due later today.";
   return days === 1 ? "Review: due tomorrow." : `Review: due in ${days} days.`;
 }
@@ -338,7 +338,7 @@ export function charDetails(
     now: number;
     /** The learner's local day, "YYYY-MM-DD". */
     today: string;
-    offsetMinutes?: number;
+    dayOf?: (at: number) => string;
     /** Which index finger the learner uses for 6. */
     sixFinger?: "left" | "right";
   },
@@ -354,7 +354,7 @@ export function charDetails(
     taught: ctx.taught,
     learned: k !== undefined && isLearned(k),
     lights: LIGHTS.map((light) => ({ light, lit: isLit(k, light), words: lightWords(light, k, ctx.today) })),
-    review: reviewWords(k, ctx.now, ctx.offsetMinutes),
+    review: reviewWords(k, ctx.now, ctx.dayOf),
     unit: unit ? { id: unit.id, title: unit.title } : null,
   };
 }

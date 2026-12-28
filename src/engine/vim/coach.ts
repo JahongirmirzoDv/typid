@@ -2,7 +2,8 @@
  * The coach: sees the slow ways of `VIM_HABITS` in what somebody pressed, and says at most one thing after a task.
  * It speaks only about commands the learner has met, and only when the try was not already a good one.
  */
-import { VIM_HABITS, vimHabit } from "@/content/vim/habits";
+import { VIM_HABITS, vimHabit, waysOf } from "@/content/vim/habits";
+import { skillsUsed } from "@/content/vim/match";
 import type { VimTask } from "@/content/vim/types";
 import type { Advice, Habit } from "./coach.types";
 import { press } from "./index";
@@ -166,21 +167,38 @@ export function findHabits(start: VimState, keys: readonly VimKey[], met: Readon
   });
 }
 
+/** The commands of the course in these keys, without the one that had already begun when the box opened. */
+function commandsIn(start: VimState, keys: string): ReadonlySet<string> {
+  const own = stepsOf(start, parseKeys(keys)).filter(({ event, before }) => event.type !== "command" || event.mode !== "normal" || (before.mode !== "insert" && before.mode !== "replace"));
+  return skillsUsed(own.map((s) => s.event));
+}
+
+/**
+ * What to say about a slow way when these keys are shown as the better one: about a command that is in them and that the
+ * learner has met. Null when there is none.
+ */
+export function betterWay(habitId: string, used: ReadonlySet<string>, met: ReadonlySet<string>): string | null {
+  const habit = vimHabit(habitId);
+  return (habit && waysOf(habit).find(([id]) => used.has(id) && met.has(id))?.[1]) ?? null;
+}
+
 /** One thing to say after a try that reached its goal, or null when it was good. */
 export function advise(task: VimTask, keys: readonly VimKey[], met: ReadonlySet<string>): Advice | null {
-  const par = parOf(task);
   const cost = keyCost(task, keys);
-  const rating = rate(cost, par);
+  const rating = rate(cost, parOf(task));
   if (rating === "par") return null;
 
   const start = startTask(task);
   const inBest = new Set(findHabits(start, parseKeys(task.best), met).map((h) => h.id));
-  const [worst] = findHabits(start, keys, met)
+  const used = commandsIn(start, task.best);
+  const habits = findHabits(start, keys, met)
     .filter((h) => !inBest.has(h.id))
     .sort((a, b) => b.keys.length - a.keys.length);
-  if (worst) return { kind: "habit", habit: worst.id, keys: task.best, say: vimHabit(worst.id)!.say };
+  for (const { id } of habits) {
+    const say = betterWay(id, used, met);
+    if (say) return { kind: "habit", habit: id, keys: task.best, say };
+  }
   if (rating === "near") return null;
-  const mine = cost.command + cost.typed;
-  const short = par.command + par.typed;
-  return { kind: "shorter", keys: task.best, say: task.why ?? `You used ${mine} keys. There is a way with ${short}.` };
+  const best = keyCost(task, parseKeys(task.best));
+  return { kind: "shorter", keys: task.best, say: task.why ?? `You used ${cost.command + cost.typed} keys. There is a way with ${best.command + best.typed}.` };
 }

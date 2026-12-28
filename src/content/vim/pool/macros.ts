@@ -178,9 +178,9 @@ export const pool: VimPool = {
     },
     {
       id: "macros-tents",
-      say: "In each tent one more adult will sleep, and one child less. The numbers of the tents stay. The first line should be: tent 3: 2 adults, 3 children",
-      start: "▮tent 3: 1 adults, 4 children\ntent 4: 2 adults, 2 children\nbig tent 5: 3 adults, 10 children\ntent 6: 9 adults, 1 children\ntent 12: 0 adults, 5 children\nold tent 1: 1 adults, 3 children",
-      goal: "tent 3: 2 adults, 3 children\ntent 4: 3 adults, 1 children\nbig tent 5: 4 adults, 9 children\ntent 6: 10 adults, 0 children\ntent 12: 1 adults, 4 children\nold tent 1: 2 adults, 2 children",
+      say: "In each tent there will be one adult more and one child fewer. The numbers of the tents stay. The first line should be: tent 3: 3 adults, 5 children",
+      start: "▮tent 3: 2 adults, 6 children\ntent 4: 2 adults, 3 children\nbig tent 5: 3 adults, 10 children\ntent 6: 9 adults, 3 children\ntent 12: 4 adults, 5 children\nold tent 1: 2 adults, 4 children",
+      goal: "tent 3: 3 adults, 5 children\ntent 4: 3 adults, 2 children\nbig tent 5: 4 adults, 9 children\ntent 6: 10 adults, 2 children\ntent 12: 5 adults, 4 children\nold tent 1: 3 adults, 3 children",
       proof: {
         start: "the tent near the river 100: 19 adults, 20 children\ntent 7: 5 adults, 6 children",
         goal: "the tent near the river 100: 20 adults, 19 children\ntent 7: 6 adults, 5 children",

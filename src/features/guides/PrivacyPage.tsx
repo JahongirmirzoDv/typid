@@ -34,8 +34,9 @@ export function PrivacyPage() {
           <li>
             <strong className="font-semibold">Local storage</strong> holds the small things: your settings, the units
             you have finished and their stars, your XP and level, your streak, your badges, the name on your
-            certificate, if you add one, the place where you stopped in a unit of the Vim course, and your sync code while
-            syncing is on.
+            certificate, if you add one, the place where you stopped in a unit of the Vim course, a text of the Vim
+            course that you began to work on, as you left it, a round of Vim practice until its result is saved, and your
+            sync code while syncing is on.
           </li>
           <li>
             <strong className="font-semibold">IndexedDB</strong> holds the longer records: your test results, how
@@ -43,14 +44,14 @@ export function PrivacyPage() {
             it is due for review, words you missed, your daily activity, texts you saved or pasted, your places in
             books, game scores, practice choices and assignments. For the Vim course it holds what you know about each
             command and when it is due for review, the slow habits it noticed and how often you dropped them, your best
-            results, your first try at the edit of each day, and the stages you knew already, if you let it find your
-            place.
+            results, how you first finished the edit of each day, whether you looked at the keys for these, and the stages
+            you knew already, if you let it find your place.
           </li>
         </ProseList>
         <p>
           Anything you type into Typid is treated the same way, including your own practice text and the name on a
-          certificate. The keys you press in the Vim box are not saved, and neither is a text of your own that you open in
-          the Vim free box.
+          certificate. The keys you press in the Vim box are not saved, only how many there were. A text of your own that
+          you open in the Vim free box is not saved either.
         </p>
       </ProseSection>
 
@@ -65,9 +66,9 @@ export function PrivacyPage() {
             your game scores, your practice choices and the name on your certificate. It also holds the texts you saved,
             and the text you last pasted into the test or into practice. The assignments you made as a teacher, or
             opened as a pupil, are in it too, with their notes. So is what the Vim course holds about you: finished
-            units, commands, habits, best results, first tries and the stages you knew already, but not the place where
-            you stopped in a unit. It does
-            not hold your settings.
+            units, commands, habits, best results, how you first finished the edit of each day, and the stages you knew
+            already, but not the place where you stopped in a unit, or a text or a round that you have not finished. It
+            does not hold your settings.
           </li>
           <li>
             It is locked on your device before it is sent. The key is made from your sync code, which is never sent. So

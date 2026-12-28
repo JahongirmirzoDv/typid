@@ -55,6 +55,20 @@ describe("Trial", () => {
     expect(trial.keys).toEqual(["l", "x", "p"]);
     expect(play(trial, ":wq<CR>").at(-1)?.left).toBeNull();
     expect(trial.missing).toBeNull();
+    // The first way out was the wrong one, and in real Vim there is no second.
+    expect(trial.result(0, "unaided", false, true).restarts).toBe(1);
+  });
+
+  it("gives the text back as it was, when it was saved and should have been thrown away", () => {
+    for (const wrong of [":wq<CR>", "ZZ", ":w<CR>:q!<CR>"]) {
+      const trial = new Trial(task({ start: "▮keep", goal: "keep", before: "dw", best: ":q!<CR>", quit: "unsaved" }), 0);
+      expect(play(trial, wrong).at(-1)?.left, wrong).not.toBeNull();
+      expect(trial.state).toMatchObject({ lines: [""], quit: null, modified: true });
+      expect(trial.keys).toEqual([]);
+      expect(play(trial, ":q!<CR>").at(-1)?.left).toBeNull();
+      expect(trial.missing).toBeNull();
+      expect(trial.result(0, "unaided", false, true).restarts).toBe(1);
+    }
   });
 
   it("plays the keys on the second text", () => {
@@ -66,5 +80,82 @@ describe("Trial", () => {
     play(wrong, "ciwblue<Esc>");
     expect(wrong.result(0, "unaided", false, true).proved).toBe(false);
     expect(wrong.result(0, "unaided", false, false).proved).toBe(false);
+  });
+});
+
+describe("letters of the wanted text, pressed in Normal mode", () => {
+  /** What the learner reads after the last of these keys. */
+  const said = (t: VimTask, keys: string) => {
+    const trial = new Trial(t, 0);
+    play(trial, keys);
+    return trial.slip;
+  };
+  const very = task({ start: "Careful, the soup is ▮hot.", goal: "Careful, the soup is very hot.", best: "ivery <Esc>", skills: ["insert"] });
+  const fresh = task({ start: "Buy milk and ▮bread.", goal: "Buy milk and fresh bread.", best: "ifresh <Esc>", skills: ["insert"] });
+  const NOW = "You are in Normal mode, so letters are commands.";
+  const LATER = "In Normal mode letters are commands.";
+
+  it("are explained, with the way back that fits", () => {
+    // v e r y made yyy of hot.
+    expect(said(very, "very")).toBe(`${NOW} Press u, then i, then type.`);
+    // The space and the Esc that a quick typist adds change nothing about it.
+    expect(said(very, "very <Esc>")).toBe(`${NOW} Press u, then i, then type.`);
+    expect(said(very, "very <Esc>u")).toBe(`${NOW} Press i, then type.`);
+    expect(said(very, "very <Esc>ui")).toBeNull();
+    // gg goes to the f, and s takes it away and opens Insert mode.
+    const eggs = task({ start: "▮flour\nsugar", goal: "eggs\nflour\nsugar", best: "ieggs<CR><Esc>" });
+    expect(said(eggs, "eggs")).toBe(`${LATER} Press Esc, then u, then i, then type.`);
+    expect(said(eggs, "eggs<CR><Esc>")).toBe(`${NOW} Press u, then i, then type.`);
+  });
+
+  it("send the learner back to the place first when the cursor has moved", () => {
+    // f r: there is no r after the cursor. e goes to the end of bread, s takes its last letter and types.
+    expect(said(fresh, "fresh")).toBe(`${LATER} Press Esc, then u.`);
+    expect(said(fresh, "fresh<Esc>u")).toBe(`${NOW} Put the cursor back, press i, then type.`);
+  });
+
+  it("speak of numbers too", () => {
+    const phone = task({ start: "0712 ▮88 10", goal: "0712 45 88 10", best: "i45 <Esc>" });
+    expect(said(phone, "45")).toBe("In Normal mode numbers are commands. Press Esc, then i, then type.");
+  });
+
+  it("name Insert mode and no key where the answer opens it in another way", () => {
+    expect(said(task({ best: "ciwblue<Esc>" }), "blu")).toBe(`${NOW} Go to Insert mode first, then type.`);
+    expect(said(task({ start: "a ▮red car", goal: "a yes car", best: "ciwyes<Esc>" }), "yes")).toBe(`${LATER} Press Esc, then u. Then go to Insert mode and type.`);
+  });
+
+  it("are seen in a task that begins in the middle of typing", () => {
+    const red = task({ start: "my ▮car", before: "iold ", goal: "my old red car", best: "red <Esc>" });
+    expect(said(red, "<Esc>red")).toBe(`${LATER} Press Esc, then u. Then go to Insert mode and type.`);
+    const pears = task({ start: "apple▮s", before: "A wiht", goal: "apples and pears", best: "<C-u> and pears<Esc>" });
+    expect(said(pears, "<Esc> and")).not.toBeNull();
+  });
+
+  it("are left alone while they may be meant as commands", () => {
+    // One letter, two moves, and two that open Insert mode.
+    expect(said(very, "v")).toBeNull();
+    expect(said(task({}), "bl")).toBeNull();
+    expect(said(task({ start: "▮you", goal: "bird you", best: "ibird <Esc>" }), "bi")).toBeNull();
+    // Another letter in between.
+    expect(said(very, "vewry")).toBeNull();
+    // Typed in Insert mode.
+    expect(said(very, "ivery")).toBeNull();
+    // A task that ends without typing.
+    expect(said(task({ start: "one ▮two", goal: "one", best: "hD" }), "one")).toBeNull();
+  });
+
+  it("are no slip when the answer presses the same keys", () => {
+    const first = task({ start: "My fi▮rst words:", goal: "My first words:\nhello", best: "hello<Esc>ihello<Esc>" });
+    expect(said(first, "hello")).toBeNull();
+    const join = task({ start: "▮run\nswim", goal: "run\nswim\njoin us", best: "jojoin us<Esc>" });
+    expect(said(join, "jo")).toBeNull();
+    expect(said(join, "xujo")).toBeNull();
+  });
+
+  it("give way to what is left when the text is right all the same", () => {
+    const trial = new Trial(very, 0);
+    play(trial, "very<Esc>uivery ");
+    expect(trial.missing).toBe("mode");
+    expect(trial.slip).toBeNull();
   });
 });

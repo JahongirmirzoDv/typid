@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   DAY_MS,
   REVIEW_INTERVALS_DAYS,
@@ -9,6 +9,10 @@ import {
   newReview,
   type ReviewItem,
 } from "./review";
+
+// Reviews go by the learner's calendar. Here every day has 24 hours, wherever the tests run.
+beforeEach(() => void vi.stubEnv("TZ", "UTC"));
+afterEach(() => void vi.unstubAllEnvs());
 
 /** An arbitrary starting instant; no rule depends on its value. */
 const T0 = 1_000_000;
@@ -153,6 +157,42 @@ describe("applyReview", () => {
     expect(right).not.toBe(item);
     expect(wrong).not.toBe(item);
     expect(item).toEqual({ box: 2, due: day(3), last: day(1) });
+  });
+});
+
+describe("when the clock changes", () => {
+  const HOUR = 3_600_000;
+  /** An instant by the clock on the wall. `month` counts from 1. */
+  const at = (month: number, date: number, hours: number, minutes = 0) => new Date(2026, month - 1, date, hours, minutes).getTime();
+
+  it("goes by days and not by 24 hours, to summer time and back", () => {
+    // Berlin: at 2:00 on 29 March it is 3:00 at once, at 3:00 on 25 October it is 2:00 again.
+    vi.stubEnv("TZ", "Europe/Berlin");
+    // The night has 23 hours, then 25: the hours between the two say that the zone is really set.
+    expect(at(3, 29, 23, 30) - at(3, 28, 23, 30)).toBe(23 * HOUR);
+    expect(at(10, 26, 0, 30) - at(10, 25, 0, 30)).toBe(25 * HOUR);
+
+    // Met late on Saturday: due on Sunday, not at half past midnight on Monday.
+    expect(newReview(at(3, 28, 23, 30)).due).toBe(at(3, 29, 23, 30));
+    // Met just after midnight on Sunday: due on Monday, not late on the same Sunday.
+    expect(newReview(at(10, 25, 0, 30)).due).toBe(at(10, 26, 0, 30));
+  });
+
+  it("does so for every wait that has the change in it", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    // From 20 March: 1, 2, 4 and 7 days end before the change, 14 and 30 days after it: 20 + 14 = 34 - 31 = 3 April, 20 + 30 = 50 - 31 = 19 April.
+    const dates = [at(3, 21, 23, 30), at(3, 22, 23, 30), at(3, 24, 23, 30), at(3, 27, 23, 30), at(4, 3, 23, 30), at(4, 19, 23, 30)];
+    for (const [box, due] of dates.entries()) expect(applyReview({ box, due: 0, last: null }, true, at(3, 20, 23, 30)).due).toBe(due);
+  });
+
+  it("stays on the right day where the time of day is left out by the change", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    // There is no 2:30 on 29 March: it is 3:30.
+    expect(newReview(at(3, 28, 2, 30)).due).toBe(at(3, 29, 3, 30));
+    // Santiago changes at midnight: 6 September begins at 1:00.
+    vi.stubEnv("TZ", "America/Santiago");
+    expect(newReview(at(9, 5, 0, 30)).due).toBe(at(9, 6, 1, 30));
+    expect(new Date(newReview(at(9, 5, 0, 30)).due).getDate()).toBe(6);
   });
 });
 

@@ -15,12 +15,13 @@ import type { VimUnitMeta } from "@/content/vim/types";
 import { vimUnitsOfStage } from "@/content/vim/units";
 import { newVimKnowledge, readVimKnowledge, recordVim, type VimKnowledge } from "@/engine/vimSkill";
 import type { Stars } from "@/features/learn/scoring";
+import { loadToday } from "@/features/motivation/today";
 import { completeRun, type Completed } from "@/features/progress/complete";
-import { endOfDay, localDay, updateValue } from "@/store/db";
+import { db, endOfDay, localDay, updateValue } from "@/store/db";
 import { mergeUnit, useProgress } from "@/store/progress";
 import { BEST_NOTE, DAILY_NOTE, HABIT_NOTE, PLACED_NOTE, SKILL_NOTE, betterVimBest, readVimBest, readVimDaily, readVimHabit, type VimBest, type VimDaily, type VimDailyTry, type VimHabitNote, type VimPlaced } from "./notes";
-import { forgetPlace } from "./place";
-import { vimModeRun, type VimModeId } from "./practice/catalog";
+import { forgetPlace, forgetRoundPlace, readRoundPlaces } from "./place";
+import { vimMode, vimModeRun, type VimModeId } from "./practice/catalog";
 import { useVimWrites } from "./read";
 import { marksOfTry, type Mark, type TryFacts } from "./rules";
 import { percentRight, tally, vimRun, vimStars, type VimDone } from "./scoring";
@@ -104,8 +105,8 @@ export function noteHabit(id: string, what: "seen" | "dropped", at: number): Pro
 }
 
 /** Keeps the best answer to a golf hole or a job. `id` is the id of its task. Gives the best, and whether this was it. */
-export async function noteBest(id: string, score: Pick<VimBest, "keys" | "ms">, at: number): Promise<{ best: VimBest; better: boolean }> {
-  const now: VimBest = { keys: score.keys, ms: score.ms, at };
+export async function noteBest(id: string, score: Omit<VimBest, "at">, at: number): Promise<{ best: VimBest; better: boolean }> {
+  const now: VimBest = { ...score, at };
   let out = { best: now, better: true };
   await write(() =>
     updateValue<VimBest>(
@@ -122,9 +123,9 @@ export async function noteBest(id: string, score: Pick<VimBest, "keys" | "ms">, 
   return out;
 }
 
-/** Keeps the first try at the Edit of the day, and gives the one that counts. */
-export async function noteDaily(day: string, result: Pick<VimDailyTry, "keys" | "reached">, at: number): Promise<VimDailyTry> {
-  const now: VimDailyTry = { at, keys: result.keys, reached: result.reached };
+/** Keeps the first finish of the Edit of the day, and gives the one that counts. */
+export async function noteDaily(day: string, result: Omit<VimDailyTry, "at">, at: number): Promise<VimDailyTry> {
+  const now: VimDailyTry = { ...result, at };
   let counts = now;
   await write(() =>
     updateValue<VimDaily>(
@@ -149,7 +150,7 @@ export function notePlaced(stages: readonly string[], at: number): Promise<void>
  * Saves the one result of a unit or a round. Null when nothing in it was finished, because skipping
  * is no day of practice, or when the browser could not store it: then it earns nothing.
  */
-async function saveOnce(mode: string, name: { unit: string } | { round: string }, done: readonly VimDone[], at: number): Promise<Completed | null> {
+async function saveOnce(mode: string, name: { unit: string } | { round: string; id?: string }, done: readonly VimDone[], at: number): Promise<Completed | null> {
   const { right, finished, total } = tally(done);
   if (finished === 0) return null;
   try {
@@ -199,10 +200,62 @@ export async function finishUnit(
 /**
  * Ends a round of practice and saves one result for it. `left` is true when the
  * learner went away before its end: then it is saved only from three finished tasks on.
- * Null when there was nothing to save, or it could not be stored.
+ * With an `id` it is never saved a second time. Null when there was nothing to save, or
+ * it could not be stored.
  */
-export async function finishRound(mode: VimModeId, { done, at, left = false }: { done: readonly VimDone[]; at: number; left?: boolean }): Promise<Completed | null> {
+export async function finishRound(mode: VimModeId, { id, done, at, left = false }: { id?: string; done: readonly VimDone[]; at: number; left?: boolean }): Promise<Completed | null> {
   const { finished } = tally(done);
   if (left && finished < ROUND_MIN_TASKS) return null;
-  return saveOnce(vimModeRun(mode), { round: mode }, done, at);
+  const run = vimModeRun(mode);
+  if (id === undefined) return saveOnce(run, { round: mode }, done, at);
+  return (await isSaved(run, id)) ? null : saveOnce(run, { round: mode, id }, done, at);
+}
+
+const isSaved = (run: string, id: string): Promise<boolean> =>
+  db()
+    .results.where("mode")
+    .equals(run)
+    .filter((row) => row.info?.id === id)
+    .count()
+    .then((n) => n > 0, () => false);
+
+/** Rounds that are held, in a browser without locks: there only this page knows of them. */
+const held = new Set<string>();
+
+/**
+ * Keeps every other page off a round while this one plays or saves it. Gives the way to let go of it, or null when
+ * somebody has it. When a page is closed, the browser lets go for it.
+ */
+export function holdRound(id: string): Promise<(() => void) | null> {
+  const alone = () => {
+    if (held.has(id)) return null;
+    held.add(id);
+    return () => void held.delete(id);
+  };
+  if (!navigator.locks) return Promise.resolve(alone());
+  return new Promise((give) => {
+    navigator.locks
+      .request(`typid-vim-round-${id}`, { ifAvailable: true }, (lock) => (lock ? new Promise<void>((free) => give(free)) : give(null)))
+      .catch(() => give(alone()));
+  });
+}
+
+/**
+ * Saves the rounds whose page was closed before their end, for the day they were made: a page that is closing cannot
+ * do it itself. One that still goes on, here or in another tab, is left alone.
+ */
+export async function saveLeftRounds(): Promise<void> {
+  for (const { id } of readRoundPlaces()) {
+    const free = await holdRound(id);
+    if (!free) continue;
+    // Read again: another tab may have saved it just now.
+    const round = readRoundPlaces().find((one) => one.id === id);
+    const mode = round && vimMode(round.mode);
+    if (mode) await finishRound(mode.id, round);
+    // What the browser could not store now, it may store the next time.
+    if (!mode || tally(round.done).finished === 0 || (await isSaved(vimModeRun(mode.id), id))) forgetRoundPlace(id);
+    free();
+    // The time of an older day must not stand in the header as that of today.
+    await loadToday(Date.now());
+  }
 }

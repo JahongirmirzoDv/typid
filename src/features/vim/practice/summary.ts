@@ -2,7 +2,8 @@
 import { VIM_SKILLS, lightsOf } from "@/content/vim/skills";
 import type { VimLight, VimTask } from "@/content/vim/types";
 import { run } from "@/engine/vim/index";
-import { keyCost, parOf, startTask, type Rating } from "@/engine/vim/task";
+import { parseKeys } from "@/engine/vim/keys";
+import { keyCost, startTask, type Rating } from "@/engine/vim/task";
 import type { VimEvent, VimKey } from "@/engine/vim/types";
 import { CHOOSE_DAYS, DO_DAYS, KNOW_DAYS, isLearned, type VimKnowledge } from "@/engine/vimSkill";
 import type { VimDone } from "../scoring";
@@ -26,15 +27,16 @@ export interface Outcome {
   repeats?: Repeats;
 }
 
-/** How many keys a try took, and how many the good answer takes. */
+/** How many keys a try took. */
 export function keysUsed(task: VimTask, keys: readonly VimKey[]): number {
   const cost = keyCost(task, keys);
   return cost.command + cost.typed;
 }
-export function keysOfPar(task: VimTask): number {
-  const par = parOf(task);
-  return par.command + par.typed;
-}
+/**
+ * How many the answer takes that is shown. A longer one of ours is good enough for the stars, but where numbers stand
+ * side by side, or a sentence says that nothing is shorter, only this one is true.
+ */
+export const keysOfPar = (task: VimTask): number => keysUsed(task, parseKeys(task.best));
 /** "1 key", "5 keys" */
 export const keysText = (n: number): string => `${n} ${n === 1 ? "key" : "keys"}`;
 
@@ -58,7 +60,8 @@ export interface Summary {
 const COST: Readonly<Record<Why, number>> = { skipped: 3, helped: 3, wrong: 3, long: 2 };
 
 function troubleOf(o: Outcome): Why | null {
-  if (!o.finished) return "skipped";
+  // An answer that was shown is not finished either, but nobody skipped it.
+  if (!o.finished && o.kind === "task") return "skipped";
   if (o.helped) return "helped";
   if (o.kind === "question") return o.right ? null : "wrong";
   return o.rating === "long" ? "long" : null;
@@ -89,7 +92,10 @@ function wellOf(outcomes: readonly Outcome[]): string {
   const total = outcomes.length;
   const right = outcomes.filter((o) => o.right).length;
   const finished = outcomes.filter((o) => o.finished).length;
-  if (outcomes.every((o) => o.kind === "question")) return right === total ? `All ${total} right.` : right > 0 ? `${right} of ${total} right.` : "Every wrong answer showed you something new.";
+  if (outcomes.every((o) => o.kind === "question")) {
+    if (right > 0) return right === total ? `All ${total} right.` : `${right} of ${total} right.`;
+    return finished > 0 ? "Every wrong answer showed you something new." : `You looked at ${total} answers. That is a start.`;
+  }
 
   const tasks = outcomes.filter((o) => o.kind === "task");
   const short = tasks.filter((o) => o.finished && !o.helped && o.rating !== null && o.rating !== "long").length;

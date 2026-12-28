@@ -1,6 +1,9 @@
+/** Keys for the same thing that the list does not write out. */
+export const MORE_KEYS: Readonly<Record<string, readonly string[]>> = { "save-quit": [":x", "ZZ", "ZQ"] };
+
 /** What people type when they look for a command and do not know Vim's word for it. Each phrase counts like a name. */
 export const MORE_WORDS: Readonly<Record<string, readonly string[]>> = {
-  esc: ["escape", "stop typing", "leave insert mode"],
+  esc: ["escape", "stop typing", "leave insert mode", "exit insert mode"],
   insert: ["start typing", "write", "insert mode", "add text"],
   hjkl: ["arrow keys", "left", "right", "up", "down"],
   "delete-char": ["delete a letter"],
@@ -8,7 +11,7 @@ export const MORE_WORDS: Readonly<Record<string, readonly string[]>> = {
   undo: ["go back", "ctrl z"],
   cancel: ["stop", "stuck"],
   redo: ["ctrl y"],
-  "save-quit": ["exit", "quit", "leave", "close", "save", "write the file", "exit without saving"],
+  "save-quit": ["exit", "quit", "leave", "close", "save", "write the file", "exit without saving", "get out"],
   "change-word": ["replace a word", "rename"],
   dot: ["repeat", "repeat the last change"],
   "word-forward": ["forward", "right by word"],
@@ -34,14 +37,14 @@ export const MORE_WORDS: Readonly<Record<string, readonly string[]>> = {
   "delete-move": ["delete a word", "cut"],
   "delete-line": ["cut a line"],
   "delete-to-end": ["delete to the end of the line", "delete the rest"],
-  "count-operator": ["delete three lines", "delete several lines"],
+  "count-operator": ["delete three lines", "delete two words", "delete several lines"],
   "delete-lines-move": ["delete to the end of the file"],
   "change-move": ["change a word"],
   "change-line": ["replace a line"],
   "change-to-end": ["change the rest"],
   "copy-line": ["copy", "yank"],
   "copy-move": ["copy a word", "yank a word"],
-  paste: ["put", "insert a copy"],
+  paste: ["put", "insert a copy", "swap two lines"],
   join: ["merge lines", "one line", "remove the line break"],
   find: ["jump to a letter", "find a character"],
   "find-repeat": ["next letter"],
@@ -81,7 +84,7 @@ export const MORE_WORDS: Readonly<Record<string, readonly string[]>> = {
   marks: ["bookmark"],
   "last-change": ["last edit"],
   "toggle-case": ["change case"],
-  "case-operator": ["uppercase", "lowercase", "capitals", "upper case", "lower case"],
+  "case-operator": ["uppercase", "uppercase a word", "lowercase a word", "lowercase", "capitals", "upper case", "lower case"],
   "count-up": ["increment", "decrement", "increment a number", "plus one"],
   "count-list": ["numbered list", "sequence"],
   "format-text": ["wrap", "wrap text", "line length"],

@@ -3,10 +3,11 @@ import Link from "next/link";
 import { useState } from "react";
 import { vimSkill } from "@/content/vim/skills";
 import type { VimUnitMeta } from "@/content/vim/types";
-import { VIM_STAGES, VIM_UNITS, vimUnitsOfStage } from "@/content/vim/units";
+import { VIM_STAGES, VIM_UNITS, vimUnit, vimUnitsOfStage } from "@/content/vim/units";
 import type { UnitProgress } from "@/store/progress";
 import { Button, Kbd } from "@/ui";
 import { namesOf } from "../commands/names";
+import { inHours, minutesUpTo } from "./view";
 
 /** Keys shown on a card before the rest are summed up. */
 const MAX_KEYS = 6;
@@ -31,7 +32,7 @@ function UnitCard({ unit, progress, upNext }: { unit: VimUnitMeta; progress: Uni
     <li>
       <Link
         href={`/vim/${unit.id}/`}
-        // The whole course is on this page: 89 lessons ahead of time would be a lot to load.
+        // The whole course is on this page: all its lessons ahead of time would be a lot to load.
         prefetch={false}
         className={`flex h-full flex-col gap-3 rounded-theme bg-surface p-4 transition-colors hover:bg-surface-2 ${upNext ? "ring-2 ring-main" : ""}`}
       >
@@ -77,12 +78,17 @@ export function StageMap({ units, next }: { units: Readonly<Record<string, UnitP
   return (
     <>
       <div className="flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
+        <div className="max-w-3xl">
           <h2 id="course" className="text-xl font-semibold tracking-tight text-text">
             The course
           </h2>
           <p className="mt-1 text-sub">
-            {VIM_STAGES.length} stages, {VIM_UNITS.length} short units. Take them in order, or open any unit you like: nothing is locked.
+            {VIM_STAGES.length} stages, {VIM_UNITS.length} short units, about {inHours(minutesUpTo(VIM_UNITS.at(-1)!.id))} in all. Take them in order, or open any unit you like: nothing is
+            locked.
+          </p>
+          <p className="mt-1 text-sub">
+            After the first stage, about {inHours(minutesUpTo(vimUnitsOfStage("start").at(-1)!.id))}, you can keep a note or a list in Vim. After unit{" "}
+            {vimUnit("vim-your-editor")!.number}, about {inHours(minutesUpTo("vim-your-editor"))}, you can use Vim for your work.
           </p>
         </div>
         <Button variant="secondary" size="sm" aria-pressed={all} onClick={() => setAll(!all)}>

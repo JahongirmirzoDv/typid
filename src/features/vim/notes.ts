@@ -38,14 +38,16 @@ export interface VimBest {
   ms: number;
   /** Epoch ms when it was reached. */
   at: number;
+  /** For a job: it was only ever done with a look at the keys. */
+  helped?: true;
 }
 
-/** The first try at one Edit of the day: the only one that counts. */
+/** The first finish of one Edit of the day: the only one that counts. */
 export interface VimDailyTry {
   at: number;
   keys: number;
-  /** False when it was skipped. */
-  reached: boolean;
+  /** The keys were on the screen. */
+  helped: boolean;
 }
 
 /** By calendar day, "YYYY-MM-DD". */
@@ -71,8 +73,8 @@ export function readVimHabit(value: unknown): VimHabitNote | null {
 
 export function readVimBest(value: unknown): VimBest | null {
   if (!isFields(value)) return null;
-  const { keys, ms, at } = value;
-  return isCount(keys) && keys > 0 && isTime(ms) && isTime(at) ? { keys, ms, at } : null;
+  const { keys, ms, at, helped } = value;
+  return isCount(keys) && keys > 0 && isTime(ms) && isTime(at) ? { keys, ms, at, ...(helped === true && { helped }) } : null;
 }
 
 export function readVimDaily(value: unknown): VimDaily {
@@ -80,8 +82,8 @@ export function readVimDaily(value: unknown): VimDaily {
   const out: Record<string, VimDailyTry> = {};
   for (const [day, one] of Object.entries(value)) {
     if (!/^\d{4}-\d\d-\d\d$/.test(day) || !isFields(one)) continue;
-    const { at, keys, reached } = one;
-    if (isTime(at) && isCount(keys) && typeof reached === "boolean") out[day] = { at, keys, reached };
+    const { at, keys, helped } = one;
+    if (isTime(at) && isCount(keys) && typeof helped === "boolean") out[day] = { at, keys, helped };
   }
   return out;
 }
@@ -91,7 +93,7 @@ export function readVimPlaced(value: unknown): VimPlaced | null {
   return { stages: value.stages.filter((s): s is string => typeof s === "string"), at: value.at };
 }
 
-/** Fewer keys, then less time. Of two that are alike, the one that came first. */
+/** Without help before with it, then fewer keys, then less time. Of two that are alike, the one that came first. */
 export function betterVimBest(a: VimBest, b: VimBest): VimBest {
-  return (b.keys - a.keys || b.ms - a.ms || b.at - a.at) >= 0 ? a : b;
+  return (Number(b.helped ?? false) - Number(a.helped ?? false) || b.keys - a.keys || b.ms - a.ms || b.at - a.at) >= 0 ? a : b;
 }

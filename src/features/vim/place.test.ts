@@ -1,11 +1,28 @@
 // @vitest-environment jsdom
 import { beforeEach, describe, expect, it } from "vitest";
-import { PLACES_KEPT, PLACE_KEY, forgetPlace, forgetVimPlaces, keepPlace, readPlace, type VimPlace } from "./place";
+import {
+  PLACES_KEPT,
+  PLACE_KEY,
+  forgetJobPlace,
+  forgetPlace,
+  forgetRoundPlace,
+  forgetVimPlaces,
+  keepJobPlace,
+  keepPlace,
+  keepRoundPlace,
+  readJobPlace,
+  readPlace,
+  readRoundPlaces,
+  type JobPlace,
+  type VimPlace,
+} from "./place";
 
 const NOON = Date.UTC(2026, 11, 28, 12);
 const STEPS = ["vim-words.1", "vim-words.2", "vim-words.3"];
 const done = { kind: "task" as const, finished: true, right: true, ms: 900 };
 const place = (over: Partial<VimPlace> = {}): VimPlace => ({ step: "vim-words.2", done: { "vim-words.1": [done], "vim-words.2": [done, { ...done, right: false }] }, at: NOON, ...over });
+
+const job = (over: Partial<JobPlace> = {}): JobPlace => ({ text: "tea 5 ▮euro\nmilk", done: [{ notes: [2, 0], keys: 9, par: 4, rating: "long" }], keys: 3, helped: [0], ms: 8000, at: NOON, ...over });
 
 beforeEach(() => localStorage.clear());
 
@@ -57,8 +74,50 @@ describe("the place in a half-done unit", () => {
 
   it("forgets every place after everything was erased or a backup was restored", () => {
     keepPlace("vim-words", place());
+    keepJobPlace("job-soup", job());
+    keepRoundPlace({ id: "a", mode: "dot", done: [done], at: NOON });
     localStorage.setItem("typid.settings", "{}");
     forgetVimPlaces();
     expect(Object.keys(localStorage)).toEqual(["typid.settings"]);
+  });
+});
+
+describe("a job with some of its notes done", () => {
+  it("is kept until it is forgotten, beside the places in units", () => {
+    keepPlace("vim-words", place());
+    keepJobPlace("job-soup", job());
+    expect(readJobPlace("job-soup", 3)).toEqual(job());
+    expect(readPlace("vim-words", STEPS)).toEqual(place());
+    forgetJobPlace("job-soup");
+    expect(readJobPlace("job-soup", 3)).toBeNull();
+    expect(readPlace("vim-words", STEPS)).toEqual(place());
+  });
+
+  it("begins at the start when it is damaged, or when the job has fewer notes now", () => {
+    keepJobPlace("job-soup", job());
+    expect(readJobPlace("job-soup", 2)).toBeNull();
+    for (const bad of [{ text: 4 }, { done: null }, { done: [{ notes: [], keys: 1, par: 1, rating: "par" }] }, { done: [{ notes: [1], keys: 1, par: 1, rating: "good" }] }, { keys: -1 }, { helped: ["0"] }, { ms: null }]) {
+      keepJobPlace("job-soup", { ...job(), ...bad } as JobPlace);
+      expect(readJobPlace("job-soup", 3), JSON.stringify(bad)).toBeNull();
+    }
+  });
+});
+
+describe("the rounds that go on", () => {
+  it("are there until each is forgotten", () => {
+    const round = { id: "a", mode: "dot", done: [done, done, done], at: NOON };
+    keepRoundPlace({ ...round, done: [done] });
+    keepRoundPlace(round);
+    keepRoundPlace({ ...round, id: "b", mode: "hop", at: NOON + 1 });
+    expect(readRoundPlaces()).toEqual([{ ...round, id: "b", mode: "hop", at: NOON + 1 }, round]);
+    forgetRoundPlace("b");
+    expect(readRoundPlaces()).toEqual([round]);
+    forgetRoundPlace("a");
+    expect(localStorage.length).toBe(0);
+  });
+
+  it("are not believed when they are damaged", () => {
+    localStorage.setItem(PLACE_KEY, JSON.stringify({ v: 1, rounds: { a: 3, b: { mode: 1, done: [], at: 1 }, c: { mode: "dot", done: [{ kind: "x" }, done], at: NOON } } }));
+    expect(readRoundPlaces()).toEqual([{ id: "c", mode: "dot", done: [done], at: NOON }]);
   });
 });

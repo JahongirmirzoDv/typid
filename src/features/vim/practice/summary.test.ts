@@ -47,6 +47,13 @@ describe("summarize", () => {
     const question = (right: boolean) => outcome({ kind: "question", right, keys: null, par: null, rating: null });
     expect(summarize([question(true), question(true), question(false)]).well).toBe("2 of 3 right.");
     expect(summarize([question(true), question(true)]).well).toBe("All 2 right.");
+    expect(summarize([question(false), question(false)]).well).toBe("Every wrong answer showed you something new.");
+  });
+
+  it("knows an answer that was shown from a wrong one and from a task that was skipped", () => {
+    const shown = outcome({ kind: "question", finished: false, right: false, helped: true, keys: null, par: null, rating: null });
+    expect(summarize([shown, shown])).toMatchObject({ finished: 0, right: 0, well: "You looked at 2 answers. That is a start.", next: { skill: "change-word", why: "helped" } });
+    expect(summarize([{ ...skipped("dot"), helped: true }]).next).toEqual({ skill: "dot", why: "skipped" });
   });
 });
 

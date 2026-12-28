@@ -581,7 +581,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -670,7 +670,7 @@ export const lessons: VimLessons = {
           ask: "On the screen you see lines 41 to 60 of a long file. Where does `L` take you?",
           choices: ["To line 60", "To the last line of the file", "To line 41"],
           answer: 0,
-          why: "H, M and L know only what is on the screen. For the last line of the file there is G.",
+          why: "H, M and L know only what is on the screen. G is the key for the last line of the file.",
           skills: ["screen-lines"],
         },
         {
@@ -849,7 +849,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1086,7 +1086,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {

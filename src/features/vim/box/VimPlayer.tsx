@@ -4,12 +4,14 @@ import { ChevronLeft, ChevronRight, Pause, Play, RotateCcw } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useSettings } from "@/store/settings";
 import { Button } from "@/ui";
+import { useInSight } from "../learn/inSight";
 import type { VimPlayerProps } from "../types";
 import "./box.css";
 import { matcherOf } from "./matches";
 import { lookOf } from "./picture";
 import { holdMs, playbackOf, stepBack, stepForward } from "./playback";
 import { Rows } from "./Rows";
+import { smallFor } from "./small";
 import { VimKeys } from "./VimKeys";
 import { describeLines, modeWords, plainMessage } from "./words";
 
@@ -58,6 +60,10 @@ export function VimPlayer({ start, before, beats, autoPlay = false, onEnd }: Vim
   }, [ended]);
 
   const rows = Math.max(...frames.map((f) => Math.min(f.state.lines.length, f.state.options.height)));
+  const small = useMemo(() => smallFor(frames[0].state.lines, "alone"), [frames]);
+  const root = useRef<HTMLDivElement>(null);
+  useInSight(root);
+  const [modeName, meaning] = modeWords(state.mode).split(/(?=:)/);
   const note = plainMessage(state.message) ?? (beat?.fails && frame.pressed > 0 ? { tone: "info" as const, text: "Vim beeps, and nothing happens." } : null);
 
   const goTo = (to: number) => {
@@ -70,15 +76,18 @@ export function VimPlayer({ start, before, beats, autoPlay = false, onEnd }: Vim
   };
 
   return (
-    <div className="@container flex flex-col gap-4">
-      <div className="vb" data-mode={state.mode} translate="no">
+    <div ref={root} className="@container flex flex-col gap-4">
+      <div className="vb" data-mode={state.mode} data-small={small} translate="no">
         <div className="vb-window cursor-default!" style={{ "--vb-rows": rows } as React.CSSProperties}>
           <Rows look={{ ...lookOf(state), matches: matcherOf(state) }} />
           {state.output.length > 0 && <div className="vb-output">{state.output.join("\n")}</div>}
         </div>
         <div className="vb-status">
           <div className="vb-bar">
-            <span className="vb-mode">{modeWords(state.mode)}</span>
+            <span className="vb-mode">
+              <span>{modeName}</span>
+              <span className="vb-meaning">{meaning}</span>
+            </span>
             <span className="vb-pending">{state.pending}</span>
             <span className="vb-recording">{state.recording === null ? "" : `recording @${state.recording}`}</span>
           </div>
@@ -100,7 +109,7 @@ export function VimPlayer({ start, before, beats, autoPlay = false, onEnd }: Vim
         {beat && <VimKeys keys={playback.beats[frame.beat].keys} next={frame.pressed} from={playback.beats[frame.beat].start.mode} />}
       </div>
       {/* Two lines are kept free, three on a phone, so the buttons stay where they are. */}
-      <p aria-live="polite" className="min-h-[5.25rem] text-center text-lg leading-7 text-text @xl:min-h-14">
+      <p data-see aria-live="polite" className="min-h-[5.25rem] text-center text-lg leading-7 text-text @xl:min-h-14">
         {beat?.say ?? (calm ? "This is the text before the first key. Go on one step at a time." : "This is the text before the first key.")}
       </p>
       <p className="sr-only">

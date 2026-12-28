@@ -1,9 +1,9 @@
 import { describe, expect, it } from "vitest";
 import { vimUnitSteps } from "@/content/vim/index";
-import type { VimQuestion, VimStep, VimTask } from "@/content/vim/types";
-import { VIM_UNITS, vimUnit } from "@/content/vim/units";
+import type { VimQuestion, VimStep, VimTask, VimUnit } from "@/content/vim/types";
+import { VIM_UNITS, vimUnit, vimUnitsOfStage } from "@/content/vim/units";
 import type { VimDone } from "../scoring";
-import { allDone, checkRow, entriesOf, ownSkills, restSkipped } from "./steps";
+import { allDone, checkRow, entriesOf, needsFrom, ownSkills, restSkipped, withEntry } from "./steps";
 
 const tasks = Array.from({ length: 10 }, (_, i) => ({ say: `task ${i}` }) as VimTask);
 const questions = Array.from({ length: 4 }, (_, i) => ({ ask: `question ${i}` }) as VimQuestion);
@@ -55,6 +55,18 @@ describe("what is kept of a step", () => {
     expect(restSkipped({ ...base, kind: "watch", start: "", beats: [] }, [])).toEqual([]);
   });
 
+  it("keeps the better of two goes: right, then finished, then skipped", () => {
+    const right = done("task", 1);
+    const helped = { ...done("task", 2), right: false };
+    const skipped = { ...helped, finished: false, ms: 3 };
+    expect(withEntry([helped], 0, skipped)).toEqual([helped]);
+    expect(withEntry([right], 0, helped)).toEqual([right]);
+    expect(withEntry([skipped], 0, helped)).toEqual([helped]);
+    expect(withEntry([helped], 0, right)).toEqual([right]);
+    // Of two that are as good, the new one. What comes after it stays.
+    expect(withEntry([helped, right], 0, { ...helped, ms: 9 })).toEqual([{ ...helped, ms: 9 }, right]);
+  });
+
   it("is put together in the order of the steps", () => {
     const steps = [work, { ...work, id: "vim-x.2" }];
     expect(allDone(steps, { "vim-x.2": [done("task", 2)], "vim-x.1": [done("task", 1)], gone: [done("task", 3)] }).map((d) => d.ms)).toEqual([1, 2]);
@@ -64,8 +76,55 @@ describe("what is kept of a step", () => {
 describe("the commands of a unit", () => {
   it("are those it teaches, and for the check of a stage those of the whole stage", () => {
     expect(ownSkills(vimUnit("vim-first-win")!)).toEqual(["change-word", "dot"]);
-    expect(ownSkills(vimUnit("vim-start-check")!)).toEqual(["insert", "esc", "hjkl", "delete-char", "append", "undo", "change-word", "dot", "cancel", "redo", "save-quit"]);
+    const stage = ownSkills(vimUnit("vim-start-check")!);
+    expect(stage).toEqual(vimUnitsOfStage("start").flatMap((u) => u.teaches));
+    expect(stage).toContain("save-quit");
     expect(ownSkills(vimUnit("vim-exam")!)).toEqual([]);
+  });
+});
+
+describe("what a unit needs from before", () => {
+  const using = (...skills: string[]) => ({ skills }) as unknown as VimTask;
+  /** Unit "vim-word-object", with tasks that use these. */
+  const unit = {
+    ...vimUnit("vim-word-object")!,
+    steps: [
+      { ...base, kind: "do", hint: "prompted", tasks: [using("inner-word"), using("replace-char", "dot")] },
+      { ...base, kind: "job", job: { notes: [using("insert-line", "append-line")] } },
+      { ...base, kind: "check", tasks: [using("dot", "a-word"), using("inner-quotes")] },
+    ],
+  } as unknown as VimUnit;
+  const needs = (of: VimUnit, met: string[] = [], placed: string[] = []) => needsFrom(of, new Set(met), placed).map((n) => [n.unit.id, ...n.skills.map((s) => s.id)]);
+
+  it("is what its tasks use and the learner has not met, in the order of the course", () => {
+    // Not its own iw and aw, and not i" from a unit after it.
+    expect(needs(unit)).toEqual([
+      ["vim-first-win", "dot"],
+      ["vim-append", "append-line", "insert-line"],
+      ["vim-replace", "replace-char"],
+    ]);
+    expect(needs(unit, ["dot", "append-line"])).toEqual([
+      ["vim-append", "insert-line"],
+      ["vim-replace", "replace-char"],
+    ]);
+    expect(needs(unit, ["dot", "append-line", "insert-line", "replace-char"])).toEqual([]);
+  });
+
+  it("leaves out the stages that the placement found known", () => {
+    expect(needs(unit, [], ["type"])).toEqual([["vim-first-win", "dot"]]);
+  });
+
+  it("is everything of its stage for a check", () => {
+    expect(needs(vimUnitSteps("vim-aim-check")!).map(([id]) => id)).toEqual(expect.arrayContaining(["vim-find", "vim-till", "vim-pairs"]));
+  });
+
+  it("is nothing for the first unit, and only ever earlier units, in their order", () => {
+    expect(needs(vimUnitSteps("vim-modes")!)).toEqual([]);
+    for (const { id, number } of VIM_UNITS) {
+      const from = needsFrom(vimUnitSteps(id)!, new Set(), []).map((n) => n.unit.number);
+      expect(from, id).toEqual([...from].sort((a, b) => a - b));
+      expect(Math.max(0, ...from), id).toBeLessThan(number);
+    }
   });
 });
 

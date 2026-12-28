@@ -1,10 +1,10 @@
 /** A round of Target hop: one text that stays as it is, and the letters to go to. Pure: the times are passed in. */
 import { skillsUsed } from "@/content/vim/match";
 import type { HopRound } from "@/engine/vim/generate.types";
-import { createVim, press } from "@/engine/vim/index";
+import { createVim, press, run } from "@/engine/vim/index";
 import { formatKeys } from "@/engine/vim/keys";
 import { formatMarked } from "@/engine/vim/marked";
-import { shortestMove } from "@/engine/vim/solver";
+import { settled, shortestMove } from "@/engine/vim/solver";
 import { keyCost, rate, type Rating } from "@/engine/vim/task";
 import type { Pos, VimEvent, VimKey, VimState } from "@/engine/vim/types";
 import type { VimTry } from "../types";
@@ -22,6 +22,8 @@ export interface Hop {
   keys: readonly VimKey[];
   /** The short way from the same place; null when none was found. */
   best: readonly VimKey[] | null;
+  /** The commands of the short way that were met and are worth another look: those that were not used, or had to be shown. */
+  train: readonly string[];
   rating: Rating;
   /** From the letter on the screen to the first key, and from there to the letter. */
   waitMs: number;
@@ -79,7 +81,7 @@ export class HopTrial {
   showWay(): readonly VimKey[] | null {
     if (!this.target) return null;
     this.helped = true;
-    this.state = this.calm;
+    this.state = this.calm = settled(this.calm);
     return shortestMove(this.state.lines, this.state.cursor, this.target, this.met);
   }
 
@@ -118,6 +120,7 @@ export class HopTrial {
       from: this.from,
       keys,
       best,
+      train: best ? this.missed(best, used) : [],
       rating,
       waitMs,
       ms,
@@ -136,8 +139,8 @@ export class HopTrial {
       },
     };
     this.index++;
-    // The colours of a search belong to the hop that used it.
-    this.state = this.calm = { ...this.state, searchShown: null };
+    // The colours of a search belong to the hop that used it. The next short way is looked for from this place alone.
+    this.state = this.calm = { ...settled(this.state), searchShown: null };
     this.from = this.state.cursor;
     this.keys = [];
     this.events = [];
@@ -145,6 +148,12 @@ export class HopTrial {
     this.helped = false;
     this.shownAt = now;
     return hop;
+  }
+
+  /** Never the steps: they are what the other moves take the place of. */
+  private missed(best: readonly VimKey[], used: ReadonlySet<string>): string[] {
+    const { events } = run(createVim({ lines: this.state.lines, cursor: this.from }), formatKeys(best));
+    return [...skillsUsed(events)].filter((id) => id !== "hjkl" && this.met.has(id) && (this.helped || !used.has(id)));
   }
 }
 

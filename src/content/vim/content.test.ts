@@ -5,6 +5,7 @@ import { parseKeys } from "@/engine/vim/keys";
 import { vimUnitSteps } from "./index";
 import { jobs } from "./jobs";
 import { loadPool } from "./pool";
+import { vimSkill } from "./skills";
 import type { VimJob, VimStep, VimTask } from "./types";
 import { VIM_STAGES, VIM_UNITS } from "./units";
 
@@ -82,6 +83,19 @@ function problemsOfStep(where: string, step: VimStep): string[] {
   ];
 }
 
+const NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
+const ORDINALS = "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" ");
+/** Up to here a number is seen at one look. */
+const AT_A_LOOK = 5;
+
+/** Moves that somebody would have to count out, although the task does not say how many. The seventh name is six names on. */
+function untoldCounts(where: string, task: VimTask): string[] {
+  const told = (n: number) => [n, n + 1].some((k) => new RegExp(`\\b(${k}|${NUMBERS[k]}|${ORDINALS[k]})\\b`, "i").test(task.say));
+  return run(startTask(task), task.best).events.flatMap((e) =>
+    e.type === "command" && !e.replayed && e.operator === null && e.count !== null && e.count > AT_A_LOOK && /^[webjkhlWEB}{]$/.test(e.name) && !told(e.count) ? [`${where}: ${e.count}${e.name}, but it says: ${task.say}`] : [],
+  );
+}
+
 describe("the Vim course in the practice box", () => {
   it.each(VIM_STAGES.map((s) => s.id))("reaches every goal of the lessons of %s", (stage) => {
     const problems = VIM_UNITS.filter((u) => u.stage === stage).flatMap((u) => vimUnitSteps(u.id)?.steps.flatMap((step) => problemsOfStep(step.id, step)) ?? []);
@@ -91,6 +105,22 @@ describe("the Vim course in the practice box", () => {
   it.each(VIM_STAGES.map((s) => s.id))("reaches every goal of the pool of %s", async (stage) => {
     const { tasks } = await loadPool(stage);
     expect(tasks.flatMap((task) => problemsOfTask(task.id, task))).toEqual([]);
+  });
+
+  it("never makes a learner count further than five without saying the number", async () => {
+    const lessons = VIM_UNITS.flatMap((u) => (vimUnitSteps(u.id)?.steps ?? []).flatMap((step) => (step.kind === "do" || step.kind === "check" ? step.tasks.map((t) => [step.id, t] as const) : [])));
+    const pools = (await Promise.all(VIM_STAGES.map((s) => loadPool(s.id)))).flatMap(({ tasks }) => tasks.map((t) => [t.id, t] as const));
+    expect([...lessons, ...pools].flatMap(([where, task]) => untoldCounts(where, task))).toEqual([]);
+  });
+
+  it("shows every plain key of a command in the unit that teaches it", () => {
+    // The page at the end of a unit lists these keys as new. "c + move" and "f{char}" are no plain keys.
+    const missing = VIM_UNITS.flatMap((u) => {
+      const text = JSON.stringify(vimUnitSteps(u.id)?.steps);
+      const keys = u.teaches.flatMap((id) => vimSkill(id)!.keys.split(/ {2,}/));
+      return keys.filter((k) => /^[A-Za-z]{1,3}$/.test(k) && !text.includes(k)).map((k) => `${u.id}: ${k}`);
+    });
+    expect(missing).toEqual([]);
   });
 
   it("ticks every note of the jobs", () => {

@@ -49,7 +49,18 @@ export const learnVim: Guide = {
           "Stop there, or play one short round of practice.",
         ),
         p(
-          "The first unit is about the two modes. By the fourth you can change a word and repeat that change with one key. By the fifth you know how to get out of any trouble.",
+          "The first unit is about the two modes. By the fourth you can change a word and repeat that change with one key. By the fifth you know how to get out of any trouble, and by the sixth you can add a line, delete one and move one.",
+        ),
+      ],
+    },
+    {
+      heading: "How long it takes",
+      blocks: [
+        p("The whole course has 90 units, about 14 hours in all. At one unit a day that is three months. But you can stop earlier and still have something you can use:"),
+        list(
+          "After stage 1, about 75 minutes, you can write a note or a list in Vim, change it, save it and leave.",
+          "After stage 6, about six and a half hours, you know enough for your real work.",
+          "The rest makes you faster. Take from it what you need.",
         ),
       ],
     },

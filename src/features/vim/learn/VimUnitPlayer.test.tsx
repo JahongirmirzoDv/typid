@@ -15,7 +15,7 @@ import { recentResults, wipeData } from "@/store/db";
 import { getProgress, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { describeMarked } from "../box/words";
-import { markMet, readPlace, readVim } from "../store";
+import { forgetPlace, markMet, readPlace, readVim } from "../store";
 import { bare, choicesAreTexts } from "./QuestionView";
 import { checkAfter, stagesOf } from "./secondCheck";
 import { checkRow, type CheckItem } from "./steps";
@@ -455,7 +455,7 @@ describe("what is stored about commands", () => {
     await settle();
     // Two steps left and six letters out: a slow way, and one the learner knows a better one for.
     await doTask(task, "hhxxxxxxiFriday<Esc>");
-    await until(() => page().includes("letter by letter") || page().includes("dw"), "the coach");
+    await until(() => page().includes("ciw takes the whole word"), "the coach");
     let notes = await readVim();
     expect(notes.habits["delete-one-by-one"]).toMatchObject({ n: 1, fixed: 0 });
     // The goal was reached the long way without the command that the task is about. It was not known before, so nothing is missed.
@@ -539,8 +539,27 @@ describe("a job", () => {
       if (order.indexOf(i) < order.length - 1) expect(isDone(i), step.job.notes[i].say).toBe(true);
     }
     expect(page()).toContain("Every note is done");
-    // Help was taken for all of them, so there is no best result.
-    expect((await readVim()).bests).toEqual({});
+    // Help was taken for all of them, and the result says so.
+    expect((await readVim()).bests).toEqual({ [step.job.id]: expect.objectContaining({ helped: true }) });
+  });
+
+  it("goes on with its notes after a reload, and begins again when the unit does", async () => {
+    await openJob();
+    for (const note of step.job.notes.slice(0, 2)) type(note.best);
+    await settle();
+    expect(isDone(0) && isDone(1)).toBe(true);
+    await reload(unit);
+    expect(isDone(0) && isDone(1)).toBe(true);
+    await act(async () => root.unmount());
+    // As after a check: the unit is done, and begins at its start the next time.
+    forgetPlace(unit.id);
+    await openJob();
+    expect(isDone(0) || isDone(1)).toBe(false);
+    for (const note of step.job.notes) type(note.best);
+    await settle();
+    expect(page()).toContain("Every note is done");
+    const kept = readPlace(unit.id, unit.steps.map((s) => s.id))!.done[step.id];
+    expect(kept).toHaveLength(step.job.notes.length);
   });
 
   it("keeps the best result when it was done without help, and names what cost the most keys", async () => {

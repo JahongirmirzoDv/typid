@@ -1,7 +1,7 @@
 /**
  * Which tasks a round takes (docs/VIM.md, "Practice"): only commands that were met, weak and due ones more often,
- * nothing that was seen in this visit, and never the same command twice in a row. Pure: chance, time and what was seen
- * are passed in, so the same seed gives the same round.
+ * nothing that was seen in this visit, never the same command twice in a row, and no sentence twice while there are
+ * others. Pure: chance, time and what was seen are passed in, so the same seed gives the same round.
  */
 import { lightsOf, vimSkill } from "@/content/vim/skills";
 import type { VimQuestion, VimStageId, VimTask } from "@/content/vim/types";
@@ -22,7 +22,8 @@ export interface PickInput {
   notes: Readonly<Record<string, VimKnowledge>>;
   /** Keys (`taskKey`) of what was seen in this visit, the oldest first. */
   seen: ReadonlySet<string>;
-  now: number;
+  /** The end of the learner's day (`endOfDay`): what falls due this evening is due all day. */
+  until: number;
   rng: Rng;
   count?: number;
 }
@@ -32,10 +33,10 @@ export function taskKey(task: Pick<VimTask, "id" | "say" | "start">): string {
 }
 
 /** How much a command needs practice: 1 when it is learned and nothing is due. */
-export function weightOf(note: VimKnowledge | undefined, now: number): number {
+export function weightOf(note: VimKnowledge | undefined, until: number): number {
   if (!note) return 3;
   let weight = 1;
-  if (isDue(note.review, now)) weight += 3;
+  if (isDue(note.review, until)) weight += 3;
   if (!note.do.lit) weight += 1;
   if (!note.choose.lit) weight += 1;
   if (note.missed > 0 && !(note.do.lit && note.choose.lit)) weight += 1;
@@ -83,7 +84,7 @@ function candidates(mode: VimModeId, { tasks, notes, count = ROUND_TASKS }: Pick
 
 /** The tasks of one round. */
 export function pickTasks(mode: VimModeId, input: PickInput): VimTask[] {
-  const { notes, seen, now, rng, count = ROUND_TASKS } = input;
+  const { notes, seen, until, rng, count = ROUND_TASKS } = input;
   const all = candidates(mode, input);
   const wanted = Math.min(count, all.length);
   const commandOf = (task: VimTask) => mixCommand(mode, task);
@@ -94,11 +95,13 @@ export function pickTasks(mode: VimModeId, input: PickInput): VimTask[] {
   const old = all.filter((t) => seen.has(taskKey(t))).sort((a, b) => order.indexOf(taskKey(a)) - order.indexOf(taskKey(b)));
   const open = fresh.length >= wanted ? fresh : [...fresh, ...old.slice(0, wanted - fresh.length)];
 
-  return takeMixed(open, { commandOf, weight: (id) => weightOf(notes[id], now), chance: (t) => (prefers(t) ? 4 : 1), rng, count: wanted });
+  return takeMixed(open, { commandOf, sayOf: (t) => t.say, weight: (id) => weightOf(notes[id], until), chance: (t) => (prefers(t) ? 4 : 1), rng, count: wanted });
 }
 
 export interface MixRules<T> {
   commandOf(item: T): string;
+  /** What the learner reads. */
+  sayOf(item: T): string;
   /** How much a command needs practice. */
   weight(command: string): number;
   /** Among the items of one command. Left out: all alike. */
@@ -107,22 +110,30 @@ export interface MixRules<T> {
   count: number;
 }
 
-/** Takes items by the weight of their commands, no command for more than half of them, and puts them in a mixed order. */
-export function takeMixed<T>(open: readonly T[], { commandOf, weight, chance = () => 1, rng, count }: MixRules<T>): T[] {
+/**
+ * Takes items by the weight of their commands, no sentence twice and no command for more than half of them as long as
+ * there are others, and puts them in a mixed order.
+ */
+export function takeMixed<T>(open: readonly T[], { commandOf, sayOf, weight, chance = () => 1, rng, count }: MixRules<T>): T[] {
   const wanted = Math.min(count, open.length);
   /** More than half of a round about one command cannot be mixed. */
   const most = Math.ceil(wanted / 2);
   const round: T[] = [];
   const taken: Record<string, number> = {};
+  const said = new Set<string>();
   while (round.length < wanted) {
-    const left = open.filter((t) => !round.includes(t));
+    const rest = open.filter((t) => !round.includes(t));
+    const news = rest.filter((t) => !said.has(sayOf(t)));
+    const left = news.length > 0 ? news : rest;
     const mixable = left.filter((t) => (taken[commandOf(t)] ?? 0) < most);
     const groups = new Map<string, T[]>();
     for (const t of mixable.length > 0 ? mixable : left) groups.set(commandOf(t), [...(groups.get(commandOf(t)) ?? []), t]);
     const commands = [...groups.keys()];
     const command = rng.weighted(commands, commands.map((id) => weight(id) / (1 + (taken[id] ?? 0))));
     const group = groups.get(command)!;
-    round.push(rng.weighted(group, group.map(chance)));
+    const item = rng.weighted(group, group.map(chance));
+    round.push(item);
+    said.add(sayOf(item));
     taken[command] = (taken[command] ?? 0) + 1;
   }
   return arrange(round, commandOf, rng);

@@ -1,7 +1,10 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
-import { HopView } from "./HopView";
+import type { HopRound } from "@/engine/vim/generate.types";
+import { HopTrial } from "./hopTrial";
+import { HopView, outcomeOfHop } from "./HopView";
+import { summarize } from "./summary";
 import { TestPage } from "./testPage";
 
 let page: TestPage;
@@ -42,4 +45,19 @@ it("moves a low window to the next ring when it is out of sight, once", async ()
 it("says the keys of a way that was asked for", () => {
   page.click("Show me a way");
   expect(live()).toBe("One way: j.");
+});
+
+it("ends a round of small steps with a better way, not with the steps", () => {
+  const round: HopRound = {
+    start: "▮The bus leaves at nine.\nPlease bring water, a hat and good shoes.",
+    // The n of nine, the P of Please and the h of hat.
+    targets: [{ line: 0, col: 18 }, { line: 1, col: 0 }, { line: 1, col: 22 }],
+  };
+  const met = new Set(["hjkl", "word-forward", "line-start", "find"]);
+  const trial = new HopTrial(round, met, 0);
+  const hops = [..."l".repeat(18) + "j" + "h".repeat(18) + "l".repeat(22)].flatMap((key) => trial.press(key, 0) ?? []);
+  expect(hops.map((h) => h.rating)).toEqual(["long", "long", "long"]);
+  // From nine, one w goes to the full stop and the next to Please. f would have helped twice.
+  expect(hops.map((h) => h.best!.join(""))).toEqual(["fn", "ww", "fh"]);
+  expect(summarize(hops.map(outcomeOfHop)).next).toEqual({ skill: "find", why: "long" });
 });

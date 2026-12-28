@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { VimTask } from "@/content/vim/types";
+import { createVim, press, run } from "@/engine/vim/index";
+import { startTask, whatIsMissing } from "@/engine/vim/task";
 import type { CommandEvent, Mode, VimState } from "@/engine/vim/types";
 import { announcement, asideWords, describeMarked, describePlace, endOf, metModes, modeWords, plainMessage, refusal, restOfKeys, successWords, unmetNote, vimNote, Voice, whatIsLeft } from "./words";
 
@@ -87,7 +89,7 @@ describe("unmetNote", () => {
 describe("whatIsLeft", () => {
   it("says the one thing that is left when the text is right", () => {
     const edit = task({ goal: "o▮ld" });
-    expect(whatIsLeft("mode", edit, state({ mode: "insert" }), true)).toBe("The text is right. Press Esc to finish.");
+    expect(whatIsLeft("mode", edit, run(createVim("▮ld"), "io").state, true)).toBe("The text is right. Press Esc to finish.");
     expect(whatIsLeft("recording", edit, state({ recording: "a" }), true)).toBe("Still recording. Press q.");
     expect(whatIsLeft("cursor", edit, state(), true)).toBe("The text is right. Now put the cursor on the ring.");
     expect(whatIsLeft("saved", edit, state(), true)).toBe("The text is right. Now save it.");
@@ -102,12 +104,64 @@ describe("whatIsLeft", () => {
     expect(whatIsLeft("cursor", move, state(), false)).toBeNull();
     expect(whatIsLeft("mode", move, state({ mode: "insert" }), false)).toBe("Press Esc to go back to Normal mode.");
   });
-  it("compares what a slot holds with what it should hold", () => {
-    const copy = task({ registers: { a: "one two" } });
-    expect(whatIsLeft("registers", copy, state({ registers: { a: { text: "one ", kind: "char" } } }), false)).toBe("Slot a holds “one ”. It should hold “one two”.");
-    expect(whatIsLeft("registers", copy, state(), false)).toBeNull();
-    const plain = task({ registers: { '"': "x\ny" } });
-    expect(whatIsLeft("registers", plain, state({ registers: { '"': { text: "x", kind: "line" } } }), false)).toBe("You copied “x”. It should be 2 lines, from “x” to “y”.");
+  it("says shortly what is wrong with a copied text: what it should be stands above the box", () => {
+    const held = (name: string, text: string, wanted: string) => whatIsLeft("registers", task({ registers: { [name]: wanted } }), state({ registers: { [name]: { text, kind: "char" } } }), false);
+    expect(held("a", "one ", "one two")).toBe("Slot a has only a part: “one ”.");
+    expect(held('"', "one two", "one")).toBe("Your copy now has too much: “one two”.");
+    expect(held("a", "six", "one")).toBe("Slot a has “six”. That is not the right text.");
+    // A space at the end cannot be seen.
+    expect(held('"', "one ", "one")).toBe("Your copy now has “one” with a space too many.");
+    expect(held('"', "one", "one ")).toBe("Your copy now has “one” without its space.");
+    expect(held("a", "March\nJuly", "March\nMay\nJuly")).toBe("Slot a has 2 of the 3 lines.");
+    expect(held('"', "March", "March\nMay\nJuly")).toBe("Your copy now has 1 of the 3 lines.");
+    expect(held("a", "March\nMay\nJuly", "March\nMay")).toBe("Slot a has 3 lines. It should have 2.");
+    expect(held('"', "March\nMay", "May")).toBe("Your copy now has 2 lines. It should have 1.");
+    expect(held("a", "June\nMay", "March\nMay")).toBe("Slot a has 2 lines, but not the right ones.");
+    expect(held("a", "June and all the other months of the year", "March")).toBe("Slot a has “June and all the other…”. That is not the right text.");
+    expect(whatIsLeft("registers", task({ registers: { a: "one" } }), state(), false)).toBeNull();
+  });
+
+  /** After these keys, as the box asks it. */
+  const left = (t: VimTask, keys: string) => {
+    const { state: now, events } = run(startTask(t), keys);
+    const missing = whatIsMissing(t, now, events);
+    return missing && whatIsLeft(missing, t, now, true);
+  };
+
+  it("does not promise the end while a number waits for the Esc", () => {
+    const nine = task({ start: "Room: ▮5 euros", goal: "Room: 95 euros", best: "i9<Esc>" });
+    expect(left(nine, "i9")).toBe("The text is right. Press Esc to finish.");
+    expect(left(nine, "9i9")).toBe("The 9 before the i writes it nine times. Press Esc, then u.");
+    expect(left(nine, "2i9")).toBe("The 2 before the i writes it twice. Press Esc, then u.");
+    expect(left(nine, "45i9")).toBe("The 45 before the i writes it 45 times. Press Esc, then u.");
+    // A 1 changes nothing.
+    expect(left(nine, "1i9")).toBe("The text is right. Press Esc to finish.");
+    // I on a box of two lines types on the second one at the Esc.
+    const box = task({ start: "▮a\nb", goal: "xa\nb", best: "ix<Esc>" });
+    expect(left(box, "<C-v>jIx")).toBe("Esc will change more lines. Press Esc, then u.");
+  });
+
+  it("names the space when only spaces are wrong", () => {
+    const flour = task({ start: "▮500 flour\n2 eggs", goal: "flour: 500\neggs: 2", best: "x" });
+    expect(left(flour, "dwA: <Esc>pj0dwA: <Esc>p")).toBe("There is one space too many at the end of lines 1 and 2.");
+    expect(left(flour, "dwA: <Esc>pxj0dwA: <Esc>p")).toBe("There is one space too many at the end of line 2.");
+    const one = task({ start: "▮one", goal: "one two cat", best: "A two cat<Esc>" });
+    expect(left(one, "A two  cat<Esc>")).toBe("There is one space too many before “cat”.");
+    expect(left(one, "A twocat<Esc>")).toBe("A space is missing before “cat”.");
+    expect(left(one, "A two cat  <Esc>")).toBe("There are 2 spaces too many at the end of the line.");
+    expect(left(one, "I <Esc>A two cat<Esc>")).toBe("There is one space too many at the start of the line.");
+    const list = task({ start: "▮a\nb\nc", goal: "a x, y\nb\nc", best: "A x, y<Esc>" });
+    expect(left(list, "A x,y<Esc>")).toBe("A space is missing before “y” on line 1.");
+    expect(left(list, "A x, y<Esc>jA<CR><Esc>")).toBeNull();
+  });
+
+  it("waits with it until the learner has finished typing, and is quiet when the task is about spaces", () => {
+    const one = task({ start: "▮one", goal: "one two", best: "A two<Esc>" });
+    expect(left(one, "A two ")).toBeNull();
+    expect(left(one, "A two <Esc>d")).toBeNull();
+    const indent = task({ start: "a▮b\nc", goal: "  ab\nc", best: ">>" });
+    expect(left(indent, "l")).toBeNull();
+    expect(left(indent, ">>>>")).toBeNull();
   });
   it("names the line at the top", () => {
     expect(whatIsLeft("top", task({ top: 12 }), state({ top: 13 }), false)).toBe("Line 14 is at the top now. It should be line 12.");
@@ -123,6 +177,11 @@ describe("endOf", () => {
     expect(endOf(task({ quit: "unsaved" }))).toBe("At the end Vim is closed and nothing is saved.");
     expect(endOf(task({ saved: true }))).toBe("At the end the text is saved and Vim is still open.");
     expect(endOf(task({ registers: { a: "one" } }))).toBe("At the end slot a holds “one”.");
+    expect(endOf(task({ registers: { a: "one", b: "two" } }))).toBe("At the end slot a holds “one” and slot b holds “two”.");
+    expect(endOf(task({ registers: { a: "one", b: "two", c: "six" } }))).toBe("At the end slot a holds “one”, slot b holds “two” and slot c holds “six”.");
+    // Slots have no name yet when copying is taught.
+    expect(endOf(task({ registers: { '"': "one" } }))).toBe("At the end you have copied “one”.");
+    expect(endOf(task({ registers: { '"': "one\ntwo\nsix" } }))).toBe("At the end you have copied 3 lines, from “one” to “six”.");
     expect(endOf(task({ top: 12 }))).toBe("At the end line 12 is the first line in the box.");
   });
 });
@@ -136,6 +195,42 @@ describe("vimNote", () => {
   it("refuses aloud what the box does not know", () => {
     expect(vimNote(state({ message: "anything" }), [event({ name: "gs", failed: true, unknown: true })])).toEqual({ tone: "error", text: "This practice box does not know that command yet." });
   });
+  it("says why a recording does not play while it is still made", () => {
+    const play = (keys: string) => {
+      const before = run(createVim("▮one\ntwo"), keys).state;
+      const { state: now, events } = press(before, "a");
+      return vimNote(now, events);
+    };
+    expect(play("qaA:<Esc>j@")).toEqual({ tone: "error", text: "You are still recording. Press q first, then @a." });
+    // There is an older recording in the slot, which is played.
+    expect(play("qaxqqaj@")?.text).toBe("You are still recording. Press q first, then @a.");
+    // A recording that ends with itself: the slot was emptied for it on purpose.
+    expect(play("qaqqaA:<Esc>j@")).toBeNull();
+    expect(play("qaA:<Esc>jq@")).toBeNull();
+  });
+  it("explains a number that has written the text many times", () => {
+    const after = (keys: string) => {
+      const { state: now, events } = run(createVim("▮5"), keys);
+      return vimNote(now, events)?.text ?? null;
+    };
+    expect(after("9i9<Esc>")).toBe("The 9 before the i wrote it nine times. u takes it back.");
+    expect(after("i9<Esc>")).toBeNull();
+    expect(after("9i<Esc>")).toBeNull();
+    expect(after("2cwx<Esc>")).toBeNull();
+  });
+  it("says what u and Ctrl-r did, where Vim only counts lines", () => {
+    const after = (keys: string) => {
+      const { state: now, events } = run(createVim("▮one two\nthree\nfour"), keys);
+      return vimNote(now, events)?.text ?? null;
+    };
+    expect(after("xu")).toBe("One change taken back.");
+    expect(after("ddu")).toBe("One change taken back.");
+    expect(after("xxx2u")).toBe("2 changes taken back.");
+    expect(after("xu<C-r>")).toBe("One change brought back.");
+    // More than there was.
+    expect(after("x5u")).toBe("There is nothing more to undo.");
+    expect(after("u")).toBe("There is nothing more to undo.");
+  });
   it("passes on what Vim says", () => {
     expect(vimNote(state({ message: "3 fewer lines" }), [event({ name: "line", operator: "d" })])?.text).toBe("3 lines are gone.");
   });
@@ -147,6 +242,7 @@ describe("successWords", () => {
     expect(successWords(1, 1)).toBe("1 key. That is the short way.");
     expect(successWords(14, 7)).toBe("14 keys. The short way has 7.");
     expect(successWords(5, 7)).toBe("5 keys. That is even shorter than our way, which has 7.");
+    expect(successWords(3, 3, true)).toBe("3 keys, without the change you took back. That is the short way.");
   });
 });
 

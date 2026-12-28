@@ -133,3 +133,43 @@ describe("showing the keys for a note", () => {
     expect(without).toBeLessThan(5);
   });
 });
+
+describe("going on after the page was closed", () => {
+  it("has the text, the cursor, the ticks and the keys as they were", () => {
+    const first = new JobRun(job);
+    press(first, "jjdd");
+    press(first, "ggll");
+    const from = JSON.parse(JSON.stringify(first.soFar)) as typeof first.soFar;
+    // jjdd: 4 keys, where jdd would do. ggll: 4 keys that no note has yet.
+    expect(from).toEqual({ text: "te▮a 3 euro\nmilk 2 euro\nrice 4 euro", done: [{ notes: [2], keys: 4, par: 3, rating: "near" }], keys: 4 });
+
+    const run = new JobRun(job, from);
+    expect(run.state.cursor).toEqual(first.state.cursor);
+    expect(run.ticked).toEqual([false, false, true]);
+    expect(run.count).toBe(1);
+    press(run, "f3r5");
+    press(run, "jIoat <Esc>");
+    expect(run.done).toBe(true);
+    // 4 for the first, 4 + 4 for the second, 7 for the third. Ours: 3 + 4 + 7.
+    expect(dearest(run)).toMatchObject({ list: [{ note: 0, keys: 8, par: 4 }], keys: 19, par: 14 });
+    // Nothing is left over for the next time.
+    expect(run.soFar.keys).toBe(0);
+  });
+
+  it("keeps the text from before a word that is half typed", () => {
+    const run = new JobRun(job);
+    press(run, "f3r5");
+    press(run, "jIoa");
+    // Only the j was over.
+    expect(run.soFar).toMatchObject({ text: "tea 5 euro\nmilk▮ 2 euro\nTODO call\nrice 4 euro", keys: 1 });
+  });
+
+  it("does not count a note again that was undone before", () => {
+    const first = new JobRun(job);
+    press(first, "jjddu");
+    const run = new JobRun(job, first.soFar);
+    expect(run.ticked[2]).toBe(false);
+    press(run, "dd");
+    expect([run.ticked[2], run.count, run.parts.length]).toEqual([true, 1, 0]);
+  });
+});

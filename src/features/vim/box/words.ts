@@ -5,9 +5,10 @@ import { unitOfSkill, vimUnit } from "@/content/vim/units";
 import { press } from "@/engine/vim/index";
 import { parseKeys } from "@/engine/vim/keys";
 import { parseMarked } from "@/engine/vim/marked";
-import { startTask, type Missing } from "@/engine/vim/task";
+import { isResting, sameLines, samePlace, startTask, type Missing } from "@/engine/vim/task";
 import type { CommandEvent, Mode, Pos, VimEvent, VimKey, VimState } from "@/engine/vim/types";
 import { capsOf, describeCaps, keyLabel, keyName } from "./caps";
+import { spacesApart, type SpaceGap } from "./compare";
 import type { KeyNote } from "./readKey";
 
 export interface Note {
@@ -113,13 +114,34 @@ function beepNote({ name, operator, arg }: CommandEvent): string | null {
   return null;
 }
 
+const TIMES = ["", "once", "twice", "three times", "four times", "five times", "six times", "seven times", "eight times", "nine times", "ten times"];
+
+/** A number before a key that types: Vim writes the text that often, and does it only at the Esc. */
+function manyTimes({ name, operator, count: n, typed }: CommandEvent, writes: string): string | null {
+  if (operator !== null || n === null || n < 2 || typed === 0 || !"iaIAoO".includes(name)) return null;
+  return `The ${n} before the ${name} ${writes} it ${TIMES[n] ?? `${n} times`}.`;
+}
+
+/** Vim counts lines after an undo ("1 change", "3 fewer lines"). What matters is that something was taken back. */
+function turnedBack({ name, operator, count: n, changed }: CommandEvent, message: string): string | null {
+  if (!changed || operator !== null || (name !== "u" && name !== "<C-r>") || !/^\d+ (?:change|more line|line less|fewer lines)/.test(message)) return null;
+  return `${n === null || n === 1 ? "One change" : `${n} changes`} ${name === "u" ? "taken" : "brought"} back.`;
+}
+
 /** What Vim has to say after a key: a refusal, an error, or news. */
 export function vimNote(state: VimState, events: readonly VimEvent[]): Note | null {
   const last = events.findLast((e): e is CommandEvent => e.type === "command" && !e.replayed);
   if (last?.unknown) return { tone: "error", text: refusal(last) };
+  // Whoever ends a recording with itself has emptied the slot first.
+  if (last?.name === "@" && last.arg !== null && last.arg === state.recording && state.registers[last.arg]?.text !== "")
+    return { tone: "error", text: `You are still recording. Press q first, then @${last.arg}.` };
+  const turned = last && turnedBack(last, state.message);
+  if (turned) return { tone: "info", text: turned };
   const said = plainMessage(state.message);
-  const beep = !said && last?.failed ? beepNote(last) : null;
-  return beep ? { tone: "info", text: beep } : said;
+  if (said || !last) return said;
+  const many = manyTimes(last, "wrote");
+  const text = last.failed ? beepNote(last) : many && `${many} u takes it back.`;
+  return text ? { tone: "info", text } : null;
 }
 
 export const CAME_BACK: Note = { tone: "info", text: "You left Vim. No problem: here is your text again." };
@@ -127,9 +149,9 @@ export const CAME_BACK: Note = { tone: "info", text: "You left Vim. No problem: 
 /** The same in a task that ends by leaving: what was wrong with the way it was done. */
 export function cameBack(task: VimTask, how: "saved" | "unsaved"): Note {
   if (!task.quit) return CAME_BACK;
+  if (task.quit === "unsaved") return { tone: "info", text: "This time, leave without saving. Here is your text again." };
   if (task.quit === how) return { tone: "info", text: "You left before the text was right. Here it is again." };
-  if (task.quit === "saved") return { tone: "info", text: "That did not save the text. Here it is again: save it and leave." };
-  return { tone: "info", text: "This time, leave without saving. Here is your text again." };
+  return { tone: "info", text: "That did not save the text. Here it is again: save it and leave." };
 }
 
 // ------------------------------------------------------------- modes that come later
@@ -190,9 +212,6 @@ function sample(text: string): string {
   return lines.length === 1 ? quote(text) : `${lines.length} lines, from ${quote(lines[0].trim())} to ${quote(lines[lines.length - 1].trim())}`;
 }
 
-const slotName = (name: string) => (name === '"' ? "the plain slot" : `slot ${name}`);
-const capital = (text: string) => text[0].toUpperCase() + text.slice(1);
-
 /** How a task ends, when a text beside the box cannot show it. */
 export function endOf(task: VimTask): string | null {
   if (task.quit === "unsaved") return "At the end Vim is closed and nothing is saved.";
@@ -204,17 +223,113 @@ export function endOf(task: VimTask): string | null {
   if (task.mode?.startsWith("visual")) return "Keep it selected at the end.";
   if (task.mode === "insert") return "Stay in Insert mode at the end.";
   if (task.top !== undefined) return `At the end line ${task.top} is the first line in the box.`;
-  const [slot] = Object.entries(task.registers ?? {});
-  return slot ? `At the end ${slotName(slot[0])} holds ${sample(slot[1])}.` : null;
+  const held = Object.entries(task.registers ?? {}).map(([name, text]) => (name === '"' ? `you have copied ${sample(text)}` : `slot ${name} holds ${sample(text)}`));
+  const last = held.pop();
+  return last ? `At the end ${held.length > 0 ? `${held.join(", ")} and ${last}` : last}.` : null;
 }
 
-/** The one thing to do when the text is right already. `changed`: it was not right from the start. */
-export function whatIsLeft(missing: Missing, task: VimTask, state: VimState, changed: boolean): string | null {
+/** Something that went wrong, with the way out of it. */
+export interface Slip {
+  say: string;
+}
+
+/** The most presses of u that are worth it. */
+const MOST_UNDO = 3;
+
+/**
+ * Letters of the wanted text were pressed in Normal mode. `now` is what they made of `from`, `first` is the first of them, and
+ * `begin` is what begins the text: `i`, or the name of a mode.
+ */
+export function lettersWords(now: VimState, from: VimState, first: VimKey, begin: string): string {
+  const what = /^\d$/.test(first) ? "numbers" : "letters";
+  const why = isResting(now) ? `You are in Normal mode, so ${what} are commands.` : `In Normal mode ${what} are commands.`;
+  let state = now;
+  const back: string[] = [];
+  if (!isResting(now)) {
+    back.push("Esc");
+    state = press(state, "<Esc>").state;
+  }
+  let undone = 0;
+  while (undone < MOST_UNDO && !sameLines(state.lines, from.lines)) {
+    undone++;
+    state = press(state, "u").state;
+  }
+  if (!sameLines(state.lines, from.lines)) return `${why} Press Start again.`;
+  if (undone > 0) back.push(["u", "u twice", `u ${undone} times`][undone - 1]);
+
+  if (begin !== "i") return back.length > 0 ? `${why} Press ${back.join(", then ")}. Then go to ${begin} and type.` : `${why} Go to ${begin} first, then type.`;
+  if (samePlace(state.cursor, from.cursor)) return `${why} Press ${[...back, "i"].join(", then ")}, then type.`;
+  // One thing after the other: what comes next is said when the text is back.
+  return back.length > 0 ? `${why} Press ${back.join(", then ")}.` : `${why} Put the cursor back, press i, then type.`;
+}
+
+/** Where spaces are wrong, once nothing else is. Not in a task that is about spaces from the start. */
+export function spacesLeft(task: VimTask, lines: readonly string[]): readonly SpaceGap[] {
+  const goal = parseMarked(task.goal).lines;
+  const gaps = spacesApart(goal, lines);
+  return gaps?.length && spacesApart(goal, startTask(task).lines) === null ? gaps : [];
+}
+
+/** "1", "1 and 2", "1, 2 and 3" */
+const listed = (numbers: readonly number[]) => (numbers.length > 1 ? `${numbers.slice(0, -1).join(", ")} and ${numbers[numbers.length - 1]}` : `${numbers[0]}`);
+
+/** The first place, with the lines that have the same at the same end. Spaces cannot be seen, so it says where. */
+function spaceWords(gaps: readonly SpaceGap[], lines: readonly string[]): string {
+  const [{ line, col, n, at }] = gaps;
+  const what = n === 1 ? "There is one space too many" : n > 1 ? `There are ${n} spaces too many` : n === -1 ? "A space is missing" : `${-n} spaces are missing`;
+  const on = lines.length > 1 ? ` on line ${line + 1}` : "";
+  if (lines[line].trim() === "") return `${what}${on}.`;
+  if (at === "middle") {
+    const word = /^(?:[\p{L}\p{N}_]+|.)/u.exec([...lines[line]].slice(col).join("").trimStart())?.[0] ?? "";
+    return `${what} before ${quote(word)}${on}.`;
+  }
+  const same = gaps.filter((gap) => gap.at === at && gap.n === n).map((gap) => gap.line + 1);
+  const where = lines.length === 1 ? "the line" : same.length === 1 ? `line ${same[0]}` : same.length <= 3 ? `lines ${listed(same)}` : `${same.length} lines`;
+  return `${what} at the ${at} of ${where}.`;
+}
+
+/** Text in a message under the box, where there is room for two short rows. */
+const SHORT = 24;
+const short = (text: string) => quote([...text].length > SHORT ? `${[...text].slice(0, SHORT - 1).join("").trimEnd()}…` : text);
+
+/** What is wrong with a copied text. What it should be stands above the box. */
+function heldWords(name: string, held: string, wanted: string): string {
+  // A delete goes there too, so it may be a text that the learner did not copy.
+  const has = name === '"' ? "Your copy now has" : `Slot ${name} has`;
+  const n = held.split("\n").length;
+  const lines = wanted.split("\n");
+  if (n > 1 || lines.length > 1) {
+    if (n < lines.length && held.split("\n").every((line) => lines.includes(line))) return `${has} ${n} of the ${lines.length} lines.`;
+    if (n !== lines.length) return `${has} ${count(n, "line")}. It should have ${lines.length}.`;
+    return `${has} ${n} lines, but not the right ones.`;
+  }
+  if (held.trim() === wanted.trim()) return `${has} ${short(held.trim())} ${held.length > wanted.length ? "with a space too many" : "without its space"}.`;
+  if (held.includes(wanted)) return `${has} too much: ${short(held)}.`;
+  return wanted.includes(held) ? `${has} only a part: ${short(held)}.` : `${has} ${short(held)}. That is not the right text.`;
+}
+
+/** The text is right, but this is what Esc still makes of it. Null when it stays as it is. */
+function atEsc(state: VimState): string | null {
+  const { state: after, events } = press(state, "<Esc>");
+  if (sameLines(after.lines, state.lines)) return null;
+  const last = events.findLast((e): e is CommandEvent => e.type === "command" && !e.replayed);
+  return `${(last && manyTimes(last, "writes")) ?? "Esc will change more lines."} Press Esc, then u.`;
+}
+
+/** The one thing to do when the text is right already, or the way out of a slip. `changed`: the text was not right from the start. */
+export function whatIsLeft(missing: Missing | Slip, task: VimTask, state: VimState, changed: boolean): string | null {
+  if (typeof missing === "object") return missing.say;
   const right = changed ? "The text is right. " : "";
+  const spaces = () => {
+    const gaps = isResting(state) ? spacesLeft(task, state.lines) : [];
+    return gaps.length > 0 ? spaceWords(gaps, state.lines) : null;
+  };
   switch (missing) {
+    case "text":
+      return spaces();
     case "mode": {
       const wanted = task.mode ?? "normal";
-      if (wanted === "normal") return changed ? `${right}Press Esc to finish.` : "Press Esc to go back to Normal mode.";
+      if (wanted === "normal") return changed ? (atEsc(state) ?? `${right}Press Esc to finish.`) : "Press Esc to go back to Normal mode.";
       return changed ? `${right}Now ${wanted === "insert" ? "go to Insert mode" : "select the marked part"}.` : null;
     }
     case "recording":
@@ -227,26 +342,28 @@ export function whatIsLeft(missing: Missing, task: VimTask, state: VimState, cha
       const wrong = Object.entries(task.registers ?? {}).find(([name, text]) => (state.registers[name]?.text ?? "") !== text);
       const held = wrong && state.registers[wrong[0]]?.text;
       if (!wrong || !held) return changed ? `${right}Now copy what the task asks for.` : null;
-      const [name, text] = wrong;
-      return name === '"' ? `You copied ${sample(held)}. It should be ${sample(text)}.` : `${capital(slotName(name))} holds ${sample(held)}. It should hold ${sample(text)}.`;
+      return heldWords(wrong[0], held, wrong[1]);
     }
     case "top":
       return `Line ${state.top + 1} is at the top now. It should be line ${task.top}.`;
     case "saved":
       return changed ? `${right}Now save it.` : "Now save it.";
-    case "quit":
+    case "quit": {
       // This is missing from the first key on, so the text has to be looked at too.
-      return changed && task.quit === "saved" && state.lines.join("\n") === parseMarked(task.goal).lines.join("\n") ? `${right}Now save it and leave Vim.` : null;
+      if (!changed || task.quit !== "saved") return null;
+      return sameLines(state.lines, parseMarked(task.goal).lines) ? `${right}Now save it and leave Vim.` : spaces();
+    }
     default:
       return null;
   }
 }
 
-/** How many keys it took, beside the short way. */
-export function successWords(keys: number, short: number): string {
-  if (keys < short) return `${count(keys, "key")}. That is even shorter than our way, which has ${short}.`;
-  if (keys === short) return `${count(keys, "key")}. That is the short way.`;
-  return `${count(keys, "key")}. The short way has ${short}.`;
+/** How many keys it took, beside the short way. `slip`: a change that was taken back is not in the number. */
+export function successWords(keys: number, short: number, slip = false): string {
+  const took = `${count(keys, "key")}${slip ? ", without the change you took back" : ""}.`;
+  if (keys < short) return `${took} That is even shorter than our way, which has ${short}.`;
+  if (keys === short) return `${took} That is the short way.`;
+  return `${took} The short way has ${short}.`;
 }
 
 /** What to say when the learner has left the answer that is shown. */

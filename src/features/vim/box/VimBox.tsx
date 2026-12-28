@@ -1,14 +1,15 @@
 "use client";
 
 import { Lightbulb, RotateCcw, SkipForward } from "lucide-react";
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type RefObject } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import type { VimTask } from "@/content/vim/types";
 import { parseKeys } from "@/engine/vim/keys";
 import { parseMarked } from "@/engine/vim/marked";
-import { keyCost, rate, parOf, startTask } from "@/engine/vim/task";
+import { isSlipLeftOut, keyCost, rate, parOf, startTask } from "@/engine/vim/task";
 import { press } from "@/engine/vim/index";
 import type { VimKey } from "@/engine/vim/types";
 import { Button, Kbd } from "@/ui";
+import { SkillKeys } from "../SkillKeys";
 import { Ticked } from "../Ticked";
 import type { VimBoxProps, VimTry } from "../types";
 import { BackToText } from "./BackToText";
@@ -16,18 +17,22 @@ import { Goal, type GoalHandle } from "./Goal";
 import { Guide, type Place } from "./guide";
 import { KeyHelp } from "./KeyHelp";
 import { isBusyElsewhere, nothingHasFocus, Screen, type ScreenHandle } from "./Screen";
+import { smallFor } from "./small";
 import { TouchKeys, useTouch } from "./TouchKeys";
 import { Trial } from "./trial";
 import { VimKeys } from "./VimKeys";
 import { VimPlayer } from "./VimPlayer";
 import { VimStill } from "./VimStill";
-import { asideWords, cameBack, endOf, isTyping, metModes, restOfKeys, successWords, unmetNote, vimNote, Voice, whatIsLeft, type Note } from "./words";
+import { asideWords, cameBack, endOf, isTyping, metModes, restOfKeys, spacesLeft, successWords, unmetNote, vimNote, Voice, whatIsLeft, type Note } from "./words";
 
 /** A key that is still going down when the goal is reached must not press a button. */
 const GUARD_MS = 500;
 const ONLY_HERE = "It works here, but not yet on the second text.";
 /** The most lines the box keeps room for before the text needs them. */
 const MOST_ROWS = 20;
+
+/** How far these keys scroll once a task is done, in heights of the window. */
+const SCROLLS: Readonly<Record<string, number>> = { ArrowDown: 0.1, ArrowUp: -0.1, PageDown: 0.85, PageUp: -0.85, " ": 0.85 };
 
 /** Runs once the text is on the screen: help may come a moment later than the key. */
 function afterPaint(run: () => void): () => void {
@@ -51,6 +56,8 @@ interface Done {
   result: VimTry;
   /** Not longer than a good answer. */
   atPar: boolean;
+  /** Shorter than our own answer. */
+  shorter: boolean;
   /** How often the short way was asked for. Above 0 it stands in the place of the box. */
   plays: number;
 }
@@ -70,7 +77,7 @@ export function VimBox(props: VimBoxProps) {
   return <TaskBox key={`${idOf(props.task)} ${props.hint}`} {...props} />;
 }
 
-function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", onTry, onNext }: VimBoxProps) {
+function TaskBox({ task, hint, check = false, autoFocus, met, advice, aim, nextLabel = "Next", onTry, onNext }: VimBoxProps) {
   const root = useRef<HTMLElement>(null);
   const screen = useRef<ScreenHandle>(null);
   const goalView = useRef<GoalHandle>(null);
@@ -90,17 +97,20 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
   const [asked, setAsked] = useState<Aim | null>(null);
   /** Up to which key of the answer the keys are shown. */
   const [shown, setShown] = useState(hint === "guided" ? Infinity : 0);
-  const [place, setPlace] = useState<Place & { key: VimKey | null }>({ at: 0, aside: null, key: null });
+  const [place, setPlace] = useState<Place & { key: VimKey | null; told?: boolean }>({ at: 0, aside: null, key: null });
 
   const about = useMemo(() => {
     const start = startTask(task);
     const goal = parseMarked(task.goal);
     const sameText = goal.lines.join("\n") === start.lines.join("\n");
     const lines = Math.max(start.lines.length, goal.lines.length);
+    const showsGoal = task.quit !== "unsaved" && (!sameText || goal.anchor !== null);
+    const place = showsGoal ? "half" : "alone";
     return {
       goal,
       /** The start does not show the goal, so it stands beside the box. */
-      showsGoal: task.quit !== "unsaved" && (!sameText || goal.anchor !== null),
+      showsGoal,
+      small: smallFor(start.lines, place) ?? smallFor(goal.lines, place),
       title: sameText ? "Select this" : "Make it look like this",
       rows: Math.min(MOST_ROWS, Math.max(3, lines + 1)),
       end: endOf(task),
@@ -117,7 +127,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
     const { goal } = about;
     const right = state.lines.length === goal.lines.length && state.lines.every((line, i) => line === goal.lines[i]);
     const target = goal.marked && !goal.anchor && right ? goal.cursor : null;
-    screen.current?.show(state, { target, note: note ?? null, done: note?.tone === "done" });
+    screen.current?.show(state, { target, spaces: spacesLeft(task, state.lines), note: note ?? null, done: note?.tone === "done" });
     goalView.current?.show(state);
     root.current!.dataset.typing = String(isTyping(state.mode));
   };
@@ -145,13 +155,14 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
     const cost = keyCost(task, result.keys);
     const total = cost.command + cost.typed;
     const short = keyCost(task, about.keys);
-    const words = successWords(total, short.command + short.typed);
+    // Whoever was shown every key has nothing to count.
+    const words = hint === "guided" ? "That is it." : successWords(total, short.command + short.typed, isSlipLeftOut(task, result.keys));
     forget(later);
     screen.current?.freeze(true);
     draw(result.proved ? { tone: "done", text: words } : { tone: "next", text: ONLY_HERE });
     screen.current?.say(result.proved ? `Done. ${words} Press Enter to go on.` : `${ONLY_HERE} ${task.proof?.say} Press Enter to try again.`);
     onTry(result);
-    setDone({ at, result, atPar: rate(cost, parOf(task)) === "par", plays: 0 });
+    setDone({ at, result, atPar: rate(cost, parOf(task)) === "par", shorter: total < short.command + short.typed, plays: 0 });
   };
 
   const onKey = (key: VimKey, at: number) => {
@@ -181,22 +192,26 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
       later.current ??= afterPaint(() => {
         later.current = null;
         const { state, events, keys } = trial.current!;
-        setPlace({ ...guide.current!.find(state, events), key: keys.at(-1) ?? null });
+        setPlace({ ...guide.current!.find(state, events), key: keys.at(-1) ?? null, told: isTold() });
       });
     }
   };
+
+  /** The box says already what this wrong turn was, and how to go back. */
+  const isTold = () => trial.current!.slip !== null || unmetNote(trial.current!.state, known) !== null;
 
   const showKeys = (all: boolean) => {
     const t = trial.current!;
     seenKeys.current = true;
     guide.current ??= new Guide(task);
     const now = guide.current.locate(t.state, t.events);
-    setPlace({ ...now, key: null });
+    const told = isTold();
+    setPlace({ ...now, key: null, told });
     setShown(all ? Infinity : now.at + 1);
     screen.current?.focus();
     const { keys, from } = about;
     const spoken = all ? `The keys: ${restOfKeys(keys, now.at, from)}.` : `The next key: ${restOfKeys(keys.slice(0, now.at + 1), now.at, from)}.`;
-    screen.current?.say(now.aside ? `${asideWords(null, now.aside.n, now.aside.back)} ${spoken}` : spoken);
+    screen.current?.say(now.aside && !told ? `${asideWords(null, now.aside.n, now.aside.back)} ${spoken}` : spoken);
   };
   // With the keys shown from the start, the answer is followed from the start.
   useEffect(() => {
@@ -217,6 +232,11 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
   };
   const again = () => {
     const { started, restarts } = trial.current!;
+    if (done?.result.proved) {
+      // A new go after the end is done alone.
+      seenKeys.current = false;
+      setShown(hint === "guided" ? Infinity : 0);
+    }
     // With no key pressed yet, it is still the same try.
     begin(started ? restarts + 1 : restarts);
   };
@@ -240,7 +260,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
   /** The command to do it once more with. Asked for once only. */
   const wanted = done !== null && !failedProof && !asked && aim ? aim : null;
   const forward = failedProof ? again : wanted ? useAim : onNext;
-  const aimWords = wanted && `That works. This task is about ${wanted.keys}: ${wanted.name}. Do it once more, now with ${wanted.keys}.`;
+  const aimWords = wanted && `That works. This task is about ${wanted.keys}: ${wanted.name}. Do it once more, now that way.`;
   useEffect(() => {
     if (aimWords) screen.current?.say(`${aimWords} Press Enter to begin.`);
   }, [aimWords]);
@@ -248,6 +268,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
   // Hiding the box takes the focus away from it, so it goes to the button that leads on.
   const plays = done?.plays ?? 0;
   const playing = plays > 0;
+  const shorter = done?.shorter ?? false;
   useEffect(() => {
     if (playing) primary.current?.focus({ preventScroll: true });
   }, [playing]);
@@ -262,11 +283,16 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
     if (e.key === "Tab" && !early) return;
 
     const onControl = here && !inText;
+    if (!early && inText && e.ctrlKey && !/^[a-z[\]\\]$/i.test(e.key)) return;
     const action = e.ctrlKey || e.altKey || e.shiftKey ? null : e.key === "Enter" && !onControl ? forward : e.key === "1" ? (wanted ? useAim : again) : e.key === "2" ? playShortWay : null;
     if (!early && !inText && !action && !e.repeat) return;
     e.preventDefault();
     e.stopPropagation();
-    if (!early && !e.repeat) action?.();
+    if (early) return;
+    // The text takes no more keys, and the browser would still not scroll while it has the focus.
+    const by = action || !inText ? 0 : (SCROLLS[e.key] ?? 0);
+    if (by !== 0) window.scrollBy({ top: Math.round(by * window.innerHeight), behavior: "instant" });
+    if (!e.repeat) action?.();
   });
   const isDone = done !== null;
   useEffect(() => {
@@ -284,7 +310,38 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
   const paired = about.showsGoal;
   /** On a phone its own keyboard covers what stands under the text. */
   const touch = useTouch();
-  const keyHelp = !done && shown > 0 && <KeyHelp keys={about.keys} from={about.from} place={place} shown={shown} />;
+  const guided = hint === "guided" && !touch;
+  const keyHelp = (between?: ReactNode) =>
+    !done && shown > 0 && (
+      <KeyHelp keys={about.keys} from={about.from} place={place} shown={shown}>
+        {between}
+      </KeyHelp>
+    );
+  const buttons = (
+    // Next comes up in the place of what stands right under the box.
+    <div data-see={guided ? undefined : ""} className="flex min-h-10 w-full flex-wrap items-center gap-x-2 gap-y-3">
+      <BackToText className="mr-2 basis-full @xl:basis-52" focused={focused} onBack={() => screen.current?.focus()} />
+      {hint !== "guided" && (
+        <>
+          {shown < Infinity && (
+            <Button onClick={() => showKeys(false)}>
+              <Lightbulb aria-hidden className="size-4" />
+              <WithCost cost={hint === "unaided" && shown === 0 ? "This counts as help" : null}>{shown === 0 ? "Show me the keys" : "Show the next key"}</WithCost>
+            </Button>
+          )}
+          {shown > 0 && shown < Infinity && <Button onClick={() => showKeys(true)}>Show all the keys</Button>}
+        </>
+      )}
+      <Button variant="ghost" onClick={again}>
+        <RotateCcw aria-hidden className="size-4" />
+        <WithCost cost={check ? "This counts as a miss" : null}>Start again</WithCost>
+      </Button>
+      <Button variant="ghost" className="@xl:ml-auto" onClick={skip}>
+        <SkipForward aria-hidden className="size-4" />
+        Skip this one
+      </Button>
+    </div>
+  );
   return (
     <section ref={root} aria-label="Practice box" className={`group/box @container mx-auto flex w-full flex-col gap-5 ${paired ? "" : "max-w-3xl"}`}>
       <div>
@@ -292,12 +349,12 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
         {about.end && <p className="mt-1 text-sub">{about.end}</p>}
         {asked && !done && (
           <p className="mt-1 text-main">
-            <Ticked text={`This time with \`${asked.keys}\`: ${asked.name}.`} />
+            This time with <SkillKeys keys={asked.keys} />: {asked.name}.
           </p>
         )}
       </div>
 
-      {touch && keyHelp}
+      {touch && keyHelp()}
 
       <div hidden={playing} className={playing ? "" : `grid grid-cols-1 items-start gap-5 ${paired ? "@4xl:grid-cols-2" : ""}`}>
         <div className={paired ? "@4xl:mt-7" : ""}>
@@ -305,6 +362,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
             ref={screen}
             label={`${task.say}${about.end ? ` ${about.end}` : ""}${hint === "guided" ? ` Press ${restOfKeys(about.keys, 0, about.from)}.` : ""} Practice box.`}
             rows={about.rows}
+            small={about.small}
             autoFocus={autoFocus}
             onKey={onKey}
             onFocus={setFocused}
@@ -324,7 +382,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
         {paired && (
           // Once the text is right, a narrow screen has better use for the place.
           <div className={done ? "hidden @4xl:block" : ""}>
-            <Goal ref={goalView} task={task} title={about.title} rows={about.rows} />
+            <Goal ref={goalView} task={task} title={about.title} rows={about.rows} small={about.small !== undefined} />
           </div>
         )}
       </div>
@@ -348,7 +406,7 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
               </Button>
             )}
             <Button onClick={playShortWay}>
-              Show the short way
+              {shorter ? "Show our way" : "Show the short way"}
               <Kbd>2</Kbd>
             </Button>
             {(failedProof || wanted) && (
@@ -360,36 +418,23 @@ function TaskBox({ task, hint, autoFocus, met, advice, aim, nextLabel = "Next", 
           {failedProof ? <Proof task={task} keys={done.result.keys} /> : !playing && <Outcome task={task} done={done} advice={advice ?? null} wanted={wanted} leftOut={asked && aim ? asked : null} />}
         </div>
       ) : (
+        // Shown from the start, the keys come first. Asked for, they come under the buttons, which stay where the hand is.
         <div className="flex flex-col gap-5">
-          <div className="flex min-h-10 flex-wrap items-center gap-x-2 gap-y-3">
-            <BackToText className="mr-2 basis-full @xl:basis-52" focused={focused} onBack={() => screen.current?.focus()} />
-            {hint !== "guided" && (
-              <>
-                {shown < Infinity && (
-                  <Button onClick={() => showKeys(false)}>
-                    <Lightbulb aria-hidden className="size-4" />
-                    <span className="flex flex-col items-start leading-tight">
-                      {shown === 0 ? "Show me the keys" : "Show the next key"}
-                      {hint === "unaided" && shown === 0 && <span className="text-xs font-normal text-sub">This counts as help</span>}
-                    </span>
-                  </Button>
-                )}
-                {shown > 0 && shown < Infinity && <Button onClick={() => showKeys(true)}>Show all the keys</Button>}
-              </>
-            )}
-            <Button variant="ghost" onClick={again}>
-              <RotateCcw aria-hidden className="size-4" />
-              Start again
-            </Button>
-            <Button variant="ghost" className="@xl:ml-auto" onClick={skip}>
-              <SkipForward aria-hidden className="size-4" />
-              Skip this one
-            </Button>
-          </div>
-          {!touch && keyHelp}
+          {!guided && buttons}
+          {!touch && keyHelp(guided && buttons)}
         </div>
       )}
     </section>
+  );
+}
+
+/** What a button says, and under it what pressing it costs. */
+function WithCost({ cost, children }: { cost: string | null; children: ReactNode }) {
+  return (
+    <span className="flex flex-col items-start leading-tight">
+      {children}
+      {cost && <span className="text-xs font-normal text-sub">{cost}</span>}
+    </span>
   );
 }
 
@@ -399,12 +444,13 @@ function Outcome({ task, done, advice, wanted, leftOut }: { task: VimTask; done:
     <div className="flex min-h-24 flex-col gap-3 text-text">
       {wanted && (
         <p className="max-w-2xl">
-          <Ticked text={`That works. This task is about \`${wanted.keys}\`: ${wanted.name}. Do it once more, now with \`${wanted.keys}\`.`} />
+          That works. This task is about <SkillKeys keys={wanted.keys} />: {wanted.name}. Do it once more, now that way.
         </p>
       )}
       {leftOut && (
         <p className="max-w-2xl">
-          <Ticked text={`That works too. Press \`2\` to see it with \`${leftOut.keys}\`.`} />
+          <Ticked text="That works too. Press `2` to see it with " />
+          <SkillKeys keys={leftOut.keys} />.
         </p>
       )}
       {advice && (

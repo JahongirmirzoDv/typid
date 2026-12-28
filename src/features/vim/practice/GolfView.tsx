@@ -58,7 +58,7 @@ function Holes({ holes, bests, left, onOpen }: { holes: readonly VimTask[]; best
       <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {holes.map((task, i) => {
           const best = bests[task.id!];
-          const par = keysOfPar(task);
+          const ours = keysOfPar(task);
           return (
             <li key={task.id} ref={i === left ? back : undefined} tabIndex={i === left ? -1 : undefined} className="rounded-theme">
               <button
@@ -73,7 +73,7 @@ function Holes({ holes, bests, left, onOpen }: { holes: readonly VimTask[]; best
                 <span className="line-clamp-3 flex-1 text-text">{task.say}</span>
                 <span className="flex flex-wrap items-center justify-between gap-2 text-sm text-sub">
                   <span>{best ? `Your best: ${keysText(best.keys)}` : "Not done yet"}</span>
-                  {best && best.keys <= par && <span className="text-success">{best.keys < par ? "Shorter than ours" : "As short as ours"}</span>}
+                  {best && best.keys <= ours && <span className="text-success">{best.keys < ours ? "Shorter than ours" : "As short as ours"}</span>}
                 </span>
               </button>
             </li>
@@ -100,7 +100,6 @@ function Hole({ number, task, best: known, notes, met, last, onAll, onNext }: {
   const [best, setBest] = useState(known);
   const [news, setNews] = useState("");
   const [outcome, setOutcome] = useState<Outcome | null>(null);
-  const par = keysOfPar(task);
 
   const count = (keys: number, ms: number) => {
     recorder.keep(
@@ -125,7 +124,7 @@ function Hole({ number, task, best: known, notes, met, last, onAll, onNext }: {
               <>
                 <span aria-hidden> · </span>
                 <span className="text-text">Your best: {best}</span>
-                <span aria-hidden> · </span>Our way: {par}
+                <span aria-hidden> · </span>Our way: {keysOfPar(task)}
               </>
             )}
           </p>
@@ -145,7 +144,7 @@ function Hole({ number, task, best: known, notes, met, last, onAll, onNext }: {
           if (!t.reached) return;
           // With our answer on the screen it is only a best once it had been found alone.
           if (!t.helped || best !== null) count(keysUsed(task, t.keys), t.ms);
-          else setNews("You had our keys on the screen, so this one does not count. Now try it alone.");
+          else setNews("You had our keys on the screen, so this one does not count. Now do it again without them.");
         }}
         onDone={(o) => {
           recorder.put(0, o);

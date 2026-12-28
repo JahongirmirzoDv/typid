@@ -5,7 +5,7 @@ you remember, and then gives practice for all of it: a course of 81 units, recal
 blank keyboard, a daily session with timed reviews, a typing test, practice modes, games and
 statistics.
 
-There is a second course at `/vim/`: Vim from zero, in 89 units with 135 commands. Every command is
+There is a second course at `/vim/`: Vim from zero, in 90 units with 135 commands. Every command is
 practised in a box that behaves as Vim 9.1 does, comes back for review on its own days, and can be
 looked up, tried and printed as a cheat sheet. It is kept apart from the typing course, which never
 counts it. `docs/VIM.md` is its specification.

@@ -4,7 +4,7 @@ import { skillsUsed } from "@/content/vim/match";
 import { EXTRA_WORDS, IN_ORDER, LISTS, NEW_TAILS, QUOTED, BRACKETED, REPEATED, SAME_STARTS, SCENES, STARTS, TWO_GAPS, WORDS } from "@/content/vim/scenes";
 import type { VimTask } from "@/content/vim/types";
 import type { Rng } from "@/engine/rng";
-import { findHabits } from "../coach";
+import { betterWay, findHabits } from "../coach";
 import type { SlowItem } from "../generate.types";
 import { createVim, formatKeys, parseKeys, type Pos, type VimKey } from "../index";
 import { shortestEdit, shortestMove } from "../solver";
@@ -28,6 +28,8 @@ const typed = (text: string): string => formatKeys([...text] as VimKey[]);
 const keysOf = (keys: readonly VimKey[] | null): string[] => (keys ? [formatKeys(keys)] : []);
 /** A line of a bank with its place, alone or under another one. */
 const pickCut = (rng: Rng, bank: readonly string[]) => cut(rng.pick(bank));
+/** The two gaps of a line of TWO_GAPS. */
+const gapsOf = (line: string) => line.split(/(?<=»[^«]*)(?=«)/).map(cut);
 const listOf = (rng: Rng, size: number) => rng.shuffle(rng.pick(LISTS.filter((l) => l.length >= size))).slice(0, size);
 const wordAt = (lines: readonly string[], { line, col }: Pos): string => /^\w+/.exec(lines[line].slice(col))![0];
 const once = (lines: readonly string[], word: string): boolean => (lines.join("\n").match(new RegExp(`\\b${word}\\b`, "g")) ?? []).length === 1;
@@ -71,7 +73,7 @@ const MAKERS: Readonly<Record<string, (rng: Rng, met: Met) => Slow | null>> = {
     return { say: `Go ${steps.join(" and ")}.`, lines, cursor: from, goal: to, slow: "<Down>".repeat(down) + "<Right>".repeat(right), best: ["j".repeat(down) + "l".repeat(right)] };
   },
   "arrows-typing": (rng) => {
-    const [first, second] = rng.pick(TWO_GAPS).split(/(?<=»[^«]*)(?=«)/).map(cut);
+    const [first, second] = gapsOf(rng.pick(TWO_GAPS));
     const old = oldLine(first);
     return {
       say: `Write "${first.new.trim()}" in front of "${first.after}", and "${second.new.trim()}" at the end.`,
@@ -113,6 +115,12 @@ const MAKERS: Readonly<Record<string, (rng: Rng, met: Met) => Slow | null>> = {
     };
   },
   "end-then-append": (rng) => {
+    // Two signs make only two different requests, so more often a word is missing there.
+    if (rng.next() < 0.7) {
+      const [first, last] = gapsOf(rng.pick(TWO_GAPS));
+      const lines = [newLine(first)];
+      return { say: `Write a space and "${last.new.trim()}" at the end of the line.`, lines, cursor: rng.pick(wordStarts(lines)), goal: [lines[0] + last.new], slow: `$a${typed(last.new)}<Esc>`, best: [`A${typed(last.new)}<Esc>`] };
+    }
     const right = newLine(pickCut(rng, WORDS.filter((l) => /[.;]$/.test(l))));
     const lines = [right.slice(0, -1)];
     const cursor = rng.pick(wordStarts(lines));
@@ -271,7 +279,8 @@ function asItem(habit: string, { say, lines, cursor, before, goal, slow: ways, b
   const better = vimHabit(habit)!.skills.find((id) => used.includes(id));
   const skills = unique([...(better ? [better] : []), ...used.filter((id) => id !== "esc" || habit === "arrows-typing")]);
   if (skills.length === 0) return null;
-  const task: VimTask = { id: `slow-${habit}-${shortHash(`${start}\n${goalText}`)}`, ...bare, best: good, skills, why: vimHabit(habit)!.say };
+  const why = betterWay(habit, new Set(used), met);
+  const task: VimTask = { id: `slow-${habit}-${shortHash(`${start}\n${goalText}`)}`, ...bare, best: good, skills, ...(why && { why }) };
   return { habit, task, slow };
 
   function shows(id: string, keys: readonly VimKey[]): boolean {

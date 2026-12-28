@@ -38,6 +38,16 @@ describe("the outline of the Vim course", () => {
     expect(skillsUpTo("nothing")).toEqual([]);
   });
 
+  it("lets a learner add, delete and move a line before the first stage ends", () => {
+    const start = vimUnitsOfStage("start").map((u) => u.id);
+    expect(start.slice(start.indexOf("vim-rescue"))).toEqual(["vim-rescue", "vim-lines", "vim-save-quit", "vim-start-check"]);
+    expect(VIM_UNITS.find((u) => u.id === "vim-lines")!.teaches).toEqual(["open-below", "delete-line", "paste"]);
+    // The older units go on from there.
+    expect(VIM_UNITS.find((u) => u.id === "vim-open-lines")!.teaches).toEqual(["open-above"]);
+    expect(VIM_UNITS.find((u) => u.id === "vim-delete-lines")!.teaches).toEqual(["count-operator", "delete-lines-move"]);
+    expect(VIM_UNITS.find((u) => u.id === "vim-copy")!.teaches).toEqual(["copy-line", "copy-move", "paste-before"]);
+  });
+
   it("has lights that a learner can reach", () => {
     expect(lightsOf(vimSkill("dot")!)).toEqual(["know", "do", "choose"]);
     expect(lightsOf(vimSkill("undo")!)).toEqual(["know", "do"]);

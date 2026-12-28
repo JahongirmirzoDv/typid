@@ -57,6 +57,16 @@ describe("searchCommands", () => {
     ["increment a number", "count-up"],
     ["bookmark", "marks"],
     ["brackets", "inner-parens"],
+    ["go to line 12", "go-to-line"],
+    ["swap two lines", "paste"],
+    ["swap 2 lines", "paste"],
+    ["replace a line", "change-line"],
+    ["swap two words", "visual-paste"],
+    ["delete two words", "count-operator"],
+    ["exit insert mode", "esc"],
+    ["uppercase word", "case-operator"],
+    ["how do I get out of vim", "save-quit"],
+    ["I am stuck", "cancel"],
   ])("“%s” finds %s first", (query, id) => {
     expect(first(query)).toBe(id);
   });
@@ -66,9 +76,38 @@ describe("searchCommands", () => {
     expect(find("sear")).toContain("search");
   });
 
-  it("finds nothing for what the course does not have", () => {
+  it("takes any number for the one in the list", () => {
+    for (const query of ["3dd", "5dd", "d3w", "d12w"]) expect(first(query), query).toBe("count-operator");
+    expect(first("12G")).toBe("go-to-line");
+    for (const query of ["delete 3 lines", "delete seven lines"]) expect(first(query), query).toBe("count-operator");
+    // A number alone is no request, and the number of a slot is a name.
+    expect(find("0")).not.toContain("paste");
+    expect(find("5@a")).toEqual(["play-count"]);
+    expect(find('"1p')).not.toContain("yank-register");
+  });
+
+  it("takes a closing bracket like the opening one", () => {
+    for (const [closing, opening] of [["ci)", "ci("], ["di]", "di["], ["ya}", "ya{"], ["ci>", "ci<"]]) {
+      expect(find(closing).length, closing).toBeGreaterThan(0);
+      expect(find(closing), closing).toEqual(find(opening));
+    }
+    for (const query of ["i(", "i)", "a)", 'i"']) expect(find(query).length, query).toBeGreaterThan(0);
+    // Alone it is a key of its own.
+    expect(first("}")).toBe("paragraph-move");
+  });
+
+  it("knows the other ways to save and leave", () => {
+    for (const query of [":x", "ZZ", "ZQ"]) expect(first(query), query).toBe("save-quit");
+  });
+
+  it("does not take a mark for a way out", () => {
+    expect(find("how to quit")).not.toContain("marks");
+    expect(first("leave")).toBe("save-quit");
+  });
+
+  it("leaves out a word that no command has, and finds nothing when none is left", () => {
+    expect(find("delete xylophone")).toEqual(find("delete"));
     expect(find("xylophone")).toEqual([]);
-    expect(find("delete xylophone")).toEqual([]);
   });
 
   it("finds every command by its own name first or nearly first", () => {

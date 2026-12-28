@@ -41,6 +41,15 @@ describe("TextSurface", () => {
     expect(cursor(host)).toBe("t");
   });
 
+  it("draws the dot for a space too many, and takes it away again", () => {
+    const { host, surface } = make();
+    surface.draw(at(0, 0, { lines: ["one", "two "] }));
+    expect(surface.draw(at(0, 0, { lines: ["one", "two "], spaces: [{ line: 1, col: 3, n: 1, at: "end" }] }))).toBe(1);
+    expect(texts(host)).toEqual(["one", "two·"]);
+    surface.draw(at(0, 0, { lines: ["one", "two "] }));
+    expect(texts(host)).toEqual(["one", "two "]);
+  });
+
   it("drops lines that are gone and adds new ones", () => {
     const { host, surface } = make();
     surface.draw(at(0, 0));

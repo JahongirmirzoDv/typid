@@ -37,7 +37,21 @@ it("only brings the learner to a text that was not in sight", () => {
   open(780, 868);
   page.press("x");
   expect(document.activeElement).toBe(page.field);
-  expect(page.lines[0]).toBe("Paint the door green.");
+  expect(page.lines[0]).toBe("Paint the door yellow.");
+});
+
+it("says what to do after a wrong turn, and keeps the keys readable", () => {
+  open(600, 688);
+  const caps = () => [...page.host.querySelectorAll<HTMLElement>("kbd[data-turn]")].map((el) => el.dataset.turn);
+  page.type("ciw");
+  expect(caps()).toEqual(["done", "done", "done", "next", "later"]);
+  page.type("<CR>blue<Esc>");
+  expect(page.text).toContain("Not quite. Press Start again.");
+  expect(caps()).toEqual(["plain", "plain", "plain", "plain", "plain"]);
+  page.click("Start again");
+  expect(page.text).not.toContain("Not quite");
+  page.type("ciwblue<Esc>j.j.");
+  expect(page.text).toContain("Three changes, and you typed the word once.");
 });
 
 it("does not take the Enter that leads to the box for one in it", () => {

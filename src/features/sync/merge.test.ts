@@ -414,8 +414,16 @@ describe("mergeTables: notes about Vim", () => {
     expect(both(placed([], NOON - 9), placed(["start", "move"], NOON + 9), placed(["start"], NOON))).toEqual(placed(["start", "move"], NOON + 9));
   });
 
-  it("keeps the first try of every day", () => {
-    const tried = (keys: number, at: number) => ({ keys, at, reached: true });
+  it("keeps a job that was done alone before one that was done with help, whichever came later", () => {
+    const done = (keys: number, at: number, help = {}) => kv("vim.best.job-soup", { keys, ms: 9000, at, ...help }, at);
+    const helped = { helped: true };
+    expect(both(null, done(90, NOON), done(60, NOON + 9, helped))).toEqual(done(90, NOON));
+    expect(both(done(70, NOON - 9, helped), done(60, NOON + 9, helped), done(90, NOON))).toEqual(done(90, NOON));
+    expect(both("none", done(70, NOON, helped), done(60, NOON + 9, helped))).toEqual(done(60, NOON + 9, helped));
+  });
+
+  it("keeps the first finish of every Edit of the day, with help or without", () => {
+    const tried = (keys: number, at: number) => ({ keys, at, helped: keys > 10 });
     const mine = kv("vim.daily", { "2026-12-27": tried(9, NOON - 100), "2026-12-28": tried(5, NOON + 50) }, NOON + 50);
     const theirs = kv("vim.daily", { "2026-12-26": tried(7, NOON - 200), "2026-12-28": tried(11, NOON + 9) }, NOON + 9);
     expect(both(null, mine, theirs)).toEqual(

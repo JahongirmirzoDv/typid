@@ -45,6 +45,10 @@ describe("the twelve tasks", () => {
     expect(vimUnitsOfStage(stages[0]).flatMap((u) => u.teaches)).toContain(task.skills[0]);
   });
 
+  it("ask at the start for a word and for a whole line, so that nobody who knows one of them skips the other", () => {
+    expect(answerOf(tried(PLACEMENT[0].task, PLACEMENT[0].task.best)).used).toEqual(expect.arrayContaining(["change-word", "delete-line"]));
+  });
+
   it("say the goal and never a key", () => {
     for (const { task } of PLACEMENT) {
       expect(task.say).toMatch(/[.!]$/);
@@ -55,7 +59,7 @@ describe("the twelve tasks", () => {
 
   // The long ways that somebody would take who has not met the stage yet.
   it.each([
-    ["start", "hhhhxxxxxxxxilovely<Esc>"],
+    ["start", "hhhhxxxxxxxxilovely<Esc>jdd"],
     ["move", "jjjjjjjjjlllllllllllllllllllllx"],
     ["type", "0iMy <Esc>$a.<Esc>0iPets<CR><Esc>"],
     ["grammar", "xxxxxxxjddddxxxxxxx"],
@@ -103,11 +107,11 @@ describe("placementOf", () => {
   });
 
   it("opens at the first stage that was not shown, and marks all commands before it", () => {
-    // start, move and type were shown, grammar was not: 7 + 8 + 5 = 20 units come before it.
+    // start, move and type were shown, grammar was not: 8 + 8 + 5 = 21 units come before it.
     const place = placementOf([yes, yes, yes, no, no]);
     expect(place.stages).toEqual(["start", "move", "type"]);
     expect(place.unit.id).toBe("vim-delete-move");
-    expect(place.unit.number).toBe(21);
+    expect(place.unit.number).toBe(22);
     expect(place.met).toEqual(["start", "move", "type"].flatMap((id) => vimUnitsOfStage(id as never).flatMap((u) => u.teaches)));
   });
 

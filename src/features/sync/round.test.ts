@@ -702,7 +702,7 @@ class VimDevice extends Device {
     this.change<VimBest>(`vim.best.${id}`, at, (old) => (old ? betterVimBest(old, now) : now));
   }
   daily(day: string, keys: number, at: number) {
-    this.change<VimDaily>("vim.daily", at, (old) => ({ [day]: { at, keys, reached: true }, ...old }));
+    this.change<VimDaily>("vim.daily", at, (old) => ({ [day]: { at, keys, helped: false }, ...old }));
   }
 }
 
@@ -770,7 +770,7 @@ describe("notes about Vim on several devices", () => {
     for (const d of [a, b]) {
       expect(d.skill("till")).toMatchObject({ introduced: at(1), used: 3 });
       expect(d.note("vim.habit.steps-down")).toEqual({ id: "steps-down", n: 2, fixed: 0, last: at(2) });
-      expect(d.note("vim.daily")).toEqual({ "2026-12-27": { at: at(1), keys: 6, reached: true } });
+      expect(d.note("vim.daily")).toEqual({ "2026-12-27": { at: at(1), keys: 6, helped: false } });
       expect(d.note("vim.best.golf-swap")).toEqual({ keys: 8, ms: 1000, at: at(1) });
     }
   });

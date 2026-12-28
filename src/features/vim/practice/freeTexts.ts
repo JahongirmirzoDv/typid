@@ -1,5 +1,6 @@
 /** Texts to start from in the Free box, and how a learner's own text gets into it. Pure. */
-import { ANCHOR_MARK, CURSOR_MARK } from "@/engine/vim/marked";
+import { ANCHOR_MARK, CURSOR_MARK, formatMarked } from "@/engine/vim/marked";
+import type { VimState } from "@/engine/vim/types";
 import type { MarkedText } from "@/content/vim/types";
 
 export interface FreeText {
@@ -78,10 +79,37 @@ Joon-ho   Busan      22`,
 export const OWN_LINES = 400;
 export const OWN_CHARS = 20_000;
 
-/** The learner's own text for the box. `cut`: it was too long, and only its beginning is there. */
-export function ownText(raw: string): { text: MarkedText; cut: boolean } | null {
-  const clean = raw.replace(/\r\n?/g, "\n").replaceAll(CURSOR_MARK, "").replaceAll(ANCHOR_MARK, "").replace(/\n+$/, "");
+export interface OwnText {
+  text: MarkedText;
+  /** What to say when it was too long and only a part of it is here. */
+  cut: string | null;
+}
+
+const unmarked = (text: string) => text.replaceAll(CURSOR_MARK, "").replaceAll(ANCHOR_MARK, "");
+
+/** The learner's own text for the box, or null when there is none. */
+export function ownText(raw: string): OwnText | null {
+  const clean = unmarked(raw.replace(/\r\n?/g, "\n")).replace(/\n+$/, "");
   if (clean.trim() === "") return null;
-  const short = [...clean].slice(0, OWN_CHARS).join("").split("\n").slice(0, OWN_LINES).join("\n");
-  return { text: CURSOR_MARK + short, cut: short.length < clean.length };
+  const text = shorten(clean.split("\n").slice(0, OWN_LINES).join("\n"));
+  const lines = text.split("\n").length;
+  const part = clean.slice(text.length).startsWith("\n") && lines > 1 ? `first ${lines} lines are` : "beginning is";
+  return { text: CURSOR_MARK + text, cut: text === clean ? null : `Your text is long, so only its ${part} here.` };
+}
+
+/** Cuts at the end of a line. Where that would leave less than half of the room filled, behind a word. */
+function shorten(text: string): string {
+  const chars = [...text];
+  if (chars.length <= OWN_CHARS) return text;
+  // One more, because a line that just fits is a whole one.
+  const room = chars.slice(0, OWN_CHARS + 1).join("");
+  const end = [room.lastIndexOf("\n"), room.search(/\s\S*$/)].find((at) => at > OWN_CHARS / 2);
+  return end === undefined ? chars.slice(0, OWN_CHARS).join("") : room.slice(0, end);
+}
+
+/** A text as the learner has left it, to begin with again. */
+export function leftText({ lines, cursor }: Pick<VimState, "lines" | "cursor">): MarkedText {
+  // A mark can only have been pasted into the box.
+  const before = unmarked([...lines[cursor.line]].slice(0, cursor.col).join(""));
+  return formatMarked(lines.map(unmarked), { line: cursor.line, col: [...before].length });
 }

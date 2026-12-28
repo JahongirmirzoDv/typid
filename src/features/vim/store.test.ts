@@ -36,7 +36,7 @@ describe("readVim", () => {
     const find = newVimKnowledge("find", NOON);
     const habit = { id: "steps-down", n: 2, fixed: 0, last: NOON };
     const best = { keys: 9, ms: 4000, at: NOON };
-    const day = { at: NOON, keys: 7, reached: true };
+    const day = { at: NOON, keys: 7, helped: false };
     await setValue("vim.skill.find", find, NOON);
     await setValue("vim.habit.steps-down", habit, NOON);
     await setValue("vim.best.golf-swap", best, NOON);
@@ -155,15 +155,23 @@ describe("noteBest", () => {
     expect(await noteBest("golf-swap", { keys: 9, ms: 4000 }, NOON + 3)).toEqual({ best: { keys: 9, ms: 4000, at: NOON + 3 }, better: true });
     expect((await readVim()).bests).toEqual({ "golf-swap": { keys: 9, ms: 4000, at: NOON + 3 } });
   });
+
+  it("keeps a job that was done with help until it is done alone", async () => {
+    await noteBest("job-soup", { keys: 60, ms: 5000, helped: true }, NOON);
+    expect((await readVim()).bests).toEqual({ "job-soup": { keys: 60, ms: 5000, helped: true, at: NOON } });
+    expect(await noteBest("job-soup", { keys: 90, ms: 5000 }, NOON + 1)).toMatchObject({ better: true });
+    expect(await noteBest("job-soup", { keys: 50, ms: 5000, helped: true }, NOON + 2)).toMatchObject({ better: false });
+    expect((await readVim()).bests).toEqual({ "job-soup": { keys: 90, ms: 5000, at: NOON + 1 } });
+  });
 });
 
 describe("noteDaily", () => {
-  it("keeps the first try of each day, also when it was skipped", async () => {
-    const first = { at: NOON, keys: 0, reached: false };
-    expect(await noteDaily("2026-12-28", { keys: 0, reached: false }, NOON)).toEqual(first);
-    expect(await noteDaily("2026-12-28", { keys: 6, reached: true }, NOON + 5)).toEqual(first);
-    await noteDaily("2026-12-29", { keys: 8, reached: true }, NOON + DAY_MS);
-    expect((await readVim()).daily).toEqual({ "2026-12-28": first, "2026-12-29": { at: NOON + DAY_MS, keys: 8, reached: true } });
+  it("keeps the first finish of each day", async () => {
+    const first = { at: NOON, keys: 9, helped: true };
+    expect(await noteDaily("2026-12-28", { keys: 9, helped: true }, NOON)).toEqual(first);
+    expect(await noteDaily("2026-12-28", { keys: 6, helped: false }, NOON + 5)).toEqual(first);
+    await noteDaily("2026-12-29", { keys: 8, helped: false }, NOON + DAY_MS);
+    expect((await readVim()).daily).toEqual({ "2026-12-28": first, "2026-12-29": { at: NOON + DAY_MS, keys: 8, helped: false } });
   });
 });
 
@@ -274,6 +282,15 @@ describe("finishRound", () => {
     expect(await finishRound("daily", { done: [task()], at: NOON })).not.toBeNull();
     expect(await finishRound("review", { done: [], at: NOON })).toBeNull();
     expect(await recentResults()).toHaveLength(1);
+  });
+
+  it("saves a round that has a name only once", async () => {
+    expect(await finishRound("edit", { id: "a", done: [task()], at: NOON })).not.toBeNull();
+    const { xp } = getProgress();
+    expect(await finishRound("edit", { id: "a", done: [task(), task()], at: NOON + 9 })).toBeNull();
+    expect(await finishRound("edit", { id: "b", done: [task()], at: NOON + 9 })).not.toBeNull();
+    expect(await recentResults()).toHaveLength(2);
+    expect(getProgress().xp).toBe(2 * xp);
   });
 });
 

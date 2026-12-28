@@ -19,12 +19,12 @@ export const PLACEMENT: readonly PlacementTask[] = [
   {
     stages: ["start"],
     task: {
-      say: "The weather was not terrible. Change that word to lovely.",
-      start: "Dear Nora,\nthe weather here was terr▮ible all week.\nSee you on Sunday.",
+      say: "The weather was not terrible. Change that word to lovely, and take out the whole line under it.",
+      start: "Dear Nora,\nthe weather here was terr▮ible all week.\nWe had rain and more rain.\nSee you on Sunday.",
       goal: "Dear Nora,\nthe weather here was lovely all week.\nSee you on Sunday.",
-      best: "ciwlovely<Esc>",
-      skills: ["change-word"],
-      why: "ciw changes the whole word from anywhere inside it.",
+      best: "ciwlovely<Esc>jdd",
+      skills: ["change-word", "delete-line"],
+      why: "ciw changes the whole word from anywhere inside it, and dd deletes the whole line.",
     },
   },
   {

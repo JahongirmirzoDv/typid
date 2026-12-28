@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { applyLook } from "@/features/settings/theme";
+import { useLeftRounds } from "@/features/vim/useLeftRounds";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { onStorageFallback, storageFellBack } from "@/store/storage";
@@ -24,9 +25,11 @@ function tellNotKept(): void {
 /**
  * Loads saved settings after the first paint and keeps the document's look in
  * step with them. Also tells the learner, once, when the browser refuses to
- * store their settings and progress. Rendered once, in the root layout.
+ * store their settings and progress, and saves practice whose page was closed
+ * in the middle. Rendered once, in the root layout.
  */
 export function StoreHydrator() {
+  useLeftRounds();
   useEffect(() => {
     // Listening comes first, so a write that fails while loading is heard too.
     const stopFallback = onStorageFallback(tellNotKept);

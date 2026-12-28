@@ -32,6 +32,8 @@ export function isFirstTry(t: VimTry): boolean {
 export interface VimBoxProps {
   task: VimTask;
   hint: VimHint;
+  /** Part of a check: only the first try counts. */
+  check?: boolean;
   /** Take the focus when the task appears. */
   autoFocus?: boolean;
   /** Ids of the commands the learner has met: modes outside them are explained as "you learn this later". */

@@ -1,6 +1,6 @@
 /** A text as rows of spans: what the surface draws, for the box, for its goal and for a text that stands still. */
 import type { Mode, Pos, VimState } from "@/engine/vim/types";
-import type { GoalLine } from "./compare";
+import type { GoalLine, SpaceGap } from "./compare";
 
 export type CursorShape =
   | "block"
@@ -30,6 +30,8 @@ export interface Look {
   matches?: ((line: string) => readonly Range[]) | null;
   /** The place to go to. */
   target?: Pos | null;
+  /** Where spaces are wrong. Those that are too many are drawn as dots. */
+  spaces?: readonly SpaceGap[] | null;
   /** For a goal: how each line differs from the text now. */
   compared?: readonly GoalLine[] | null;
   /** For a goal: lines of the text now that must go away after the last one. */
@@ -91,6 +93,11 @@ export function rowOf(look: Look, line: number): Row {
   const { cursor, target, selection } = look;
   if (cursor?.line === line) mark(cursor.shape, cursor.col, cursor.col + 1);
   if (target?.line === line) mark("ring", target.col, target.col + 1);
+  for (const gap of look.spaces ?? []) {
+    if (gap.line !== line) continue;
+    mark("space", gap.col, gap.col + gap.n);
+    chars.fill("·", gap.col, gap.col + Math.max(0, gap.n));
+  }
   const selected = selection ? selectionOn(selection, line, chars.length) : null;
   if (selected) mark("select", ...selected);
   for (const [from, to] of look.matches?.(text) ?? []) mark("match", from, to);

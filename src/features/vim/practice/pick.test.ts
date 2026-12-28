@@ -3,6 +3,7 @@ import { VIM_STAGES, VIM_UNITS } from "@/content/vim/units";
 import { loadPool } from "@/content/vim/pool";
 import type { VimQuestion, VimTask } from "@/content/vim/types";
 import { DAY_MS } from "@/engine/review";
+import { endOfDay } from "@/store/db";
 import { createRng } from "@/engine/rng";
 import { newVimKnowledge, recordVim, type VimKnowledge } from "@/engine/vimSkill";
 import { ROUND_TASKS } from "./catalog";
@@ -17,7 +18,7 @@ const lit = { streak: 3, lastDay: "2026-12-20", lit: true };
 const known = (id: string, over: Partial<VimKnowledge> = {}): VimKnowledge => ({ ...newVimKnowledge(id, NOON), know: lit, do: lit, choose: lit, ...over });
 
 const task = (id: string, ...skills: string[]): VimTask => ({ id, say: id, start: "a", goal: "b", best: "x", skills });
-const input = (over: Partial<PickInput> = {}): PickInput => ({ tasks: [], notes: {}, seen: new Set(), now: NOON, rng: createRng(1), ...over });
+const input = (over: Partial<PickInput> = {}): PickInput => ({ tasks: [], notes: {}, seen: new Set(), until: endOfDay(NOON), rng: createRng(1), ...over });
 
 describe("weightOf", () => {
   it("is higher for a command that is due, weak or missed than for one that is learned", () => {
@@ -31,6 +32,14 @@ describe("weightOf", () => {
     expect(weightOf(missed, NOON)).toBeGreaterThan(weightOf(weak, NOON));
     // Never met: as weak as can be, but nothing says that it was missed.
     expect(weightOf(undefined, NOON)).toBe(weightOf(newVimKnowledge("find", NOON), NOON));
+  });
+
+  it("goes by the learner's day: what falls due this evening is due all day", () => {
+    const tonight = known("find", { review: { box: 1, due: new Date(2026, 11, 28, 20).getTime(), last: null } });
+    const tomorrow = known("find", { review: { box: 1, due: new Date(2026, 11, 29, 0, 5).getTime(), last: null } });
+    const morning = new Date(2026, 11, 28, 7).getTime();
+    expect(weightOf(tonight, endOfDay(morning))).toBe(4);
+    expect(weightOf(tomorrow, endOfDay(morning))).toBe(1);
   });
 });
 

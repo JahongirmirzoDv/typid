@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
-import { DAY_MS } from "@/engine/review";
+import { DAY_MS, dayKey } from "@/engine/review";
 import type { ReviewProgress } from "./plan";
 import { dueByTomorrow, recapLines, type RecapInput } from "./recap";
 
@@ -41,7 +41,7 @@ describe("dueByTomorrow", () => {
 
   it("goes by the learner's own calendar day", () => {
     // 23:00 UTC tomorrow is already the day after tomorrow at UTC+2.
-    expect(dueByTomorrow([dueAt("c", NOW + 35 * HOUR)], NOW, 120)).toBe(0);
+    expect(dueByTomorrow([dueAt("c", NOW + 35 * HOUR)], NOW, (t) => dayKey(t, 120))).toBe(0);
   });
 });
 

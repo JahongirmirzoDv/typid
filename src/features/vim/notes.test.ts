@@ -22,14 +22,15 @@ describe("reading a note back", () => {
   it("takes a best score as it was written, and nothing that is damaged", () => {
     const best = { keys: 9, ms: 4200, at: NOON };
     expect(readVimBest({ ...best, more: 1 })).toEqual(best);
+    expect(readVimBest({ ...best, helped: true })).toEqual({ ...best, helped: true });
+    expect(readVimBest({ ...best, helped: "yes" })).toEqual(best);
     for (const bad of [undefined, "9", { ...best, keys: 0 }, { ...best, keys: 2.5 }, { ...best, ms: -1 }, { ...best, at: null }]) expect(readVimBest(bad)).toBeNull();
   });
 
   it("keeps the good days of a daily log", () => {
-    const day = { at: NOON, keys: 7, reached: true };
-    expect(readVimDaily({ "2026-12-28": day, "2026-12-27": { ...day, reached: "yes" }, yesterday: day, "2026-12-26": null })).toEqual({ "2026-12-28": day });
-    // Skipped without a key: no keys at all is a try, too.
-    expect(readVimDaily({ "2026-12-28": { at: NOON, keys: 0, reached: false } })).toEqual({ "2026-12-28": { at: NOON, keys: 0, reached: false } });
+    const day = { at: NOON, keys: 7, helped: false };
+    expect(readVimDaily({ "2026-12-28": day, "2026-12-27": { ...day, helped: "yes" }, yesterday: day, "2026-12-26": null })).toEqual({ "2026-12-28": day });
+    expect(readVimDaily({ "2026-12-28": { ...day, helped: true } })).toEqual({ "2026-12-28": { ...day, helped: true } });
     for (const bad of [null, "x", [], 4]) expect(readVimDaily(bad)).toEqual({});
   });
 });
@@ -42,5 +43,12 @@ describe("betterVimBest", () => {
     expect(betterVimBest(best(9, 1000), best(8, 9000))).toEqual(best(8, 9000));
     expect(betterVimBest(best(8, 9000), best(8, 7000))).toEqual(best(8, 7000));
     expect(betterVimBest(best(8, 7000, NOON + 5), best(8, 7000, NOON))).toEqual(best(8, 7000, NOON));
+  });
+
+  it("is the one without help, however many keys it took", () => {
+    const helped = { ...best(5, 1000), helped: true as const };
+    expect(betterVimBest(helped, best(90, 9000))).toEqual(best(90, 9000));
+    expect(betterVimBest(best(90, 9000), helped)).toEqual(best(90, 9000));
+    expect(betterVimBest(helped, { ...best(4, 1000), helped: true })).toEqual({ ...best(4, 1000), helped: true });
   });
 });

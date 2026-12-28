@@ -5,15 +5,15 @@ import { useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import { VIM_SKILLS } from "@/content/vim/skills";
 import type { VimSkill } from "@/content/vim/types";
 import type { VimKnowledge } from "@/engine/vimSkill";
-import { Button, EmptyState, Kbd, PageHeader, Segmented } from "@/ui";
+import { Button, EmptyState, PageHeader, Segmented } from "@/ui";
 import { Bar } from "../hub/Bar";
 import { replaceHash, useHash } from "../hub/useHash";
-import { litOf } from "../hub/view";
+import { HOW_LIGHTS_GO_ON, litOf } from "../hub/view";
+import { SkillKeys } from "../SkillKeys";
 import { useVimKnowledge } from "../useVim";
 import { CheatSheet } from "./CheatSheet";
 import { CommandDetail } from "./CommandDetail";
 import { groupCommands, type GroupBy } from "./groups";
-import { namesOf } from "./names";
 import { searchCommands } from "./search";
 
 const rowId = (id: string) => `command-${id}`;
@@ -135,6 +135,8 @@ export function CommandsPage() {
           </p>
         </div>
 
+        {mine && !found && learned.size < VIM_SKILLS.length && <p className="mt-1 text-sm text-sub sm:text-right">{HOW_LIGHTS_GO_ON}</p>}
+
         {found ? (
           found.length > 0 ? (
             <ul className="mt-6 border-t border-line">{found.map(row)}</ul>
@@ -171,7 +173,6 @@ interface RowProps {
 }
 
 function Row({ skill, note, mine, open, byHand, onToggle }: RowProps) {
-  const { names, note: when } = namesOf(skill.keys);
   const { on, of } = litOf(skill, note);
   const id = rowId(skill.id);
   return (
@@ -185,11 +186,8 @@ function Row({ skill, note, mine, open, byHand, onToggle }: RowProps) {
           className="flex w-full items-center gap-4 rounded-md px-2 py-3 text-left hover:bg-surface sm:px-3"
         >
           <span className="grid min-w-0 flex-1 gap-x-6 gap-y-1.5 sm:grid-cols-[13rem_minmax(0,1fr)] sm:items-center">
-            <span className="flex flex-wrap items-center gap-1.5 text-lg leading-7" translate="no">
-              {names.map((name) => (
-                <Kbd key={name}>{name}</Kbd>
-              ))}
-              {when && <span className="text-xs text-sub">{when}</span>}
+            <span className="text-lg leading-7">
+              <SkillKeys keys={skill.keys} />
             </span>
             <span className="min-w-0">
               <span className="block font-medium text-text">{skill.name}</span>

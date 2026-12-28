@@ -1,8 +1,9 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import type { VimTask } from "@/content/vim/types";
 import { Button, ButtonLink } from "@/ui";
+import type { VimDaily } from "../notes";
 import { noteDaily, type VimNotes } from "../store";
 import { Calendar } from "./Calendar";
 import { useHeadingFocus } from "./Choices";
@@ -10,13 +11,26 @@ import { keysOfPar, keysText, keysUsed } from "./summary";
 import { TaskView } from "./TaskView";
 import { useRecorder } from "./useRecorder";
 
-/** One edit for everybody on this day. Only the first try is kept. */
-export function DailyView({ day, task, notes, met }: { day: string; task: VimTask; notes: VimNotes; met: ReadonlySet<string> }) {
-  const recorder = useRecorder("daily", notes.skills, true);
-  const [days, setDays] = useState(notes.daily);
-  const [round, setRound] = useState(0);
-  const [open, setOpen] = useState(() => notes.daily[day] === undefined);
+/** One edit for everybody on this day. The first finish is the one that is kept: a skip uses up nothing. */
+export function DailyView({ day, late, task, notes, met, onLeave }: {
+  day: string;
+  /** A new day has begun meanwhile. */
+  late: boolean;
+  task: VimTask;
+  notes: VimNotes;
+  met: ReadonlySet<string>;
+  /** The learner has left the box, with the edit done or not. */
+  onLeave(): void;
+}) {
+  const recorder = useRecorder("daily", notes.skills, true, day);
+  /** On the screen at once. What is stored counts, also when it came from another tab. */
+  const [own, setOwn] = useState<VimDaily>({});
+  const days = { ...own, ...notes.daily };
   const first = days[day];
+  const [round, setRound] = useState(0);
+  const [open, setOpen] = useState(first === undefined);
+  /** This try is the first finish. Doing it again counts for the commands, and not as another round. */
+  const counts = useRef(false);
 
   return (
     <div className="flex flex-col gap-10">
@@ -27,34 +41,33 @@ export function DailyView({ day, task, notes, met }: { day: string; task: VimTas
           task={task}
           hint="unaided"
           met={met}
-          nextLabel="Done for today"
-          onTry={(t, _seen, isFirst) => {
-            if (!isFirst || days[day]) return;
-            const keys = keysUsed(task, t.keys);
-            // On the screen at once; the store answers with the try of another tab, if there was one.
-            setDays((d) => ({ ...d, [day]: { at: Date.now(), keys, reached: t.reached } }));
-            recorder.keep(noteDaily(day, { keys, reached: t.reached }, Date.now()).then((one) => setDays((d) => ({ ...d, [day]: one }))));
+          nextLabel={late ? "Go to the new edit" : "Done for today"}
+          onTry={(t) => {
+            counts.current = !first && t.reached && t.proved;
+            if (!counts.current) return;
+            const now = Date.now();
+            const one = { keys: keysUsed(task, t.keys), helped: t.helped };
+            setOwn({ [day]: { ...one, at: now } });
+            recorder.keep(noteDaily(day, one, now));
           }}
           onDone={(o) => {
-            // Practising it again counts for the commands, and not as another round.
-            if (round === 0 && !notes.daily[day]) recorder.put(0, o);
+            if (counts.current) recorder.put(0, o);
           }}
           onNote={recorder.keep}
           onNext={() => {
             void recorder.finish();
             setOpen(false);
+            onLeave();
             window.scrollTo?.({ top: 0 });
           }}
         />
       ) : (
         <section aria-label="Today" className="flex flex-col items-start gap-4">
-          <Heading>{first?.reached ? `Done in ${keysText(first.keys)}.` : "That was the edit of today."}</Heading>
+          <Heading>{first ? `Done in ${keysText(first.keys)}${first.helped ? ", with help" : ""}.` : "You skipped it for now."}</Heading>
           <p className="max-w-2xl text-text">
-            {first?.reached
-              ? first.keys <= keysOfPar(task)
-                ? "That is as short as it gets. The next edit comes tomorrow."
-                : `Our way takes ${keysText(keysOfPar(task))}. The next edit comes tomorrow.`
-              : "You can still do it now. The next one comes tomorrow."}
+            {first
+              ? `${first.helped ? "You looked at the keys. Do it again without them. That helps you remember them." : first.keys <= keysOfPar(task) ? "That is as short as it gets." : `Our way takes ${keysText(keysOfPar(task))}.`} The next edit comes tomorrow.`
+              : "You can still do it today, and your first finish counts. The next edit comes tomorrow."}
           </p>
           <div className="flex flex-wrap gap-3">
             <Button
@@ -63,7 +76,7 @@ export function DailyView({ day, task, notes, met }: { day: string; task: VimTas
                 setOpen(true);
               }}
             >
-              Do it again
+              {first ? "Do it again" : "Do it now"}
             </Button>
             <ButtonLink href="/vim/practice/">Something else</ButtonLink>
           </div>

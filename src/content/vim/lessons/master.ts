@@ -1261,7 +1261,7 @@ export const lessons: VimLessons = {
           why: "You decide at every match: the dot changes it, n goes past it.",
         },
         {
-          say: "Nobody needs the prices of last year. Delete the first column of numbers, so that only the new prices stay.",
+          say: "Nobody needs the prices of last year. Delete the first column of numbers in all eight lines, so that only the new prices stay.",
           start: "▮Tea      2.00  2.20\nCoffee   2.50  2.70\nCocoa    2.80  3.00\nLemonade 1.90  2.30\nSoup     5.10  5.50\nSalad    6.20  6.40\nToast    3.00  3.60\nPancake  4.40  4.90",
           goal: "Tea      2.20\nCoffee   2.70\nCocoa    3.00\nLemonade 2.30\nSoup     5.50\nSalad    6.40\nToast    3.60\nPancake  4.90",
           best: "w<C-v>7j5ld",

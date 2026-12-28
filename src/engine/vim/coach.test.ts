@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { VIM_HABITS } from "@/content/vim/habits";
-import { VIM_SKILLS } from "@/content/vim/skills";
+import { VIM_HABITS, waysOf } from "@/content/vim/habits";
+import { VIM_SKILLS, vimSkill } from "@/content/vim/skills";
 import type { VimTask } from "@/content/vim/types";
 import { advise, findHabits, SEEN_HABITS } from "./coach";
 import { createVim } from "./index";
@@ -57,6 +57,22 @@ describe("findHabits", () => {
   });
 });
 
+describe("what the coach says for each short way", () => {
+  it("is about commands of the course, and its keys are theirs", () => {
+    for (const habit of VIM_HABITS) {
+      for (const [id, say] of waysOf(habit)) {
+        const skill = vimSkill(id);
+        expect(skill, `${habit.id}: ${id}`).toBeDefined();
+        for (const [, key] of say.matchAll(/`([^`]+)`/g)) expect(`${skill!.keys} ${skill!.does}`, `${habit.id}: ${say}`).toContain(key);
+      }
+    }
+  });
+
+  it("has words for every command that replaces a habit", () => {
+    for (const habit of VIM_HABITS) expect(waysOf(habit).map(([id]) => id), habit.id).toEqual(expect.arrayContaining([...habit.skills]));
+  });
+});
+
 describe("advise", () => {
   const task: VimTask = { say: "", start: "▮one two three", goal: "three", best: "2dw", skills: ["count-operator"] };
   const ask = (t: VimTask, keys: string, met: ReadonlySet<string> = ALL) => advise(t, parseKeys(keys), met);
@@ -76,6 +92,42 @@ describe("advise", () => {
     const long = "vwe<Esc>gg:s/one two //<CR>";
     expect(ask(task, long)).toEqual({ kind: "shorter", keys: "2dw", say: "You used 20 keys. There is a way with 3." });
     expect(ask({ ...task, why: "A number does it twice." }, long)?.say).toBe("A number does it twice.");
+  });
+
+  it("counts the keys it shows, not those of a longer good answer", () => {
+    // 2dw has three keys. d2wi<Esc> is good enough too, with five.
+    const long = "vwe<Esc>gg:s/one two //<CR>";
+    expect(ask({ ...task, also: ["d2wi<Esc>"] }, long)?.say).toBe("You used 20 keys. There is a way with 3.");
+  });
+
+  it("names only a command that is in the keys it shows", () => {
+    // Nine steps, and the short way is a search: no word about w, b or f.
+    const far: VimTask = { say: "", start: "▮one two three", goal: "one two t▮hree", best: "/hree<CR>", skills: ["search"] };
+    const said = ask(far, "lllllllll");
+    expect(said).toMatchObject({ kind: "habit", habit: "steps-sideways", keys: "/hree<CR>" });
+    expect(said!.say).toContain("`/`");
+    expect(said!.say).not.toMatch(/\b[wbf]\b/);
+    expect(ask({ ...far, best: "fh" }, "lllllllll")!.say).toContain("`f`");
+  });
+
+  it("does not name the command that had begun before the task", () => {
+    // The box opens while A is typing. The short way has no A in it.
+    const typing: VimTask = { say: "", start: "one▮", before: "A two", goal: "one six", best: "<C-w>six<Esc>", skills: ["insert-delete-word"] };
+    const said = ask(typing, "<Esc>hhhhhllllxxxasix<Esc>", new Set(["hjkl", "word-forward", "append-line"]));
+    expect(said).toMatchObject({ kind: "shorter" });
+  });
+
+  it("names no command that was not met, and then says only how short it can be", () => {
+    // Known: w. The short way is f, which comes later.
+    const task: VimTask = { say: "", start: "▮one two three", goal: "one two t▮hree", best: "fh", skills: ["find"] };
+    expect(ask(task, "lllllllll", new Set(["hjkl", "word-forward"]))).toEqual({ kind: "shorter", keys: "fh", say: "You used 9 keys. There is a way with 2." });
+  });
+
+  it("speaks about the slow way that has a better one here, also when another one was longer", () => {
+    // Six steps down and five x: the short way walks down as well, but deletes the word at once.
+    const task: VimTask = { say: "", start: "a\n▮b\nc\nd\ne\nf\ngreen tea", goal: "a\nb\nc\nd\ne\nf\n tea", best: "Gdw", skills: ["delete-move"] };
+    const near = new Set(["hjkl", "count-move", "delete-move"]);
+    expect(ask(task, "kjjjjjjxxxxx", near)).toMatchObject({ kind: "habit", habit: "delete-one-by-one" });
   });
 
   it("does not blame a habit that the good answer has too", () => {

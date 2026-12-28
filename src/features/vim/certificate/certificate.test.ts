@@ -11,7 +11,7 @@ describe("vimCertificateText", () => {
       heading: "Certificate of practice",
       name: "Ada Vale",
       completed: "has passed the final exam of the",
-      milestone: "Typid Vim course: 89 units, 135 commands",
+      milestone: "Typid Vim course: 90 units, 135 commands",
       result: null,
       issued: "Issued 28 December 2026",
       disclaimer: CERT_DISCLAIMER,

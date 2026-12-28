@@ -162,7 +162,7 @@ which finger types `6`. A command palette (Esc or Ctrl/Cmd+Shift+P) reaches ever
 **Guides** — 15 short original guides (how to practise, both Shift keys, plateaus, relearning and
 the expected dip, how scores are calculated, learning Vim, and others).
 
-**Vim course** — a second course under `/vim/`, for somebody who has never opened Vim: 14 stages, 89
+**Vim course** — a second course under `/vim/`, for somebody who has never opened Vim: 14 stages, 90
 units, 135 commands. It has its own specification, [VIM.md](VIM.md). The typing course, its counts,
 badges and certificates never count it.
 

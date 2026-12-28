@@ -51,7 +51,7 @@ describe("a review that was solved without the command that is due", () => {
     // Another way is no mistake, but it says nothing about A.
     expect((await known()).do.streak).toBe(0);
     expect((await known()).review.due).toBeLessThanOrEqual(NOON);
-    expect(page.text).toContain("Do it once more, now with A.");
+    expect(page.text).toContain("Do it once more, now that way.");
 
     page.goOn();
     expect(onNext).not.toHaveBeenCalled();
@@ -68,7 +68,7 @@ describe("a review that was solved without the command that is due", () => {
   it("stays due when the coach had to show the keys first", async () => {
     practise("review");
     page.type(HABIT);
-    expect(page.text).toContain("Do it once more, now with A.");
+    expect(page.text).toContain("Do it once more, now that way.");
     page.goOn();
     page.type(task.best);
     await written();

@@ -12,6 +12,12 @@ import { keysText, keysUsed, type Outcome } from "./summary";
 import { TaskView } from "./TaskView";
 import { useDoneKeys } from "./useDoneKeys";
 
+/** What is better about the ways that have as many keys as the slow one. */
+const AS_LONG: Readonly<Record<string, string>> = {
+  "arrow-keys": "There is another way, and your hand stays on the letters.",
+  "back-then-word": "There is a way that works from the middle of the word.",
+};
+
 /** A long way is played, and then the learner finds a short one to the same place. */
 export function SlowView({ item, hint, met, nextLabel, onDone, onNote, onNext }: {
   item: SlowItem;
@@ -42,7 +48,7 @@ export function SlowView({ item, hint, met, nextLabel, onDone, onNote, onNext }:
             My turn
             <Kbd>Enter</Kbd>
           </Button>
-          <p className="text-sub">There is a shorter way. Can you find it?</p>
+          <p className="text-sub">{AS_LONG[item.habit] ?? "There is a shorter way."} Can you find it?</p>
         </div>
       </section>
     );

@@ -11,9 +11,10 @@ Sources of truth: commands `src/content/vim/skills.ts`, outline `src/content/vim
 
 | They say | We do |
 |---|---|
-| Work got slower for weeks | A separate place to be slow in. The first page says so, and tells them to keep their old editor for work until "Vim in your own editor" (after stage 5). |
+| Work got slower for weeks | A separate place to be slow in. The first page says so, and tells them to keep their old editor for work until "Vim in your own editor" (after stage 6). |
 | I was stuck in a mode | "Never stuck" is the fifth unit, and getting out of trouble returns in reviews. The mode is always shown in words. |
 | hjkl feels slower than a mouse | A real win in the fourth unit (`ciw`, then `.`). hjkl gets one unit; words and search follow at once, and every move is used to change something. |
+| After three hours I still could not keep a list in Vim | `o`, `dd` and `p` are the sixth unit, "A line more, a line less", after undo (so that a wrong `dd` is no harm) and before saving (so that there is something worth a file). After the eight units of the first stage one can stop, and use Vim for notes and lists. The later units go on from there: `O` or `o`, `3dd` and `dG`, `yy` and `P`. |
 | I know commands but not when to use them | Tasks say the goal, never the keys. Mixed rounds where the learner chooses. After a long way round: the shorter one. |
 | I forget them | Every command has its own review days (1, 2, 4, 7, 14, 30). |
 | Games did not help at work | Plain text first, then real code, then a list of review notes; from stage 6 on, each check ends with one thing to do at work this week. |
@@ -40,7 +41,8 @@ A `lesson` has 6 to 9 steps:
 4. **do, guided** — tasks with the keys shown and lit.
 5. **do, prompted** — tasks that say only the goal. The keys on request, without penalty.
 6. **ask** — 2 to 4 questions: what will this do, which is right here, what went wrong.
-7. **do, unaided** — tasks where the new command has to be told apart from ones learned before.
+7. **do, unaided** — tasks where the new command has to be told apart from ones learned before. Whoever had every step before it right the first
+   time may go straight to the check, and nothing counts as skipped.
 8. **check** — 5 or 6 new tasks and 2 questions (7 or 8 in all), no help.
 
 Tasks in 4, 5 and 7: 2, 3 and 3 in a unit that teaches one or two commands, else 3, 5 and 4. `vim-modes` and `vim-hjkl` have no
@@ -56,9 +58,10 @@ learner's own editor as a read card; its check has questions only. `exam`: one r
 - it reads like something a person would want: a name spelled wrong, a price that changed, a debug line to remove. Plain text in the
   first stages, code from stage `aim` on, both all along. No `foo bar baz`;
 - `say` states the goal in plain words, with the exact new text when there is one. It never names a key;
-- the goal needs `skills[0]`: without it the best answer is longer, by 2 keys or more where the command allows it (a, D, C, s, P save one).
+- the goal needs `skills[0]`: without it the best answer is longer, by 2 keys or more where the command allows it (a, D, C, s, P, O save one).
   In the check of a lesson the shortest answer without the commands of that unit is over the check limit (below). A task for a count
-  needs 6 or more of the thing. In the stage `visual` a task ends with the selection still on (`mode` and ▯), or changes a stretch that no single move or thing names;
+  says the number when it is over 5 ("seven lines down"). One that does not say it stays at 5 or less, which one sees at a look, and there pressing the move
+  again and again counts too. In the stage `visual` a task ends with the selection still on (`mode` and ▯), or changes a stretch that no single move or thing names;
 - `best` is what a calm, experienced person would press, not a trick, with commands from this unit or before (`skillsUpTo`), and every
   command it needs from this unit is in `skills`;
 - the cursor is part of the goal only for moves (▮ in `goal`), and never after `dd`, `gg`, `G`, `>>`, `Ctrl-d`, unless every line in reach starts in column 1:
@@ -109,12 +112,15 @@ on the second text.
 - **Par** is the longest of `best` and `also`. A try is `par` at or under it, `near` up to par + max(2, floor(par / 5)), else `long`.
 - **First try** means: reached without help and without starting again.
 - In a `check` a task is right when it was a first try with at most floor(1.5 × par + 2) command keys and at most floor(1.5 × par + 5) typed ones.
-  Once in each task, a change taken back with `u`, and the `u`, are left out. 70, 85 and 100 percent right give one, two and three stars.
+  Once in each task, a change taken back with `u`, and the `u`, are left out, and the box says so. What `before` began counts from the learner's first key, and a try is
+  never left without keys. 70, 85 and 100 percent right give one, two and three stars.
+  Every check with tasks says it first: "A few keys more are fine. About twice as many do not count."
 - After a failed check each missed task is done once with the keys shown. The next check takes other tasks for the same commands from the pool, in a new order.
 - Time is never judged. It is shown only against the learner's own past, with the pause before the first key.
 
 **The coach** speaks after a task, at most one thing, and only when the try was `long` or showed a slow habit: what it saw, the shorter way, and "Do it again the
-short way". It never speaks during a task. A digit costs two keys when ways are compared, so `www` and `3w` are the same to it.
+short way". It names a command only when the short way that is shown uses it and the learner has met it (`ways` in `habits.ts`); else it says only
+how many keys that way takes. It never speaks during a task. A digit costs two keys when ways are compared, so `www` and `3w` are the same to it.
 
 ## What Typid knows about a command
 
@@ -133,7 +139,7 @@ After a try (`skills[0]` is what the task is about; `skillsUsed(events)` in `src
   keys not shown. Used at the first go, that is a right Do for this command, so its review goes on. Not used: nothing. It asks once, and Next always leads on.
 - **Know**: from questions, for each of their skills.
 - **Review day** (`src/engine/review.ts`): goes on with a right Do (or a right Know where that is the only light) on the day it is due, and starts again with a miss.
-  Days are the learner's calendar days: what falls due at eight this evening is asked, and answered, at any hour of today.
+  Days are the learner's calendar days, also when the clock changes: what falls due at eight this evening is asked, and answered, at any hour of today.
 
 ## Practice (`/vim/practice/`)
 
@@ -151,27 +157,35 @@ After a try (`skills[0]` is what the task is about; `skillsUsed(events)` in `src
 | `lines` | One line, many changes | `:s`, `:g`, `:norm` with tempting near-misses |
 | `job` | Real jobs | a longer text with a list of notes |
 | `golf` | Fewest keys | twelve harder edits, as often as you like, best count kept |
-| `daily` | Edit of the day | the same for everybody, first try counts |
+| `daily` | Edit of the day | the same for everybody, the first finish counts |
 | `free` | Free box | any text, your own too, with the coach on |
 
 A round is 10 tasks (hop 12). Tasks come from commands the learner has met; somebody who has met none gets those of the first two stages. Rounds mix, except
-where the mode is about one thing. Tasks seen today are kept in memory by id, so a round does not repeat them.
+where the mode is about one thing. Tasks seen today are kept in memory by id, so a round does not repeat them, and no request comes twice in one round while there are
+others.
 
 Reviews: at most 10 a day, the most overdue first, `essential` before `common` before `expert`; one task may review up to three due commands. After 7 days away the
-hub says "Welcome back. Ten to warm up." and never shows how many are waiting. Reviews never lock Continue. A command whose tasks all need another one that was not met
+hub says "Welcome back. Ten to warm up." and never shows how many are waiting. When the ten are done and more is due it says "That is enough for today. The
+rest can wait." Reviews never lock Continue. A command whose tasks all need another one that was not met
 gets the task that needs the fewest, with the keys one press away.
 
-A round or a unit in which everything was skipped is not saved: it is no day of practice.
+A round or a unit in which everything was skipped is not saved: it is no day of practice. In Say it an answer that was shown is not finished either.
+A skip uses up nothing in the Edit of the day: the first finish is the one that is saved and stands in the calendar, "with help" when the keys were shown.
+When a new day begins while a page is open, the reviews and the edit of that day come by themselves, but an edit that was begun is finished first.
 
 ## Pages
 
-`/vim/` the hub: Continue, today's reviews, the habit to drop, the map of stages. `/vim/[unit]/` a unit. `/vim/practice/` and `/vim/practice/[mode]/`.
+`/vim/` the hub: Continue, today's reviews, the habit to drop, the map of stages, how long the course is and from where on it can be used at work. `/vim/[unit]/`
+a unit; its first step names what its tasks use from earlier units and the learner has not met, with links. `/vim/practice/` and `/vim/practice/[mode]/`.
 `/vim/commands/` every command with its lights, fingers and a box to try it in; it prints as a cheat sheet. `/vim/certificate/` prints the Vim certificate once the exam is
 passed (`progress.units["vim-exam"].checkPassed`); it says nothing about typing speed. The typing course, its counts, badges, certificates and "Continue" never count Vim units;
 time, XP, days and the streak do.
 
 **Continue** opens the first unit in course order that is not finished, without the stages whose check is passed or that the placement ("I know some Vim", on the hub) found
 known (`vim.placed`). It never goes by the commands that were met: lessons and their questions write those too.
+
+The keys of a command (`VimSkill.keys`) are drawn with `SkillKeys`, never through `Ticked`, which splits at backticks. A heading or a list item that gets the focus
+from the page, for a screen reader, has no ring; everything one can tab to has one.
 
 ## The box
 
@@ -184,11 +198,20 @@ known (`vim.placed`). It never goes by the commands that were met: lessons and t
 - With the focus, Esc and the Ctrl chords Vim uses are the box's own (`preventDefault`), also when the task is done: a Ctrl-r too many must not reload the page. Cmd chords, Ctrl-Shift-P and F keys are never touched.
 - **Tab leaves the box in Normal mode**, and types spaces in Insert mode; Ctrl-i is the jump. The first thing after the box is the button "Back to the text", then "Show me the
   keys", then "Start again". Under the box: "Tab: leave the box", in Insert mode "Esc, then Tab: leave the box".
-- Without the focus a strip under the text says "The keys do not go here now. Click here or press Enter." The text is not dimmed: it must stay easy to read. While nothing on the page has the focus, letters, `/`, Enter and Ctrl-r,
-  -d, -u, -f, -o put it back into the box and do nothing else; in a free box, where nothing is counted, the letter counts too when the cursor is in sight. A click gives the focus and does not move the cursor.
-- When a task is done: for 500 ms every key is swallowed; then Enter goes on, 1 does it again, 2 shows the short way, and other keys are ignored. The three are buttons too.
+- Without the focus a strip under the text says "The keys do not go here now. Click here or press Enter." The text is not dimmed: it must stay easy to read. While nothing on the page has the focus, any
+  character and Ctrl-r, -d, -u, -f, -o put it back into the box, and the key counts when the cursor is in sight; Enter only brings the focus back. A click gives the focus and does not move the cursor.
+- While Caps Lock is on, a line under the text says so.
+- A long text is written smaller and with closer lines (`small.ts`), so that the text, the keys and the buttons stand in one window. In a guided task the keys come right under the text, then
+  the buttons, then the keyboard; else the buttons come first.
+- When a task is done: for 500 ms every key is swallowed; then Enter goes on, 1 does it again, 2 shows the short way, and other keys are ignored. The three are buttons too. 1 closes the help: the new go is done alone, and counts
+  as such, though never as a first try. "Start again" in the middle of a go keeps the help that was taken.
+- What costs something says so on its button: "This counts as help", and in a check "This counts as a miss".
+- A task that ends by leaving Vim is only reached by the right way out: after a `:w` nothing is thrown away any more. The box then brings the text back, as it was at the start where it had to be
+  thrown away, and the go counts as one that was started again.
 - Mode: words, cursor shape (block, line, underline) and colour. A polite live region says the mode when it changes. In a mode the learner has not met:
   "Visual mode. You learn this later. Press Esc." A mode that an answer of the task goes through counts as met.
+- Two or more keys in Normal mode that spell the wanted text: "You are in Normal mode, so letters are commands. Press u, then i, then type." Never where a good answer
+  presses the same keys as commands. While only spaces are wrong the box says where, and shows those too many as dots.
 - The live region also says where a move went (the word or character on the same line, else the line) and what a changed line says now, and the keys when the
   learner asks for them. Typed letters are not repeated.
 - In a low window the status line stays at the edge, and the page follows the cursor and the ring, at once and only as far as it must.
@@ -201,7 +224,8 @@ known (`vim.placed`). It never goes by the commands that were met: lessons and t
 ## Stored
 
 Finished units in `progress.units` under ids that start with `vim-` (bestWpm 0). Steps are **never** written to `progress.lessons`: older copies of the site would give typing
-badges for them. The place in a half-done unit is kept on this device only, in `localStorage` under `typid-vim-place`.
+badges for them. What is half done is kept on this device only, in `localStorage` under `typid-vim-place` (`place.ts`): the place in a unit; a job with its text,
+cursor, ticks, looks at the keys and count of keys, but never which keys; and a round of practice (below).
 
 Notes in the `kv` table, never a new table or a new field of `Progress`: an older copy of the site would drop those from the learner's synced copy.
 
@@ -209,14 +233,16 @@ Notes in the `kv` table, never a new table or a new field of `Progress`: an olde
 |---|---|---|
 | `vim.skill.<id>` | `VimKnowledge` | counts add up, lights as for keys, the later review |
 | `vim.habit.<id>` | `VimHabitNote` | counts add up |
-| `vim.best.<id>` | `VimBest`, for golf holes and jobs only | fewer keys, then less time |
-| `vim.daily` | first try of each day | the earlier one |
+| `vim.best.<id>` | `VimBest`, for golf holes and jobs only; a job done with help has `helped` | without help first, then fewer keys, then less time |
+| `vim.daily` | first finish of each day | the earlier one |
 | `vim.placed` | stages the placement found known | the later placement |
 
 Notes are written once for each finished task, never for each key. A finished round or unit calls `completeRun` once: kind `vim`, `learn: false`, an empty record as `unitRun` in
 `features/learn/scoring.ts` makes it, mode = the unit id (`vim-words`) or `vim-practice-<mode id>`; stats wpm 0, raw 0, consistency null, chars all 0, accuracy = percent of tasks and
 questions finished and not skipped; durationMs = the sum over tasks and steps, each at most 60 s for a task and 180 s for a step to read; info `{ unit or round, right, total }`. A round
-left halfway is saved when at least 3 tasks were finished.
+left halfway is saved when at least 3 tasks were finished. A page that is closing cannot write to the database, so from the third task on (golf and the Edit of the day: from
+the first) the round also stands in `localStorage`, and the next start of the site, or the next page about Vim, saves it with the time of its last task; when the browser cannot store it, it waits for the time after. It has a random name, `info.id`, so that it is
+never saved twice, and a Web Lock for as long as its page is open, so that no other tab takes it.
 
 ## Files
 

@@ -9,6 +9,7 @@ import { useFocusSoon } from "@/features/learn/steps/shared";
 import type { Stars } from "@/features/learn/scoring";
 import { Button, ButtonLink, Kbd } from "@/ui";
 import { VimKeys } from "../box";
+import { SkillKeys } from "../SkillKeys";
 import { Ticked } from "../Ticked";
 import { canDo } from "./canDo";
 import { StarRow } from "./parts";
@@ -101,8 +102,8 @@ export function UnitEnd({ unit, stars, passed, right, total, xp, missed, next, o
             <ul className="grid grid-cols-1 gap-x-8 gap-y-2.5 sm:grid-cols-2">
               {skills.map((s) => (
                 <li key={s.id} className="flex items-baseline gap-3">
-                  <span className="w-28 shrink-0 text-right">
-                    <Ticked text={`\`${s.keys}\``} />
+                  <span className="w-36 shrink-0 sm:w-40">
+                    <SkillKeys keys={s.keys} />
                   </span>
                   <span className="text-text">{s.name}</span>
                 </li>
@@ -112,8 +113,8 @@ export function UnitEnd({ unit, stars, passed, right, total, xp, missed, next, o
             <ul className="flex flex-col gap-2">
               {skills.map((s) => (
                 <li key={s.id} className="flex flex-col gap-x-5 gap-y-2 rounded-theme bg-surface px-5 py-4 sm:flex-row sm:items-center">
-                  <span className="shrink-0 text-xl sm:w-40">
-                    <Ticked text={`\`${s.keys}\``} />
+                  <span className="shrink-0 text-xl sm:w-48">
+                    <SkillKeys keys={s.keys} />
                   </span>
                   <span className="flex flex-col">
                     <span className="font-medium text-text">{s.name}</span>
@@ -163,6 +164,9 @@ export function UnitEnd({ unit, stars, passed, right, total, xp, missed, next, o
   );
 }
 
+/** Some answers are sentences already. */
+const sentence = (text: string) => (/[.!?]$/.test(text) ? text : `${text}.`);
+
 function Missed({ item }: { item: CheckItem }) {
   if (item.kind === "task") {
     return (
@@ -186,7 +190,7 @@ function Missed({ item }: { item: CheckItem }) {
       <p className="text-sm text-sub">
         {text === undefined && (
           <span className="text-text">
-            <Ticked text={choices[answer]} />.{" "}
+            <Ticked text={sentence(choices[answer])} />{" "}
           </span>
         )}
         <Ticked text={why} />

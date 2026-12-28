@@ -5,10 +5,10 @@
  * review moves it up a box and schedules the next one further away (1, 2, 4,
  * 7, 14, then 30 days); a miss sends it back to the first box and makes it due
  * again at once, so it returns in the same session. Pure: every time is epoch
- * milliseconds passed in as `now`.
+ * milliseconds passed in as `now`. The days are those of the learner's calendar.
  */
 
-/** Milliseconds in one day, for turning review intervals into timestamps. */
+/** Milliseconds in a day of 24 hours. The two days a year on which the clock changes are not: see `daysAfter`. */
 export const DAY_MS = 86_400_000;
 
 /**
@@ -43,12 +43,21 @@ export function dayKey(now: number, offsetMinutes = 0): string {
 }
 
 /**
+ * The same time of day, `days` calendar days after `at`. Adding 24 hours for each day would put a review met
+ * late in the evening before summer time begins on the wrong day, and one met just after midnight on the day it ends.
+ */
+function daysAfter(at: number, days: number): number {
+  const date = new Date(at);
+  return date.setDate(date.getDate() + days);
+}
+
+/**
  * The schedule for a key met at `now`: box 0, never answered, and first due
  * one day later (the first interval). A key learned today is not reviewed
  * today; only a miss makes a key due at once (see `applyReview`).
  */
 export function newReview(now: number): ReviewItem {
-  return { box: 0, due: now + REVIEW_INTERVALS_DAYS[0] * DAY_MS, last: null };
+  return { box: 0, due: daysAfter(now, REVIEW_INTERVALS_DAYS[0]), last: null };
 }
 
 /**
@@ -62,7 +71,7 @@ export function applyReview(item: ReviewItem, correct: boolean, now: number): Re
   const box = Math.min(LAST_BOX, Math.max(0, item.box));
   return {
     box: Math.min(LAST_BOX, box + 1),
-    due: now + REVIEW_INTERVALS_DAYS[box] * DAY_MS,
+    due: daysAfter(now, REVIEW_INTERVALS_DAYS[box]),
     last: now,
   };
 }

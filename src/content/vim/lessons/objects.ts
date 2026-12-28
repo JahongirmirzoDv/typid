@@ -10,7 +10,7 @@ export const lessons: VimLessons = {
         { type: "p", text: "You know `ciw`: it changes a word, from any letter in it. The `iw` is the name of a thing: the word you are in. Every action can take it." },
         { type: "keys", keys: ["d", "a", "w"] },
         { type: "p", text: "Say: delete a word. It goes together with the space beside it, so there is no gap." },
-        { type: "list", items: ["`diw` deletes only the word. The spaces stay.", "`daw` deletes the word and one side of its space.", "`diW` with a big W takes everything up to the next space: a price, a time, a mail address."] },
+        { type: "list", items: ["`diw` deletes only the word. The spaces stay.", "`yiw` copies the word. You do not have to go to its start first.", "`daw` deletes the word and one side of its space.", "`diW` with a big W takes everything up to the next space: a price, a time, a mail address."] },
         { type: "tip", text: "A word has to go: `daw`. A new word comes in its place: `ciw`." },
       ],
     },
@@ -38,7 +38,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -82,11 +82,12 @@ export const lessons: VimLessons = {
           why: "The dot works from any letter of the word. With dw you would have to go to its start each time.",
         },
         {
-          say: "Empty the brackets, so the class can write the answers.",
-          start: "1) capital of Peru (Li▮ma)\n2) river in Rome (Tiber)\n3) lake in Peru (Titicaca)",
-          goal: "1) capital of Peru ()\n2) river in Rome ()\n3) lake in Peru ()",
-          best: "diwj.j.",
-          skills: ["inner-word", "dot"],
+          say: "Who gets the cup? Copy the name, and put it at the end of the second line, after the space.",
+          start: "Winner: Esme▮ralda\nThe cup goes to ",
+          goal: "Winner: Esmeralda\nThe cup goes to Esmeralda",
+          best: "yiwj$p",
+          skills: ["inner-word", "paste", "line-end"],
+          why: "yiw copies the whole word from any letter in it. For yw you would have to go to its start first.",
         },
         {
           say: "Nobody knows the times yet. Write late in place of all three.",
@@ -306,7 +307,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -541,7 +542,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -802,7 +803,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1066,7 +1067,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1302,7 +1303,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -1522,7 +1523,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {

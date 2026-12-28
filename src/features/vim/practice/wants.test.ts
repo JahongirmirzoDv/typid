@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { loadPool } from "@/content/vim/pool";
-import { VIM_STAGES } from "@/content/vim/units";
+import { VIM_STAGES, unitOfSkill } from "@/content/vim/units";
 import type { VimPool, VimStageId } from "@/content/vim/types";
 import { VIM_MODES } from "./catalog";
 import { FIRST_STAGES, GOLF_HOLES, HUB_GROUPS, MODE_WANTS, isOpen, stagesFor, unitThatOpens, wantedTasks } from "./wants";
@@ -69,6 +69,8 @@ describe("the unit that opens a mode", () => {
     expect(unitThatOpens("lines")?.id).toBe("vim-swap-text");
     expect(unitThatOpens("rescue")?.id).toBe("vim-rescue");
     expect(unitThatOpens("hop")?.id).toBe("vim-words");
+    // The first job asks for more than one line at a time.
+    expect(unitThatOpens("job")?.id).toBe(unitOfSkill("count-operator")!.id);
   });
 
   it("is none for the box and the daily edit, which are open to all", () => {

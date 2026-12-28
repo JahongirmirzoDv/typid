@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import type { ReactNode } from "react";
 import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { VIM_SKILLS } from "@/content/vim/skills";
 import { TestPage } from "../practice/testPage";
 import { markMet } from "../store";
 import { CommandsPage } from "./CommandsPage";
@@ -34,11 +35,11 @@ const search = (text: string) => {
 };
 
 describe("the page of all commands", () => {
-  it("lists all 135, and those of the search while something is typed", async () => {
+  it("lists all of them, and those of the search while something is typed", async () => {
     page.show(<CommandsPage />);
-    expect(rows()).toHaveLength(135);
+    expect(rows()).toHaveLength(VIM_SKILLS.length);
     search("delete to the end");
-    await page.until(() => rows().length < 135);
+    await page.until(() => rows().length < VIM_SKILLS.length);
     expect(rows()[0]).toBe("delete-to-end");
     search("no such thing at all");
     await page.until(() => page.text.includes("No command found"));
@@ -78,6 +79,7 @@ describe("the page of all commands", () => {
     expect(page.button("Only the ones I met")).toBeUndefined();
     await act(() => markMet(["change-word", "dot"], 1000));
     await page.until(() => page.text.includes("2 met"));
+    expect(page.text).toContain("on two or three different days");
     page.click("Only the ones I met");
     expect(rows().sort()).toEqual(["change-word", "dot"]);
     expect(page.button("Print the ones I met")).toBeDefined();

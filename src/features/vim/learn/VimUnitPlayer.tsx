@@ -24,8 +24,9 @@ import { MissedView } from "./MissedView";
 import { StarRow, StepBar, type StepViewProps } from "./parts";
 import { ReadView } from "./ReadView";
 import { checkAfter, stagesOf } from "./secondCheck";
-import { allDone, checkRow, entriesOf, ownSkills, restSkipped, withEntry, type CheckItem } from "./steps";
+import { allDone, checkRow, entriesOf, needsFrom, ownSkills, readyForCheck, restSkipped, withEntry, type CheckItem, type Need } from "./steps";
 import { AskView, DoView } from "./TasksView";
+import { SkillKeys } from "../SkillKeys";
 import { UnitEnd } from "./UnitEnd";
 
 type DoneByStep = Readonly<Record<string, readonly VimDone[]>>;
@@ -105,6 +106,7 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
   const check = unit.steps[total - 1] as CheckStepDef;
   const met = useMemo(() => new Set([...knowledge.met, ...unit.teaches, ...ownSkills(unit)]), [knowledge.met, unit]);
   const best = progress.units[unit.id];
+  const needs = useMemo(() => (knowledge.ready && place.index === 0 ? needsFrom(unit, knowledge.met, knowledge.notes.placed) : []), [knowledge, place.index, unit]);
 
   const open = (index: number, done: DoneByStep) => {
     const next = placeAt(unit, index, done);
@@ -173,6 +175,8 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
   const forward = () => open(place.index + 1, pending.current);
   const skip = () => open(place.index + 1, { ...pending.current, [step.id]: restSkipped(step, pending.current[step.id] ?? NONE) });
   const canPass = place.index + 1 < total;
+  /** A drill that is done has its own button that leads on. */
+  const drilled = step.kind === "fingers" && (place.done[step.id]?.length ?? 0) > 0;
 
   let body: ReactNode = null;
   if (phase === "saving") {
@@ -213,11 +217,14 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
         step={step}
         live={live}
         again={place.again}
+        needs={needs}
+        test={unit.kind === "checkpoint" || unit.kind === "exam"}
         noKeyboard={live && touch && !hasKeyboard && needsKeyboard(step)}
         onKeyboard={() => setHasKeyboard(true)}
         onBack={place.index > 0 ? () => open(place.index - 1, place.done) : undefined}
         onForward={canPass ? forward : undefined}
-        onSkip={canPass ? skip : undefined}
+        onSkip={canPass && !drilled ? skip : undefined}
+        onCheck={live && !place.again && readyForCheck(unit.steps, place.index, place.done) ? () => open(total - 1, pending.current) : undefined}
         onRead={(ms) => open(place.index + 1, { ...place.done, [step.id]: [{ kind: "step", finished: true, right: true, ms }] })}
       >
         {!live ? (
@@ -292,25 +299,41 @@ interface StepFrameProps {
   step: VimStep;
   live: boolean;
   again: boolean;
+  needs: readonly Need[];
+  /** The unit is one big check. */
+  test: boolean;
   noKeyboard: boolean;
   onKeyboard(): void;
   onBack?(): void;
   onForward?(): void;
   onSkip?(): void;
+  /** Everything was right so far: this leads past the mixed tasks. */
+  onCheck?(): void;
   /** A step that is only read or watched was left, after so many ms. */
   onRead(ms: number): void;
   children: ReactNode;
 }
 
 /** What is around every step: what to do, and the ways back and on. */
-function StepFrame({ step, live, again, noKeyboard, onKeyboard, onBack, onForward, onSkip, onRead, children }: StepFrameProps) {
+function StepFrame({ step, live, again, needs, test, noKeyboard, onKeyboard, onBack, onForward, onSkip, onCheck, onRead, children }: StepFrameProps) {
   const looksOn = step.kind === "read" || step.kind === "watch";
   return (
     <>
       <div aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2 text-center">
         <h2 className="text-2xl font-semibold tracking-tight text-balance text-text sm:text-3xl">{step.title}</h2>
         <p className="text-lg text-balance text-sub">{step.instruction}</p>
+        {step.kind === "check" && step.tasks.length > 0 && <p className="text-balance text-sub">A few keys more are fine. About twice as many do not count.</p>}
+        {onCheck && (
+          <div className="mt-2 flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+            <p className="text-text">Before this step you had everything right the first time. You can go straight to the check.</p>
+            <Button onClick={onCheck}>
+              Go to the check
+              <ArrowRight aria-hidden className="size-4" />
+            </Button>
+          </div>
+        )}
       </div>
+      {needs.length > 0 && <Needs needs={needs} test={test} />}
       <div className="flex-1">{noKeyboard ? <NoKeyboard check={step.kind === "check"} onSkip={onSkip} onTry={onKeyboard} /> : children}</div>
       {live && (
         <footer className="dim-while-typing flex min-h-12 flex-wrap items-center justify-between gap-3">
@@ -331,6 +354,7 @@ function StepFrame({ step, live, again, noKeyboard, onKeyboard, onBack, onForwar
             </Button>
           ) : (
             !noKeyboard &&
+            !onCheck &&
             onSkip && (
               <Button variant="ghost" onClick={onSkip}>
                 Skip this step
@@ -340,6 +364,33 @@ function StepFrame({ step, live, again, noKeyboard, onKeyboard, onBack, onForwar
         </footer>
       )}
     </>
+  );
+}
+
+/** More of them would hide the lesson: somebody who has met so few does better to begin earlier. */
+const MOST_NEEDS = 8;
+
+/** For a unit that was opened out of order: what it takes for granted, and where that is taught. */
+function Needs({ needs, test }: { needs: readonly Need[]; test: boolean }) {
+  const more = needs.length - MOST_NEEDS;
+  return (
+    <div data-needs className="mx-auto flex w-full max-w-3xl flex-col gap-3 rounded-theme bg-surface p-4">
+      <p className="text-text">This unit uses some commands from before that you have not met yet:</p>
+      <ul className="flex flex-wrap gap-2">
+        {needs.slice(0, MOST_NEEDS).map(({ unit, skills }) => (
+          <li key={unit.id}>
+            <Link href={`/vim/${unit.id}/`} prefetch={false} className="flex flex-wrap items-baseline gap-2 rounded-md bg-surface-2 px-3 py-1.5 hover:text-main">
+              <span className="text-sm">Unit {unit.number}</span>
+              {skills.map((skill) => (
+                <SkillKeys key={skill.id} keys={skill.keys} />
+              ))}
+            </Link>
+          </li>
+        ))}
+        {more > 0 && <li className="self-center text-sm text-sub">and {more} more {more === 1 ? "unit" : "units"}</li>}
+      </ul>
+      <p className="text-sm text-sub">{test ? "Learn them first, or see how far you get." : "Learn them first, or go on here and ask for the keys when you need them."}</p>
+    </div>
   );
 }
 
@@ -422,8 +473,8 @@ function StepBody({ unit, step, before, met, seed, onDone, onEnd, onCheckEnd }: 
     case "ask":
       return <AskView step={step} seed={seed} {...rest} />;
     case "job":
-      // Its text is not kept, so it always begins with the first note.
-      return <JobView job={step.job} met={met} nextLabel="Next step" onNote={onDone} onNext={onEnd} />;
+      // It keeps its own text, and goes on where it was left when the unit knows of as many notes.
+      return <JobView job={step.job} met={met} from={from} nextLabel="Next step" onNote={onDone} onNext={onEnd} />;
     case "check":
       return <CheckStep unit={unit} step={step} before={before} met={met} onDone={onDone} onEnd={onCheckEnd} />;
   }

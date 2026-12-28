@@ -34,6 +34,8 @@ describe("the first steps", () => {
   it("take any other word as well: it is about the change, not about blue", () => {
     expect(after("ciwpink<Esc>")).toMatchObject({ step: 1 });
     expect(after("ciwpink<Esc>j.j.")).toMatchObject({ step: 3 });
+    // As long as the old word, so that j comes down on a letter of the next one.
+    expect(after("ciwpurple<Esc>j.j.")).toMatchObject({ step: 3, lines: ["Paint the door purple.", "Paint the gate purple.", "Paint the wall purple."] });
   });
 
   it("do not go on for a word that is empty or half typed", () => {
@@ -52,6 +54,27 @@ describe("the first steps", () => {
   });
 
   it("go back when the change was undone", () => {
-    expect(after("ciwblue<Esc>u")).toMatchObject({ step: 0, at: 0 });
+    expect(after("ciwblue<Esc>u")).toMatchObject({ step: 0, at: 0, lost: false });
+  });
+
+  it("say when the keys no longer do what they should", () => {
+    // Enter in the middle of the word, a word typed in front of the old one, a letter taken out.
+    for (const keys of ["ciw<CR>", "ciw<CR>blue<Esc>", "i", "iblue", "iblue<Esc>", "x", "ciw<Esc>"]) expect(after(keys), keys).toMatchObject({ step: 0, lost: true });
+    // On another line or beside the word, ciw would change the wrong one.
+    for (const keys of ["j", "<CR>", "h"]) expect(after(keys), keys).toMatchObject({ step: 0, lost: true });
+    // Another mode.
+    for (const keys of ["v", ":", "/", "R"]) expect(after(keys), keys).toMatchObject({ lost: true });
+    for (const keys of ["ciwblue<Esc>jj", "ciwblue<Esc>jx"]) expect(after(keys), keys).toMatchObject({ lost: true });
+  });
+
+  it("find the learner again who went back by themselves", () => {
+    for (const keys of ["xu", "jk", "v<Esc>", "hl"]) expect(after(keys), keys).toMatchObject({ step: 0, at: 0, lost: false });
+    expect(after("ciwblue<Esc>jjk")).toMatchObject({ step: 1, at: 1, lost: false });
+    expect(after("ciwblue<Esc><Down>")).toMatchObject({ step: 1, at: 1, lost: false });
+  });
+
+  it("never say so on the way, nor after a key that did nothing", () => {
+    const keys = parseKeys("cx<Esc>ciwblx<BS>ue<Esc>.j.j.");
+    for (let n = 0; n <= keys.length; n++) expect(after(keys.slice(0, n).join("")), keys.slice(0, n).join("")).toMatchObject({ lost: false });
   });
 });

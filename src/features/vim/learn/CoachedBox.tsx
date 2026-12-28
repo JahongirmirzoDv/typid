@@ -17,13 +17,15 @@ export interface CoachedBoxProps {
   nextLabel: string;
   /** A step for practice: what was solved without the command it is about is asked for once more, with it. */
   practise?: boolean;
+  /** Part of a check. */
+  check?: boolean;
   /** The first try has ended: the one that counts. `ms` is the time it took. */
   onFirst(result: VimTry, ms: number): void;
   onNext(): void;
 }
 
 /** One task in the box, with the coach and the notes about commands that belong to it. Give it a `key` for each task. */
-export function CoachedBox({ task, hint, met, nextLabel, practise = false, onFirst, onNext }: CoachedBoxProps) {
+export function CoachedBox({ task, hint, met, nextLabel, practise = false, check, onFirst, onNext }: CoachedBoxProps) {
   const [advice, setAdvice] = useState<Advice | null>(null);
   const [aim, setAim] = useState<string | null>(null);
   const first = useRef(true);
@@ -59,7 +61,7 @@ export function CoachedBox({ task, hint, met, nextLabel, practise = false, onFir
   useInSight(area);
   return (
     <div ref={area}>
-      <VimBox task={task} hint={hint} met={met} advice={advice} aim={aim === null ? null : vimSkill(aim)} nextLabel={nextLabel} autoFocus onTry={take} onNext={onNext} />
+      <VimBox task={task} hint={hint} check={check} met={met} advice={advice} aim={aim === null ? null : vimSkill(aim)} nextLabel={nextLabel} autoFocus onTry={take} onNext={onNext} />
     </div>
   );
 }

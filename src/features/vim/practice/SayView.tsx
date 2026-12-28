@@ -62,7 +62,7 @@ export function SayView({ item, nextLabel = "Next", onDone, onNote, onNext }: {
     counted.current = true;
     const right = how === "right";
     onNote(noteAnswer(item.skills, right, Date.now()));
-    onDone({ kind: "question", finished: true, right, ms: Math.round(performance.now() - shownAt.current), skills: item.skills, keys: null, par: null, rating: null, helped: how === "shown" });
+    onDone({ kind: "question", finished: how !== "shown", right, ms: Math.round(performance.now() - shownAt.current), skills: item.skills, keys: null, par: null, rating: null, helped: how === "shown" });
   };
 
   const onKey = (key: VimKey) => {

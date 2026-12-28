@@ -1,14 +1,15 @@
 "use client";
 
 import { ArrowLeft } from "lucide-react";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { countMarks } from "@/features/learn/steps/shared";
 import { Button, Kbd } from "@/ui";
 import { VimStill } from "../box";
+import { useHeadingFocus } from "../practice/Choices";
 import { useDoneKeys } from "../practice/useDoneKeys";
 import { Ticked } from "../Ticked";
 import { CoachedBox } from "./CoachedBox";
-import { Count } from "./parts";
+import { Count, Counted } from "./parts";
 import { bare, choicesAreTexts } from "./QuestionView";
 import type { CheckItem } from "./steps";
 
@@ -35,13 +36,14 @@ export function MissedView({ items, met, leave, onSpent, onEnd, onBack }: Missed
         <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">Once more, with the keys</h2>
         <p className="text-lg text-sub">Press the keys that light up. Nothing counts here.</p>
       </div>
-      <div className="flex flex-1 flex-col gap-4">
-        {items.length > 1 && <Count what="Number" at={at} marks={countMarks(at, items.length)} />}
-        {item.kind === "task" ? (
-          <CoachedBox key={at} task={item.task} hint="guided" met={met} nextLabel={last ? leave : "Next"} onFirst={(_, ms) => onSpent(ms)} onNext={next} />
-        ) : (
-          <Answer key={at} item={item} nextLabel={last ? leave : "Next"} onNext={next} />
-        )}
+      <div className="flex-1">
+        <Counted count={items.length > 1 && <Count what="Number" at={at} marks={countMarks(at, items.length)} />}>
+          {item.kind === "task" ? (
+            <CoachedBox key={at} task={item.task} hint="guided" met={met} nextLabel={last ? leave : "Next"} onFirst={(_, ms) => onSpent(ms)} onNext={next} />
+          ) : (
+            <Answer key={at} item={item} nextLabel={last ? leave : "Next"} onNext={next} />
+          )}
+        </Counted>
       </div>
       <footer className="flex min-h-12 items-center">
         <Button variant="ghost" onClick={onBack}>
@@ -57,11 +59,11 @@ export function MissedView({ items, met, leave, onSpent, onEnd, onBack }: Missed
 function Answer({ item, nextLabel, onNext }: { item: Extract<CheckItem, { kind: "question" }>; nextLabel: string; onNext(): void }) {
   const { question } = item;
   const right = question.choices[question.answer];
-  const primary = useRef<HTMLButtonElement>(null);
+  const heading = useHeadingFocus();
   useDoneKeys({ Enter: onNext });
   return (
     <section aria-label="Question" className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h3 className="text-xl leading-relaxed text-text">
+      <h3 ref={heading} tabIndex={-1} className="text-xl leading-relaxed text-text">
         <Ticked text={question.ask} />
       </h3>
       {question.text !== undefined && (
@@ -69,7 +71,7 @@ function Answer({ item, nextLabel, onNext }: { item: Extract<CheckItem, { kind: 
           <VimStill text={question.text} />
         </div>
       )}
-      <div className="flex flex-col items-start gap-2 rounded-theme border-2 border-success bg-surface p-4">
+      <div className="flex flex-col gap-2 rounded-theme border-2 border-success bg-surface p-4">
         <p className="text-sm text-success">The right answer</p>
         {choicesAreTexts(question) ? (
           <VimStill text={bare(right)} size="sm" />
@@ -83,7 +85,7 @@ function Answer({ item, nextLabel, onNext }: { item: Extract<CheckItem, { kind: 
         <Ticked text={question.why} />
       </p>
       <div>
-        <Button ref={primary} variant="primary" onClick={onNext}>
+        <Button variant="primary" onClick={onNext}>
           {nextLabel}
           <Kbd>Enter</Kbd>
         </Button>

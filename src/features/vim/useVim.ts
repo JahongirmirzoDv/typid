@@ -5,16 +5,17 @@
  * prerendered and until everything has loaded, both hooks say what is true for
  * somebody new, with `ready` false.
  */
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { lightsOf, vimSkill } from "@/content/vim/skills";
 import { VIM_UNITS } from "@/content/vim/units";
 import { planVimReviews, type VimReviewPlan } from "@/engine/vimReview";
 import { isLearned } from "@/engine/vimSkill";
 import { useSyncStatus } from "@/features/sync/status";
 import { useHydrated } from "@/lib/useHydrated";
-import { localDay } from "@/store/db";
+import { endOfDay, localDay } from "@/store/db";
 import { useProgress, type UnitProgress } from "@/store/progress";
 import { NO_NOTES, readVim, useVimWrites, type VimNotes } from "./read";
+import { useLeftRounds } from "./useLeftRounds";
 
 export interface VimKnowledgeView {
   /** False until the notes have been read. */
@@ -45,6 +46,38 @@ function viewOf(notes: VimNotes, now: number): Loaded {
   };
 }
 
+/** Calls `look` when the learner comes back to the page, and when a new day begins: a window may stay in view all night. */
+function useLook(look: () => void): void {
+  const onLook = useEffectEvent(look);
+  useEffect(() => {
+    let timer = 0;
+    const waitForMidnight = () => {
+      timer = window.setTimeout(() => {
+        onLook();
+        waitForMidnight();
+      }, endOfDay(Date.now()) - Date.now() + 1000);
+    };
+    const onBack = () => {
+      if (!document.hidden) onLook();
+    };
+    waitForMidnight();
+    document.addEventListener("visibilitychange", onBack);
+    window.addEventListener("focus", onBack);
+    return () => {
+      window.clearTimeout(timer);
+      document.removeEventListener("visibilitychange", onBack);
+      window.removeEventListener("focus", onBack);
+    };
+  }, []);
+}
+
+/** The learner's day, "YYYY-MM-DD", also on a page that was left open overnight. */
+export function useToday(): string {
+  const [day, setDay] = useState(() => localDay(Date.now()));
+  useLook(() => setDay(localDay(Date.now())));
+  return day;
+}
+
 /** The learner's notes about Vim. The last ones stay on screen while they are read again. */
 export function useVimKnowledge(): VimKnowledgeView {
   const hydrated = useHydrated();
@@ -66,13 +99,10 @@ export function useVimKnowledge(): VimKnowledgeView {
   }, [arrived, writes, reads]);
 
   // A page that was left open overnight has the reviews of yesterday.
-  useEffect(() => {
-    const onVisible = () => {
-      if (!document.hidden) reload();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => document.removeEventListener("visibilitychange", onVisible);
-  }, [reload]);
+  useLook(reload);
+
+  // Another tab may have been closed since this page of the site was opened.
+  useLeftRounds();
 
   const ready = hydrated && loaded !== null;
   return { ...(ready ? loaded : NOTHING), ready, reload };

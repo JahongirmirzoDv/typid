@@ -47,6 +47,16 @@ export function StepBar({ total, index, finished }: { total: number; index: numb
   );
 }
 
+/** A task or a question with the count over it. It is as wide as what is in it: some tasks take the whole page. */
+export function Counted({ count, children }: { count: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mx-auto flex w-full flex-col gap-4 has-[section.max-w-3xl]:max-w-3xl">
+      {count}
+      {children}
+    </div>
+  );
+}
+
 /** "2 of 5" with a dot for each. `aside`: a few words about the last one, which have their place kept. */
 export function Count({ at, marks, what, aside }: { at: number; marks: readonly Mark[]; what: string; aside?: ReactNode }) {
   const now = Math.min(at + 1, marks.length);

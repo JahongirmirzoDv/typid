@@ -4,9 +4,13 @@ import type { ReactNode } from "react";
 import { act } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { vimUnitsOfStage } from "@/content/vim/units";
+import { VIM_SKILLS } from "@/content/vim/skills";
+import { VIM_UNITS, vimUnitsOfStage } from "@/content/vim/units";
+import { newVimKnowledge } from "@/engine/vimSkill";
+import { setValue } from "@/store/db";
 import { useProgress, type UnitProgress } from "@/store/progress";
 import { TestPage } from "../practice/testPage";
+import { SKILL_NOTE } from "../notes";
 import { readVim } from "../read";
 import { markMet, noteAnswer, noteHabit } from "../store";
 import { PLACEMENT } from "./placementTasks";
@@ -57,7 +61,7 @@ describe("the Vim hub", () => {
     page.show(<VimHub />);
     await page.until(() => page.text.includes("Continue"));
     expect(link("Open unit 3")).toBe("/vim/vim-fix/");
-    expect(page.text).toContain("2 of 89 units learned");
+    expect(page.text).toContain(`2 of ${VIM_UNITS.length} units learned`);
     expect(page.text).toContain("Nothing to come back to today");
     expect(page.text).not.toContain("Learn Vim from zero");
   });
@@ -79,9 +83,27 @@ describe("the Vim hub", () => {
     await page.until(() => page.text.includes("Start the reviews"));
     expect(link("Start the reviews")).toBe("/vim/practice/review/");
     expect(page.text).toContain("Your commands");
-    expect(page.text).toMatch(/0 of 135 learned, 3 met/);
+    expect(page.text).toContain(`0 of ${VIM_SKILLS.length} learned, 3 met`);
+    expect(page.text).toContain("on two or three different days");
     expect(page.text).toContain("Deleting letter by letter");
     expect(link("Practise it")).toBe("/vim/practice/slow/");
+  });
+
+  it("does not say that all is fresh when the ten of today are done and more is due", async () => {
+    const now = Date.now();
+    // Ten were asked today and come back in two days. Four are due and have to wait.
+    for (const [i, { id }] of VIM_SKILLS.slice(0, 14).entries())
+      await setValue(SKILL_NOTE + id, { ...newVimKnowledge(id, now - 3 * DAY), review: i < 10 ? { box: 1, due: now + 2 * DAY, last: now } : { box: 0, due: now - DAY, last: null } }, now);
+    page.show(<VimHub />);
+    await page.until(() => page.text.includes("Today's reviews"));
+    expect(page.text).toContain("That is enough for today. The rest can wait.");
+    expect(page.text).not.toContain("It is all still fresh");
+  });
+
+  it("says how long the course is, and from where on it can be used", () => {
+    const html = renderToStaticMarkup(<VimHub />);
+    expect(html).toMatch(/about \d+ hours/);
+    expect(html).toContain(`unit ${VIM_UNITS.find((u) => u.id === "vim-your-editor")!.number}`);
   });
 
   it("opens the placement by its address, so that Back leaves it", async () => {

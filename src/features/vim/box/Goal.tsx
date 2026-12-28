@@ -15,7 +15,7 @@ export interface GoalHandle {
 }
 
 /** The text to reach, beside the box. What still differs is marked, and lines that are right step back. */
-export function Goal({ ref, task, title, rows }: { ref: Ref<GoalHandle>; task: VimTask; title: string; rows: number }) {
+export function Goal({ ref, task, title, rows, small }: { ref: Ref<GoalHandle>; task: VimTask; title: string; rows: number; small: boolean }) {
   const mount = useRef<HTMLDivElement>(null);
   const more = useRef<HTMLParagraphElement>(null);
   const surface = useRef<TextSurface | null>(null);
@@ -31,7 +31,7 @@ export function Goal({ ref, task, title, rows }: { ref: Ref<GoalHandle>; task: V
         if (surface.current && drawn.current?.lines === lines && drawn.current.top === top) return;
         surface.current ??= new TextSurface(mount.current);
         drawn.current = { lines, top };
-        const compared = compareTexts(look.lines, lines);
+        const compared = compareTexts(look.lines, lines, look.cursor?.line);
         const from = Math.min(top, Math.max(0, look.lines.length - options.height));
         surface.current.draw({ ...look, top: from, height: options.height, compared: compared.lines, goneAtEnd: compared.goneAtEnd });
 
@@ -52,7 +52,7 @@ export function Goal({ ref, task, title, rows }: { ref: Ref<GoalHandle>; task: V
           <p key={i}>{line}</p>
         ))}
       </div>
-      <div aria-hidden data-size="md" data-mode={task.mode} translate="no" className="vb-still rounded-theme border border-dashed border-line" style={{ "--vb-rows": rows } as React.CSSProperties}>
+      <div aria-hidden data-size={small ? "sm" : "md"} data-mode={task.mode} translate="no" className="vb-still rounded-theme border border-dashed border-line" style={{ "--vb-rows": rows } as React.CSSProperties}>
         <div className="vb-window cursor-default!">
           <div ref={mount} className="vb-text" />
         </div>

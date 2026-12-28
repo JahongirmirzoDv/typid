@@ -8,6 +8,7 @@ import { MasteryMap } from "@/features/learn/MasteryMap";
 import { lightsGainedOn } from "@/features/learn/mastery-view";
 import { useFocusSoon } from "@/features/learn/steps/shared";
 import { GoalRing, loadToday, useStatus, useToday } from "@/features/motivation";
+import { localDay } from "@/store/db";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink } from "@/ui";
 import type { PlanUnit, ReviewProgress } from "./plan";
@@ -59,10 +60,7 @@ export function Recap({
   const activeDay = useToday((s) => s.day);
   const activeMs = useToday((s) => s.activeMs);
   const status = useStatus();
-  const [clock] = useState(() => {
-    const now = Date.now();
-    return { now, offsetMinutes: -new Date(now).getTimezoneOffset() };
-  });
+  const [now] = useState(() => Date.now());
   const done = useFocusSoon<HTMLButtonElement>();
 
   // The last run may still be on its way into the day's total.
@@ -81,12 +79,12 @@ export function Recap({
         streakDays: status?.streakDays ?? 0,
         dueTomorrow: dueByTomorrow(
           list.filter((k) => inReviews(layout, taught, k.key)),
-          clock.now,
-          clock.offsetMinutes,
+          now,
+          localDay,
         ),
         nextUnit,
       }),
-    [activeDay, activeMs, day, goalMinutes, review, reviewSkipped, list, layout, taught, status, clock, nextUnit],
+    [activeDay, activeMs, day, goalMinutes, review, reviewSkipped, list, layout, taught, status, now, nextUnit],
   );
 
   return (

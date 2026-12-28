@@ -80,8 +80,8 @@
  *      the page sends B a SKIP_WAITING message. (For the second case B only
  *      agrees if that tab is the one open tab, and the page only asks if it
  *      is online and nobody is typing.) B activates, writes down which units
- *      of the Vim course typid-A held, deletes typid-A, claims the tab, and
- *      the page reloads itself once. That load is answered by B from the
+ *      of the Vim course were opened with A, deletes typid-A, claims the tab,
+ *      and the page reloads itself once. That load is answered by B from the
  *      network and stored in typid-B, and B starts to fetch those units and
  *      the rest of the site into typid-B. Everything is B from here on.
  *
@@ -111,9 +111,9 @@ const PREFIX = "typid-";
 const CACHE = PREFIX + BUILD;
 const ORIGIN = self.location.origin;
 const HOME = ORIGIN + "/";
-// Where a cache keeps the list of the units opened before its build came, the newest last. No page has this address.
+// Where a cache keeps the list of the units the learner opened, the one opened last at its end. No page has this address.
 const OPENED = ORIGIN + "/opened-before";
-// No more of them than this: all 89 would add a third to what every update fetches.
+// No more of them than this: all of them would add a third to what every update fetches.
 const OPENED_MOST = 30;
 // A static host does not vary its answers, so stored copies match on URL alone.
 const BY_URL = { ignoreVary: true };
@@ -177,9 +177,13 @@ function storable(response, hashed) {
 }
 
 // Stores a copy without holding up the answer. A full disk is not an error
-// the learner should see, so a failed write is dropped.
+// the learner should see, so a failed write is dropped. The promise is for
+// what has to wait until the copy is there.
 function store(event, cache, key, response, hashed) {
-  if (storable(response, hashed)) event.waitUntil(cache.put(key, response.clone()).catch(() => {}));
+  if (!storable(response, hashed)) return Promise.resolve();
+  const stored = cache.put(key, response.clone()).catch(() => {});
+  event.waitUntil(stored);
+  return stored;
 }
 
 // The rest of this part is for what the worker fetches by itself, with no
@@ -250,39 +254,65 @@ self.addEventListener("activate", (event) => {
   event.waitUntil(
     (async () => {
       const older = (await caches.keys()).filter((name) => name.startsWith(PREFIX) && name !== CACHE);
-      await noteOpened(older).catch(() => {});
+      await carryOpened(older).catch(() => {});
       for (const name of older) await caches.delete(name);
       await self.clients.claim();
     })(),
   );
 });
 
-// The units the learner opened are in no list, so their addresses would be
-// lost with the older caches. Write them down here, and fill() fetches the
-// pages from this build. The pages themselves are not taken over: they name
-// the scripts of the old one.
-async function noteOpened(older) {
-  const opened = new Set();
+// The units the learner opened would be forgotten with the older caches. Take
+// over the list of them, and fill() fetches the pages from this build. The
+// pages themselves are not taken over: they name the scripts of the old one.
+async function carryOpened(older) {
+  const opened = [];
   for (const name of older) {
     const cache = await caches.open(name);
-    // That build's own list first: it may not have fetched them all, and what it holds besides is newer.
-    for (const path of await openedBefore(cache)) opened.add(path);
-    for (const request of await cache.keys()) opened.add(new URL(request.url).pathname);
+    // The worker from before the Vim course kept no list, so look at what is stored as well. It counts as older than the list.
+    for (const request of await cache.keys()) opened.push(new URL(request.url).pathname);
+    opened.push(...(await openedIn(cache)));
   }
-  const units = [...opened].filter((path) => WHEN_OPENED.includes(path)).slice(-OPENED_MOST);
-  if (units.length) await (await caches.open(CACHE)).put(OPENED, new Response(JSON.stringify(units)));
+  // The newest first, so that of a unit named twice the later place counts.
+  const units = [...new Set(opened.reverse())].filter((path) => WHEN_OPENED.includes(path)).slice(0, OPENED_MOST);
+  if (units.length) await keepOpened(await caches.open(CACHE), units.reverse());
 }
 
-async function openedBefore(cache) {
+async function openedIn(cache) {
   const list = await cache.match(OPENED);
   return list ? list.json() : [];
+}
+
+function keepOpened(cache, paths) {
+  return cache.put(OPENED, new Response(JSON.stringify(paths)));
+}
+
+// The learner opens a page. A unit goes to the end of the list, also when it
+// was opened before: the one in daily use must be the last to be dropped. The
+// cache cannot tell us that, since fill() stores units nobody has opened again.
+// One at a time, because each writes what the one before it has written.
+let noting = Promise.resolve();
+
+function noteOpened(url) {
+  noting = noting
+    .then(async () => {
+      const { pathname } = new URL(url);
+      if (!WHEN_OPENED.includes(pathname)) return;
+      const cache = await caches.open(CACHE);
+      const others = (await openedIn(cache)).filter((path) => path !== pathname);
+      await keepOpened(cache, [...others, pathname]);
+    })
+    .catch(() => {});
+  return noting;
 }
 
 // Messages from Offline.tsx.
 self.addEventListener("message", (event) => {
   const message = event.data || {};
   if (message.type === "SKIP_WAITING") event.waitUntil(takeOver(message.ifAlone));
-  if (message.type === "WARM") event.waitUntil(warm(message.page, message.urls).then(fill));
+  if (message.type === "WARM") {
+    event.waitUntil(noteOpened(message.page));
+    event.waitUntil(warm(message.page, message.urls).then(fill));
+  }
 });
 
 // The only place skipWaiting is called. Without ifAlone the learner pressed
@@ -318,7 +348,7 @@ async function warm(page, urls) {
   );
 }
 
-// Stores the rest of the site: the units opened before the last update, then
+// Stores the rest of the site: the units the learner opened, then
 // whatever is in LATER, each only if it is not in the cache yet. A few
 // requests at a time, so a page that is loading is not held up. Pages are
 // fetched past the browser's own cache, like the home page at install.
@@ -346,7 +376,7 @@ function fill() {
 
 async function fetchTheRest() {
   const shelf = await openShelf();
-  const units = await openedBefore(shelf.cache);
+  const units = await openedIn(shelf.cache);
   await fetchAll(shelf, units.reverse(), GIVE_UP_AFTER);
   await fetchAll(shelf, LATER, 1);
 }
@@ -390,13 +420,14 @@ self.addEventListener("fetch", (event) => {
 // Pages and page data. Online, the network always wins, so a new deployment
 // shows on the very next load. Offline, the last stored copy.
 async function networkFirst(event, key) {
+  if (event.request.mode === "navigate") event.waitUntil(noteOpened(key));
   const cache = await caches.open(CACHE);
   try {
     const response = await fetch(event.request);
-    store(event, cache, key, response, false);
+    const stored = store(event, cache, key, response, false);
     // A page has come from the network, so there is a connection: the moment
-    // to fetch whatever the cache still lacks.
-    if (event.request.mode === "navigate") event.waitUntil(fill());
+    // to fetch whatever the cache still lacks. This page it has by then.
+    if (event.request.mode === "navigate") event.waitUntil(stored.then(fill));
     return response;
   } catch (offline) {
     const stored = await cache.match(key, BY_URL);

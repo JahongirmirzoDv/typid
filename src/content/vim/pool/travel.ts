@@ -404,8 +404,8 @@ export const pool: VimPool = {
       start: STYLES,
       goal: STYLES,
       top: 55,
-      best: "<C-f><C-f><C-f>",
-      also: ["3<C-f>"],
+      best: "3<C-f>",
+      also: ["<C-f><C-f><C-f>"],
       skills: ["full-page"],
     },
     {

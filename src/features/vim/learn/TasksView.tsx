@@ -4,7 +4,7 @@ import { useState } from "react";
 import { countMarks } from "@/features/learn/steps/shared";
 import { isFirstTry } from "../types";
 import { CoachedBox } from "./CoachedBox";
-import { Count, type StepViewProps } from "./parts";
+import { Count, Counted, type StepViewProps } from "./parts";
 import { QuestionView } from "./QuestionView";
 
 /** Tasks one after another in the box. */
@@ -13,8 +13,7 @@ export function DoView({ step, from, met, leave, onDone, onEnd }: StepViewProps<
   const total = step.tasks.length;
   const last = at + 1 >= total;
   return (
-    <div className="flex flex-col gap-4">
-      {total > 1 && <Count what="Task" at={at} marks={countMarks(at, total)} />}
+    <Counted count={total > 1 && <Count what="Task" at={at} marks={countMarks(at, total)} />}>
       <CoachedBox
         key={at}
         task={step.tasks[at]}
@@ -25,7 +24,7 @@ export function DoView({ step, from, met, leave, onDone, onEnd }: StepViewProps<
         onFirst={(t, ms) => onDone(at, { kind: "task", finished: t.reached, right: isFirstTry(t) || (step.hint === "guided" && t.reached), ms })}
         onNext={() => (last ? onEnd() : setAt(at + 1))}
       />
-    </div>
+    </Counted>
   );
 }
 
@@ -35,8 +34,7 @@ export function AskView({ step, from, leave, seed, onDone, onEnd }: StepViewProp
   const total = step.questions.length;
   const last = at + 1 >= total;
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-4">
-      {total > 1 && <Count what="Question" at={at} marks={countMarks(at, total)} />}
+    <Counted count={total > 1 && <Count what="Question" at={at} marks={countMarks(at, total)} />}>
       <QuestionView
         key={at}
         question={step.questions[at]}
@@ -45,6 +43,6 @@ export function AskView({ step, from, leave, seed, onDone, onEnd }: StepViewProp
         onDone={(entry) => onDone(at, entry)}
         onNext={() => (last ? onEnd() : setAt(at + 1))}
       />
-    </div>
+    </Counted>
   );
 }

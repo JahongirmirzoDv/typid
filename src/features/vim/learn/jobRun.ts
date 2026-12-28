@@ -5,6 +5,7 @@ import { parseKeys } from "@/engine/vim/keys";
 import { formatMarked, parseMarked } from "@/engine/vim/marked";
 import { keyCost, parOf, rate, startTask, type Rating } from "@/engine/vim/task";
 import type { Pressed, VimEvent, VimKey, VimState } from "@/engine/vim/types";
+import type { JobSoFar, NotesDone } from "../place";
 
 /** Which notes this text fulfils. */
 export function notesDone(job: VimJob, text: string): boolean[] {
@@ -22,22 +23,50 @@ export interface JobPart {
   start: VimState;
   keys: readonly VimKey[];
   events: readonly VimEvent[];
+  /** Keys that were pressed for it before the page was closed. */
+  before: number;
 }
 
 export class JobRun {
   state: VimState;
   ticked: readonly boolean[];
   readonly parts: JobPart[] = [];
+  /** What was done before the page was closed. */
+  readonly earlier: readonly NotesDone[];
   private readonly goal: string;
-  private readonly counted = new Set<number>();
+  private readonly counted: Set<number>;
   /** What was pressed since the last tick. */
-  private now: { start: VimState; keys: VimKey[]; events: VimEvent[] };
+  private now: { start: VimState; keys: VimKey[]; events: VimEvent[]; before: number };
+  /** The last time that nothing was half typed, and how many of the keys since the last tick had been pressed by then. */
+  private rest: { state: VimState; keys: number };
 
-  constructor(readonly job: VimJob) {
-    this.state = startTask(job);
+  constructor(
+    readonly job: VimJob,
+    from: JobSoFar | null = null,
+  ) {
+    this.state = startTask(from ? { start: from.text } : job);
     this.goal = parseMarked(job.goal).lines.join("\n");
     this.ticked = notesDone(job, textOf(this.state));
-    this.now = { start: this.state, keys: [], events: [] };
+    this.earlier = from?.done ?? [];
+    this.counted = new Set(this.earlier.flatMap((d) => d.notes));
+    this.now = { start: this.state, keys: [], events: [], before: from?.keys ?? 0 };
+    this.rest = { state: this.state, keys: 0 };
+  }
+
+  /** Notes that were ticked at least once. */
+  get count(): number {
+    return this.counted.size;
+  }
+
+  /** What to keep for going on another time. The undo of Vim is not in it, as when a file is opened again. */
+  get soFar(): JobSoFar {
+    const { state, keys } = this.rest;
+    const { start, before } = this.now;
+    return {
+      text: formatMarked(state.lines, state.cursor),
+      done: [...this.earlier, ...this.parts.map((part) => ({ notes: part.notes, ...costOf(this.job, part) }))],
+      keys: before + total(keyCost({ start: formatMarked(start.lines, start.cursor) }, this.now.keys.slice(0, keys))),
+    };
   }
 
   get done(): boolean {
@@ -62,8 +91,9 @@ export class JobRun {
       if (first.length > 0) {
         for (const i of first) this.counted.add(i);
         this.parts.push({ notes: first, ...this.now });
-        this.now = { start: this.state, keys: [], events: [] };
+        this.now = { start: this.state, keys: [], events: [], before: 0 };
       }
+      this.rest = { state: this.state, keys: this.now.keys.length };
     }
     return { ...pressed, state: this.state, before, news, left };
   }
@@ -85,20 +115,25 @@ export interface NoteCost {
 }
 
 /** What a part of the job took. Notes that were done in one go are counted together. */
-export function costOf(job: VimJob, { notes, start, keys }: JobPart): NoteCost {
-  const spent = keyCost({ start: formatMarked(start.lines, start.cursor) }, keys);
+export function costOf(job: VimJob, { notes, start, keys, before }: JobPart): NoteCost {
+  const own = keyCost({ start: formatMarked(start.lines, start.cursor) }, keys);
+  const spent = { ...own, command: own.command + before };
   const par = notes.map((i) => parOf(taskOfNote(job, i, start))).reduce((a, b) => ({ command: a.command + b.command, typed: a.typed + b.typed }));
   return { keys: total(spent), par: total(par), rating: rate(spent, par) };
 }
 
 export interface Dear extends NoteCost {
   note: number;
-  part: JobPart;
+  /** Not there when it was done before the page was closed: its keys are not kept. */
+  part?: JobPart;
 }
 
 /** The notes that took far more keys than a good answer, the worst first, and the sums of the whole job. */
 export function dearest(run: JobRun, most = 3): { list: Dear[]; keys: number; par: number } {
-  const costs = run.parts.map((part) => ({ note: part.notes[0], part, ...costOf(run.job, part) }));
+  const costs: Dear[] = [
+    ...run.earlier.map(({ notes, ...cost }) => ({ note: notes[0], ...cost })),
+    ...run.parts.map((part) => ({ note: part.notes[0], part, ...costOf(run.job, part) })),
+  ];
   const list = costs
     .filter((c) => c.rating === "long")
     .sort((a, b) => b.keys - b.par - (a.keys - a.par))

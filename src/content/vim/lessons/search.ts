@@ -226,7 +226,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -482,7 +482,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -703,7 +703,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {
@@ -871,7 +871,7 @@ export const lessons: VimLessons = {
           ask: "What does `cgn` do?",
           choices: ["Changes the next place that fits your last search", "Changes every place at once", "Goes to the next place and changes nothing"],
           answer: 0,
-          why: "One place, then the dot for the next. To only look, there is `n`.",
+          why: "One place, then the dot for the next. To only look, press `n`.",
           skills: ["change-match"],
         },
         {
@@ -930,7 +930,7 @@ export const lessons: VimLessons = {
     {
       kind: "do",
       title: "With the keys shown",
-      instruction: "Follow the keys under the box.",
+      instruction: "Follow the keys that light up.",
       hint: "guided",
       tasks: [
         {

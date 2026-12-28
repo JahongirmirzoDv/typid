@@ -1,6 +1,7 @@
-import { Check, Minus } from "lucide-react";
+import { Check } from "lucide-react";
 import type { VimDaily } from "../notes";
 import { dayWords, weeksUntil } from "./days";
+import { keysText } from "./summary";
 
 const WEEKS = 5;
 const DAY_NAMES = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
@@ -24,14 +25,14 @@ export function Calendar({ today, days }: { today: string; days: VimDaily }) {
           <tr key={week[0]}>
             {week.map((day) => {
               const one = days[day];
-              const words = `${dayWords(day)}: ${one ? (one.reached ? `done in ${one.keys} keys` : "tried") : day > today ? "still to come" : "no edit"}`;
-              const look = one?.reached ? "bg-main/20 text-text" : one ? "border border-line text-sub" : day > today ? "opacity-40 border border-dashed border-line" : "bg-surface";
+              const words = `${dayWords(day)}: ${one ? `done in ${keysText(one.keys)}${one.helped ? ", with help" : ""}` : day > today ? "still to come" : "no edit"}`;
+              const look = one ? (one.helped ? "border border-line text-sub" : "bg-main/20 text-text") : day > today ? "opacity-40 border border-dashed border-line" : "bg-surface";
               return (
                 <td key={day} title={words} className={`size-10 rounded-md p-0 ${look} ${day === today ? "outline-2 outline-offset-1 outline-main" : ""}`}>
                   <span className="sr-only">{words}</span>
                   <span aria-hidden className="flex flex-col items-center justify-center font-mono text-xs leading-tight">
-                    {one ? one.reached ? <Check className="size-3.5 text-main" /> : <Minus className="size-3.5" /> : null}
-                    {one?.reached && one.keys}
+                    {one && <Check className={`size-3.5 ${one.helped ? "" : "text-main"}`} />}
+                    {one?.keys}
                   </span>
                 </td>
               );

@@ -6,6 +6,7 @@ import { createRng } from "@/engine/rng";
 import { createVim, formatKeys, parseKeys, parseMarked, press, run, type Pos, type VimState } from "./index";
 import { countDigits, needsOf } from "./needs";
 import { shortestEdit, shortestMove, weigh } from "./solver";
+import { workOf } from "./testTime";
 
 const ALL: ReadonlySet<string> = new Set(VIM_SKILLS.map((s) => s.id));
 const STAGE2: ReadonlySet<string> = new Set(VIM_UNITS.filter((u) => u.stage === "start" || u.stage === "move").flatMap((u) => u.teaches));
@@ -226,11 +227,7 @@ describe("shortestMove", () => {
     const times = Array.from({ length: 60 }, () => {
       const [from, to] = [rng.pick(places), rng.pick(places)];
       // The best of three: on a busy computer any one of them may have to wait for its turn.
-      const tries = Array.from({ length: 3 }, () => {
-        const begin = performance.now();
-        shortestMove(lines, from, to, ALL);
-        return performance.now() - begin;
-      });
+      const tries = Array.from({ length: 3 }, () => workOf(() => shortestMove(lines, from, to, ALL)).ms);
       return Math.min(...tries);
     }).sort((a, b) => a - b);
     expect(times[30]).toBeLessThan(20);

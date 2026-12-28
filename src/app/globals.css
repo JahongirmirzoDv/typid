@@ -84,6 +84,11 @@ body {
   border-radius: 4px;
 }
 
+/* The page puts the focus here so that a screen reader reads it. Nobody can tab to it, and a ring would look like a field. */
+:is(h1, h2, h3, h4, h5, h6, li)[tabindex="-1"]:focus-visible {
+  outline: none;
+}
+
 /* ------------------------------------------------------------------ */
 /* Focus mode: while someone is typing, everything else steps back.    */
 /* ------------------------------------------------------------------ */

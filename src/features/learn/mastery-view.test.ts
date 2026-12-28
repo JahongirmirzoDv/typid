@@ -9,7 +9,7 @@ import {
   recordPress,
   type KeyKnowledge,
 } from "@/engine/mastery";
-import { DAY_MS, applyReview } from "@/engine/review";
+import { DAY_MS, applyReview, dayKey } from "@/engine/review";
 import {
   LIGHTS,
   LIGHT_INFO,
@@ -254,7 +254,18 @@ describe("reviewWords", () => {
 
   it("uses the learner's own day, not the UTC day", () => {
     // 11 hours after noon UTC is 23:00 UTC on Saturday, but already Sunday at UTC+2.
-    expect(reviewWords(at(NOW + 11 * 3_600_000), NOW, 120)).toBe("Review: due tomorrow.");
+    expect(reviewWords(at(NOW + 11 * 3_600_000), NOW, (t) => dayKey(t, 120))).toBe("Review: due tomorrow.");
+  });
+});
+
+describe("reviewWords around a change of the clocks", () => {
+  it("asks for the day of each moment, not for one shift of the clock", () => {
+    // UTC+1, and UTC+2 from Sunday on: 22:30 UTC on Sunday is 00:30 on Monday.
+    const dayOf = (t: number) => dayKey(t, t < Date.UTC(2026, 11, 27) ? 60 : 120);
+    const due = Date.UTC(2026, 11, 27, 22, 30);
+    const k: KeyKnowledge = { ...fresh("e"), review: { box: 1, due, last: NOW } };
+    expect(reviewWords(k, NOW, dayOf)).toBe("Review: due in 2 days.");
+    expect(reviewWords(k, NOW, (t) => dayKey(t, 60))).toBe("Review: due tomorrow.");
   });
 });
 

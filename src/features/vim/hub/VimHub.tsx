@@ -11,12 +11,13 @@ import { ButtonLink, Card, Kbd, PageHeader, ProgressBar, buttonClass } from "@/u
 import { namesOf } from "../commands/names";
 import { nextUnitFor } from "../next";
 import { VIM_MODES } from "../practice/catalog";
-import { useVimKnowledge, useVimProgress, type VimKnowledgeView, type VimProgressView } from "../useVim";
+import { localDay } from "@/store/db";
+import { useToday, useVimKnowledge, useVimProgress, type VimKnowledgeView, type VimProgressView } from "../useVim";
 import { LightsMap } from "./LightsMap";
 import { StageMap } from "./StageMap";
 import { TryFirst } from "./TryFirst";
 import { useHash } from "./useHash";
-import { habitToDrop, lightsByStage } from "./view";
+import { HOW_LIGHTS_GO_ON, habitToDrop, inHours, lightsByStage, minutesUpTo, moreIsDue } from "./view";
 
 const PlacementView = dynamic(() => import("./PlacementView").then((m) => m.PlacementView));
 
@@ -71,7 +72,7 @@ function Newcomer({ live }: { live: boolean }) {
           </a>
         </div>
         <p className="text-sm text-sub">
-          {VIM_SKILLS.length} commands in {VIM_UNITS.length} units of about ten minutes. Nothing to install.
+          {VIM_SKILLS.length} commands in {VIM_UNITS.length} units of about ten minutes: about {inHours(minutesUpTo(VIM_UNITS.at(-1)!.id))} in all. Nothing to install.
         </p>
       </div>
       <Card className="p-5 sm:p-6">
@@ -90,7 +91,7 @@ function Learner({ progress, knowledge, next }: { progress: VimProgressView; kno
       <PageHeader title="Vim" lead="One unit at a time, and a few commands to come back to each day." />
       <div className="grid gap-4 lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <ContinueCard progress={progress} next={next} />
-        <ReviewCard reviews={knowledge.reviews} />
+        <ReviewCard knowledge={knowledge} />
       </div>
       {habit && (
         <Card className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
@@ -129,6 +130,7 @@ function Learner({ progress, knowledge, next }: { progress: VimProgressView; kno
             Every command
           </Link>
         </div>
+        {knowledge.learned.size < VIM_SKILLS.length && <p className="-mt-1 mb-4 text-sm text-sub">{HOW_LIGHTS_GO_ON}</p>}
         <LightsMap stages={stages} />
       </Card>
       {keepOldEditor && (
@@ -184,7 +186,8 @@ function ContinueCard({ progress, next }: { progress: VimProgressView; next: Vim
   );
 }
 
-function ReviewCard({ reviews }: { reviews: VimKnowledgeView["reviews"] }) {
+function ReviewCard({ knowledge: { reviews, notes } }: { knowledge: VimKnowledgeView }) {
+  const today = useToday();
   const due = reviews.skills.length > 0;
   return (
     <Card className="flex flex-col items-start justify-between gap-5 p-6">
@@ -192,7 +195,9 @@ function ReviewCard({ reviews }: { reviews: VimKnowledgeView["reviews"] }) {
         <h2 className="font-medium text-text">{reviews.welcomeBack && due ? "Welcome back" : "Today's reviews"}</h2>
         <p className="mt-1 text-sub">
           {!due
-            ? "Nothing to come back to today. It is all still fresh."
+            ? moreIsDue(notes.skills, today, localDay)
+              ? "That is enough for today. The rest can wait."
+              : "Nothing to come back to today. It is all still fresh."
             : reviews.welcomeBack
               ? `${reviews.skills.length < 10 ? "A few" : "Ten"} commands to warm up, the ones you use most. The rest can wait.`
               : "A few commands you met before, just before you would forget them."}

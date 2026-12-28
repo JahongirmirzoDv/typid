@@ -39,8 +39,10 @@ function goalOf(task: Pick<VimTask, "goal">): Marked {
   return goal;
 }
 
-const samePlace = (a: Pos, b: Pos) => a.line === b.line && a.col === b.col;
-const sameLines = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((line, i) => line === b[i]);
+export const samePlace = (a: Pos, b: Pos): boolean => a.line === b.line && a.col === b.col;
+export const sameLines = (a: readonly string[], b: readonly string[]): boolean => a.length === b.length && a.every((line, i) => line === b[i]);
+
+const SAVES: ReadonlySet<string> = new Set([":w", ":wq", ":x", "ZZ"]);
 
 function wasSaved(events: readonly VimEvent[]): boolean {
   return events.some((e) => e.type === "command" && e.name === ":w" && !e.failed);
@@ -50,9 +52,10 @@ function wasSaved(events: readonly VimEvent[]): boolean {
 export function whatIsMissing(task: VimTask, state: VimState, events: readonly VimEvent[]): Missing | null {
   const goal = goalOf(task);
   if (state.pending !== "" || state.prompt !== "") return "pending";
+  // Leaving without saving throws the text away, so nothing but the way of leaving counts. Vim may well close as "saved":
+  // that is what it calls a text with no change in it.
+  if (task.quit === "unsaved") return state.quit === null || events.some((e) => e.type === "command" && !e.failed && SAVES.has(e.name)) ? "quit" : null;
   if (state.quit !== (task.quit ?? null)) return "quit";
-  // Leaving without saving throws the text away, so only the way of leaving counts.
-  if (task.quit === "unsaved") return null;
   if (!sameLines(state.lines, goal.lines)) return "text";
   if (state.mode !== (task.mode ?? "normal")) return "mode";
   if (state.recording !== null) return "recording";
@@ -90,10 +93,11 @@ const DELETES: ReadonlySet<VimKey> = new Set(["<BS>", "<C-w>", "<C-u>"]);
 const size = (state: VimState) => state.lines.reduce((n, line) => n + [...line].length + 1, 0);
 const total = (cost: KeyCost) => cost.command + cost.typed;
 
-/**
- * What the keys cost. One change that was taken back, and the `u` that did it, are left out: everybody may slip once.
- */
-export function keyCost(task: Pick<VimTask, "start" | "before">, keys: readonly VimKey[]): KeyCost {
+/** Normal mode, and nothing half typed. */
+export const isResting = (state: VimState): boolean => state.mode === "normal" && state.pending === "";
+
+/** The cost, and whether a change that was taken back was left out of it. */
+function count(task: Pick<VimTask, "start" | "before">, keys: readonly VimKey[]): { cost: KeyCost; slip: boolean } {
   let state = startTask(task);
   const sum: KeyCost = { command: 0, typed: 0 };
   /** Of the command that is not finished yet. */
@@ -101,7 +105,10 @@ export function keyCost(task: Pick<VimTask, "start" | "before">, keys: readonly 
   /** Letters typed since the last move, which a Backspace may take back for free. */
   let fresh = 0;
   let lastChange: KeyCost | null = null;
-  let forgiven = false;
+  /** What was left out: a change and its `u`. */
+  let slip: KeyCost | null = null;
+  /** What the keys of `before` began is a part of the task. Only after it can the learner slip. */
+  let own = isResting(state);
 
   for (const key of keys) {
     const { state: next, events } = press(state, key);
@@ -123,21 +130,36 @@ export function keyCost(task: Pick<VimTask, "start" | "before">, keys: readonly 
 
     for (const event of events) {
       if (event.type !== "command" || event.replayed) continue;
-      if (event.name === "u" && event.changed && lastChange && !forgiven) {
-        forgiven = true;
+      if (event.name === "u" && event.changed && lastChange && !slip) {
+        slip = { command: lastChange.command + now.command, typed: lastChange.typed };
         sum.command -= lastChange.command;
         sum.typed -= lastChange.typed;
         lastChange = null;
       } else {
         sum.command += now.command;
         sum.typed += now.typed;
-        if (event.changed) lastChange = event.name === "u" || event.name === "<C-r>" ? null : now;
+        if (event.changed) lastChange = !own || event.name === "u" || event.name === "<C-r>" ? null : now;
       }
       now = { command: 0, typed: 0 };
       fresh = 0;
     }
+    own ||= isResting(state);
   }
-  return { command: sum.command + now.command, typed: sum.typed + now.typed };
+  const cost = { command: sum.command + now.command, typed: sum.typed + now.typed };
+  // Nothing else was pressed, so this was the way and no slip.
+  return slip && total(cost) === 0 ? { cost: slip, slip: false } : { cost, slip: slip !== null };
+}
+
+/**
+ * What the keys cost. One change that was taken back, and the `u` that did it, are left out: everybody may slip once.
+ */
+export function keyCost(task: Pick<VimTask, "start" | "before">, keys: readonly VimKey[]): KeyCost {
+  return count(task, keys).cost;
+}
+
+/** Whether a change that was taken back is left out of `keyCost`: then the number is smaller than what was pressed. */
+export function isSlipLeftOut(task: Pick<VimTask, "start" | "before">, keys: readonly VimKey[]): boolean {
+  return count(task, keys).slip;
 }
 
 const answers = (task: VimTask) => [task.best, ...(task.also ?? [])].map((keys) => keyCost(task, parseKeys(keys)));

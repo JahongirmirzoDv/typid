@@ -5,7 +5,7 @@ import type { Mark } from "@/features/learn/steps/shared";
 import type { VimDone } from "../scoring";
 import { checkWords, rightInCheck } from "./afterTry";
 import { CoachedBox } from "./CoachedBox";
-import { Count } from "./parts";
+import { Count, Counted } from "./parts";
 import { QuestionView } from "./QuestionView";
 import type { CheckItem } from "./steps";
 
@@ -51,27 +51,26 @@ export function CheckView({ row, before, seed, met, onDone, onEnd }: CheckViewPr
       }
     />
   );
-  return item.kind === "task" ? (
-    <div className="flex flex-col gap-4">
-      {count}
-      <CoachedBox
-        key={at}
-        task={item.task}
-        hint="unaided"
-        met={met}
-        nextLabel={nextLabel}
-        onFirst={(t, ms) => {
-          const right = rightInCheck(t);
-          setVerdict({ text: checkWords(t), right });
-          done({ kind: "task", finished: t.reached, right, ms });
-        }}
-        onNext={next}
-      />
-    </div>
-  ) : (
-    <div className="flex flex-col gap-4">
-      {count}
-      <QuestionView key={at} question={item.question} seed={`${seed} ${at}`} nextLabel={nextLabel} onDone={done} onNext={next} />
-    </div>
+  return (
+    <Counted count={count}>
+      {item.kind === "task" ? (
+        <CoachedBox
+          key={at}
+          task={item.task}
+          hint="unaided"
+          check
+          met={met}
+          nextLabel={nextLabel}
+          onFirst={(t, ms) => {
+            const right = rightInCheck(t);
+            setVerdict({ text: checkWords(t), right });
+            done({ kind: "task", finished: t.reached, right, ms });
+          }}
+          onNext={next}
+        />
+      ) : (
+        <QuestionView key={at} question={item.question} seed={`${seed} ${at}`} nextLabel={nextLabel} onDone={done} onNext={next} />
+      )}
+    </Counted>
   );
 }

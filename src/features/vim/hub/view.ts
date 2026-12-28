@@ -2,7 +2,7 @@
 import { vimHabit, type VimHabit } from "@/content/vim/habits";
 import { VIM_SKILLS, lightsOf } from "@/content/vim/skills";
 import type { VimSkill, VimStage } from "@/content/vim/types";
-import { VIM_STAGES, vimUnitsOfStage } from "@/content/vim/units";
+import { VIM_STAGES, VIM_UNITS, vimUnitsOfStage } from "@/content/vim/units";
 import type { VimKnowledge } from "@/engine/vimSkill";
 import type { VimHabitNote } from "../notes";
 
@@ -41,6 +41,26 @@ export function lightsByStage(known: Known): StageLights[] {
       });
     return { stage, commands, met: commands.filter((c) => c.met).length, learned: commands.filter((c) => c.on === c.of).length };
   });
+}
+
+/** Said under the number of learned commands: after two stages it may still be 0. */
+export const HOW_LIGHTS_GO_ON = "A light goes on when you get the command right on two or three different days. So come back tomorrow.";
+
+/** Whether a command is due that the plan for today has no place for. `dayOf`: the learner's calendar day of an instant. */
+export function moreIsDue(known: Known, today: string, dayOf: (at: number) => string): boolean {
+  return Object.values(known).some((k) => BY_ID.has(k.id) && dayOf(k.review.due) <= today);
+}
+
+/** What the units take from the first one to this one, in minutes. */
+export function minutesUpTo(unitId: string): number {
+  const last = VIM_UNITS.findIndex((u) => u.id === unitId);
+  return VIM_UNITS.slice(0, last + 1).reduce((sum, u) => sum + u.minutes, 0);
+}
+
+/** "1 hour", "14 hours" */
+export function inHours(minutes: number): string {
+  const hours = Math.max(1, Math.round(minutes / 60));
+  return hours === 1 ? "1 hour" : `${hours} hours`;
 }
 
 /** Seen less often, it was a slip. */

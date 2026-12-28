@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { UNIT_LIST } from "@/content/curriculum";
+import { VIM_STAGES, VIM_UNITS } from "@/content/vim/units";
 import { consistencyFromVariation } from "@/engine/math";
 import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
@@ -203,5 +204,21 @@ describe("what the guides say", () => {
   it("the plateau guide covers the four speeds", () => {
     const headings = getGuide("plateaus")!.sections.map((s) => s.heading).join(" ");
     for (const speed of ["40", "60", "80", "100"]) expect(headings).toContain(speed);
+  });
+});
+
+describe("the guide about Vim", () => {
+  const text = JSON.stringify(GUIDES.find((g) => g.slug === "learn-vim"));
+  const minutes = (upTo: number) => VIM_UNITS.filter((u) => VIM_STAGES.findIndex((s) => s.id === u.stage) < upTo).reduce((sum, u) => sum + u.minutes, 0);
+
+  it("says how long the course is, and where one can stop", () => {
+    // 62 minutes and the 11 of vim-lines are 73 for the first stage, and 838 in all.
+    expect(minutes(1)).toBe(73);
+    expect(text).toContain("After stage 1, about 75 minutes");
+    // 73 + 72 + 41 + 78 + 46 + 79 = 389, which is 6.5 hours.
+    expect(Math.round(minutes(6) / 30) / 2).toBe(6.5);
+    expect(text).toContain("After stage 6, about six and a half hours");
+    expect(Math.round(minutes(VIM_STAGES.length) / 60)).toBe(14);
+    expect(text).toContain(`${VIM_UNITS.length} units, about 14 hours`);
   });
 });

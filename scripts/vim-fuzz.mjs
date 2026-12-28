@@ -347,12 +347,14 @@ function leftOut({ text, parts }) {
       if (key === "u" && state.mode === "normal" && /[^\x00-\x7f]/.test([...next.state.lines[at.line]].slice(0, at.col).join(""))) return "bytes";
       if (state.mode.startsWith("visual") && next.state.mode === "normal" && [...next.state.lines[at.line]][at.col] === "\t") return "tab";
       if (state.mode === "normal" && /^(?:u|U|<C-r>)$/.test(key) && state.lines !== next.state.lines && next.state.lines.some((l) => l.includes("\t"))) return "undo tab";
+      // Ctrl-w may take away the very letter that makes the difference.
+      const beforeIt = state.lines.join("");
       state = next.state;
       events.push(...next.events);
       if (state.message.startsWith("E493")) return "backwards";
       if (state.message.startsWith("E16") && keys.includes(";")) return "past the end";
       if (state.message.startsWith('E353: Nothing in register "')) return "empty register";
-      if (state.session && /^<(?:BS|C-h|C-w|C-u)>$/.test(key) && (state.session.replace || state.cursor.col <= state.session.start.col) && /[^\x00-\x7f]/.test(state.lines.join(""))) return "bytes";
+      if (state.session && /^<(?:BS|C-h|C-w|C-u)>$/.test(key) && (state.session.replace || state.cursor.col <= state.session.start.col) && /[^\x00-\x7f]/.test(beforeIt)) return "bytes";
       if (state.session?.replace && /^<(?:BS|C-h|C-w|C-u)>$/.test(key) && state.cursor.col <= state.session.start.col) return "R<BS>";
       if (state.session?.block && key === "<Del>" && next.state.lines.length < before.length) return "block backspace";
       if (state.session?.block && /^<C-[tdo]>$/.test(key)) return "block indent";

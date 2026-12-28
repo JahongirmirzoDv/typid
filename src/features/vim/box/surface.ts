@@ -78,11 +78,12 @@ export class TextSurface {
 }
 
 /** Two lines with the same signature look the same. */
-function signature({ lines, cursor, target, selection, compared, goneAtEnd }: Look, line: number, numbered: boolean): string {
+function signature({ lines, cursor, target, spaces, selection, compared, goneAtEnd }: Look, line: number, numbered: boolean): string {
   const text = lines[line];
   let of = numbered ? `${line}` : "";
   if (cursor?.line === line) of += `c${cursor.col}${cursor.shape}`;
   if (target?.line === line) of += `t${target.col}`;
+  for (const gap of spaces ?? []) if (gap.line === line) of += `d${gap.col},${gap.n}`;
   if (selection) of += `s${selectionOn(selection, line, text.length) ?? ""}`;
   const goal = compared?.[line];
   if (goal) of += `g${goal.isNew}${goal.gone}${goal.ranges.join(";")}${line === lines.length - 1 ? goneAtEnd : ""}`;

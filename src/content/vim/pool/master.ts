@@ -36,7 +36,6 @@ export const pool: VimPool = {
       start: "Name: ▮Ines Duarte\nPhone: 555 0142\nTown: Vila Nova\n\nOn the envelope: NAME, 6 Rose Lane, TOWN",
       goal: "Name: Ines Duarte\nPhone: 555 0142\nTown: Vila Nova\n\nOn the envelope: Ines Duarte, 6 Rose Lane, Vila Nova",
       best: "\"ay$jj\"by$/NAM<CR>viw\"ap/TOW<CR>viw\"bp",
-      also: ["y$/NAM<CR>viwp?Vil<CR>y$/TOW<CR>viwp"],
       skills: ["named-register", "visual-paste", "search"],
       why: "Two texts, two slots with names of your own. Then you copy both on one way, and paste both on the next.",
     },

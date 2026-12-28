@@ -39,7 +39,7 @@ function QuestionText({ text }: { text: string }) {
   }, []);
   if (!long) return <VimStill text={text} />;
   return (
-    <div ref={box} tabIndex={0} role="group" aria-label="The text of the question" className="max-h-[26rem] overflow-y-auto overscroll-contain rounded-theme">
+    <div ref={box} tabIndex={0} role="group" aria-label="The text of the question" className="max-h-[min(26rem,40vh)] overflow-y-auto overscroll-contain rounded-theme">
       <VimStill text={text} />
     </div>
   );
@@ -84,7 +84,7 @@ export function QuestionView({ question, seed, nextLabel, onDone, onNext }: Ques
   });
   return (
     <section ref={root} aria-label="Question" className="mx-auto flex w-full max-w-3xl flex-col gap-6">
-      <h3 ref={heading} tabIndex={-1} className="text-xl leading-relaxed text-text outline-none">
+      <h3 ref={heading} tabIndex={-1} className="text-xl leading-relaxed text-text">
         <Ticked text={question.ask} />
       </h3>
       {question.text !== undefined && <QuestionText text={question.text} />}

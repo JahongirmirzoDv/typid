@@ -49,8 +49,8 @@ describe("buildCommands", () => {
 
   it("finds every page of the Vim course by its name, and lists none of them before something is typed", () => {
     const quiet = all.filter((c) => c.quiet);
-    // Practice, commands and certificate, 14 modes and 89 units.
-    expect(quiet).toHaveLength(3 + 14 + 89);
+    // Practice, commands and certificate, 14 modes and 90 units.
+    expect(quiet).toHaveLength(3 + 14 + 90);
     expect(filterByQuery(all, "").some((c) => c.quiet)).toBe(false);
     const best = (query: string) => (filterByQuery(all, query)[0]?.action as { href?: string }).href;
     expect(best("vim")).toBe("/vim/");
@@ -59,7 +59,7 @@ describe("buildCommands", () => {
     expect(best("vim practice")).toBe("/vim/practice/");
     expect(best("vim certificate")).toBe("/vim/certificate/");
     expect(best("your first win")).toBe("/vim/vim-first-win/");
-    expect(best("vim unit 34")).toBe("/vim/vim-word-object/");
+    expect(best("vim unit 35")).toBe("/vim/vim-word-object/");
     expect(best("ciw")).toBe("/vim/vim-first-win/");
     expect(best("target hop")).toBe("/vim/practice/hop/");
     expect(best("fewest keys")).toBe("/vim/practice/golf/");

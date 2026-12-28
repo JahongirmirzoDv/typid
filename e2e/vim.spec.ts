@@ -3,7 +3,9 @@ import { test, type Locator, type Page } from "@playwright/test";
 import { lessons } from "../src/content/vim/lessons/start";
 import { pool } from "../src/content/vim/pool/start";
 import { PLACEMENT } from "../src/features/vim/hub/placementTasks";
+import { VIM_SKILLS } from "../src/content/vim/skills";
 import type { VimQuestion, VimTask } from "../src/content/vim/types";
+import { VIM_UNITS } from "../src/content/vim/units";
 import { expect, typeChar } from "./helpers";
 
 /**
@@ -125,7 +127,10 @@ test.describe("The Vim course", () => {
     const unit = page.getByRole("link", { name: /^Open unit \d+$/ });
     const [name, href] = [await unit.innerText(), await unit.getAttribute("href")];
     expect(name).not.toBe("Open unit 1");
-    await page.goto("/vim/");
+    // The front page shows it once it is stored. A page that is left before that can lose it.
+    await page.getByRole("link", { name: "See the whole course" }).click();
+    await expect(page.getByRole("link", { name })).toHaveAttribute("href", href!);
+    await page.reload();
     await expect(page.getByRole("link", { name })).toHaveAttribute("href", href!);
   });
 
@@ -139,7 +144,7 @@ test.describe("The Vim course", () => {
 
     // The front page knows it, and the typing course does not count it.
     await page.goto("/vim/");
-    await expect(page.getByText(/^1 of 89\s+units learned$/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`^1 of ${VIM_UNITS.length}\\s+units learned$`))).toBeVisible();
     await page.goto("/learn/");
     await expect(page.getByText(/^0 of 81\s+units learned$/)).toBeVisible();
   });
@@ -183,7 +188,7 @@ test.describe("The Vim course", () => {
 
   test("what is known about Vim is in the backup, and comes back with it", async ({ page }, testInfo) => {
     await learnFirstWin(page);
-    const known = page.getByText(/\d+ of 135 learned, \d+ met/);
+    const known = page.getByText(new RegExp(`\\d+ of ${VIM_SKILLS.length} learned, \\d+ met`));
     await page.goto("/vim/");
     const before = await known.innerText();
 
@@ -211,6 +216,6 @@ test.describe("The Vim course", () => {
     await expect(page.getByText("Backup restored.")).toBeVisible();
     await page.goto("/vim/");
     await expect(known).toHaveText(before);
-    await expect(page.getByText(/^1 of 89\s+units learned$/)).toBeVisible();
+    await expect(page.getByText(new RegExp(`^1 of ${VIM_UNITS.length}\\s+units learned$`))).toBeVisible();
   });
 });

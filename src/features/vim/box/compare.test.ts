@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareTexts } from "./compare";
+import { compareTexts, spacesApart } from "./compare";
 
 /** Every line of the goal, with what differs in brackets; "+" for a line that is new, "-n" for lines that must go before it. */
 function show(goal: string, now: string): string[] {
@@ -18,6 +18,16 @@ function show(goal: string, now: string): string[] {
 }
 
 describe("compareTexts", () => {
+  it("marks the line that moves, not the one it passes", () => {
+    const marked = (goal: string[], now: string[], at: number) => compareTexts(goal, now, at).lines.flatMap((l, i) => (l.isNew ? [goal[i]] : []));
+    const now = ["bags", "shoes", "socks", "hats"];
+    // ddp and ddkP: the cursor ends on the line that was moved.
+    expect(marked(["bags", "socks", "shoes", "hats"], now, 2)).toEqual(["shoes"]);
+    expect(marked(["bags", "socks", "shoes", "hats"], now, 1)).toEqual(["socks"]);
+    expect(marked(["shoes", "bags"], ["bags", "shoes"], 0)).toEqual(["shoes"]);
+    expect(marked(["shoes", "bags"], ["bags", "shoes"], 1)).toEqual(["bags"]);
+  });
+
   it("marks nothing where the lines are the same", () => {
     expect(show("one\ntwo", "one\ntwo")).toEqual(["one", "two"]);
     expect(compareTexts(["one"], ["one"]).same).toBe(true);
@@ -57,5 +67,28 @@ describe("compareTexts", () => {
 
   it("counts characters, not UTF-16 units", () => {
     expect(compareTexts(["🙂 yes"], ["🙂 no"]).lines[0].ranges).toEqual([[2, 5]]);
+  });
+});
+
+describe("spacesApart", () => {
+  it("finds each place with spaces too many or too few, when nothing else differs", () => {
+    expect(spacesApart(["one two"], ["one two"])).toEqual([]);
+    // Of the three spaces the last two are too many: columns 4 and 5.
+    expect(spacesApart(["one two"], ["one   two"])).toEqual([{ line: 0, col: 4, n: 2, at: "middle" }]);
+    expect(spacesApart(["a", "one two"], ["a ", "onetwo"])).toEqual([
+      { line: 0, col: 1, n: 1, at: "end" },
+      { line: 1, col: 3, n: -1, at: "middle" },
+    ]);
+    expect(spacesApart(["  a b"], ["a b "])).toEqual([
+      { line: 0, col: 0, n: -2, at: "start" },
+      { line: 0, col: 3, n: 1, at: "end" },
+    ]);
+    // Columns are characters: the picture is one.
+    expect(spacesApart(["🙂 a"], ["🙂  a"])).toEqual([{ line: 0, col: 2, n: 1, at: "middle" }]);
+    expect(spacesApart(["", "x"], ["  ", "x"])).toEqual([{ line: 0, col: 0, n: 2, at: "end" }]);
+  });
+  it("gives nothing when more than spaces differ", () => {
+    expect(spacesApart(["one two"], ["one  too"])).toBeNull();
+    expect(spacesApart(["one", ""], ["one "])).toBeNull();
   });
 });
