@@ -61,6 +61,12 @@ describe("whatIsMissing", () => {
     expect(missing(copy, "\"ayw")).toBeNull();
   });
 
+  it("asks for no end of a recording from a Vim that is closed", () => {
+    const leave = task({ start: "▮act", goal: "cat", best: "xp:wq<CR>", quit: "saved" });
+    expect(missing(leave, "qqxp:wq<CR>")).toBeNull();
+    expect(missing(leave, "qqxp")).toBe("quit");
+  });
+
   it("notices a recording that is still running", () => {
     const stop = task({ start: "▮one", goal: "one", before: "qa", best: "q" });
     expect(missing(stop, "")).toBe("recording");

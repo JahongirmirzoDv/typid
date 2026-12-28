@@ -30,6 +30,14 @@ describe("the text of a finger drill", () => {
   });
 });
 
+describe("the drill of the command that lists the slots", () => {
+  it("has something to list", () => {
+    const { state } = run(drillStart("show-registers"), vimSkill("show-registers")!.sample);
+    expect(state.output.length).toBeGreaterThan(1);
+    expect(state.output.join("\n")).toContain("one two three");
+  });
+});
+
 describe("Drill", () => {
   it("counts whole movements, and puts the text back with the key that begins the next one", () => {
     const d = new Drill(["change-word"], 2);

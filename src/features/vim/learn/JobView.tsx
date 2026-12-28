@@ -96,7 +96,7 @@ export function JobView({ job, met, nextLabel, from, onNote, onNext }: JobViewPr
     since.current = { start: at - (place?.ms ?? 0), tick: at };
     voice.current.forget();
     screen.current?.pressed(null);
-    show(place && { tone: "info", text: "Your text is as you left it." });
+    show(place && { tone: "info", text: "Here is your text, up to your last finished change." });
   };
   /** Keeps how far the job is, for a reload and for another day. */
   const keep = () => {

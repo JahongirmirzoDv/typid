@@ -394,7 +394,7 @@ export const pool: VimPool = {
       goal: "What is for dinner?",
       best: "<Esc>x",
       skills: ["cancel", "delete-char"],
-      why: "With the 10 still waiting, ten letters would go.",
+      why: "With the 10 still waiting, x would take all the rest of the line.",
     },
     {
       id: "start-cancel-bottom-line",
@@ -702,9 +702,9 @@ export const pool: VimPool = {
       start: "Is she com▮ming too?",
       before: "i",
       goal: "Is she coming too?",
-      best: "<Esc>lx",
-      skills: ["delete-char", "esc", "hjkl"],
-      why: "After Esc the cursor is one letter further left. One step to the right, and you are there.",
+      best: "<Esc>x",
+      skills: ["delete-char", "esc"],
+      why: "After Esc the cursor is one letter further left, on the other m. One of the two must go, and it does not matter which.",
     },
     {
       id: "start-mix-word-and-letter",
@@ -719,7 +719,7 @@ export const pool: VimPool = {
       say: "The soup is tomato on both days, and the last line needs a full stop.",
       start: "Mon: po▮tato soup\nTue: potato soup\nWed: closed",
       goal: "Mon: tomato soup\nTue: tomato soup\nWed: closed.",
-      best: "ciwtomato<Esc>j.jla.<Esc>",
+      best: "ciwtomato<Esc>j.ja.<Esc>",
       skills: ["dot", "change-word", "append", "hjkl"],
     },
     {
@@ -865,10 +865,10 @@ export const pool: VimPool = {
       runs: { keys: "xxu", gives: "cold" },
     },
     {
-      ask: "Is it safe to try a command that you do not know?",
-      choices: ["Yes, `u` takes it back", "No, a change is for ever", "Only after saving the file"],
+      ask: "You tried a command that you do not know, and now the text is wrong. What helps?",
+      choices: ["`u` takes it back", "Nothing, a change is for ever", "`Esc` takes it back"],
       answer: 0,
-      why: "Every change to the text can be taken back.",
+      why: "Every change to the text can be taken back with u. Esc drops half a command, but it takes nothing back.",
       skills: ["undo"],
     },
     {
@@ -913,7 +913,7 @@ export const pool: VimPool = {
       runs: { keys: "xj.", gives: "lamp\nlion" },
     },
     {
-      ask: "The screen shows `2d` at the bottom right. What does Vim do?",
+      ask: "The bottom line shows `2d`. What does Vim do?",
       choices: ["It waits for the rest of the command", "It has deleted two letters", "It has stopped working"],
       answer: 0,
       why: "Nothing has happened yet. Esc drops the command.",

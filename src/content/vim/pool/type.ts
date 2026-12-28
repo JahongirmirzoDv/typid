@@ -169,7 +169,7 @@ export const pool: VimPool = {
     },
     {
       id: "type-second-place",
-      say: "Someone came in between Anouk and Ravi. Give Chidi a line of his own there.",
+      say: "Chidi came in at 1:05, between Anouk and Ravi. Add a line there: 1:05 Chidi",
       start: "1:02 Anouk\n1:09 Ra▮vi\n1:15 Bo",
       goal: "1:02 Anouk\n1:05 Chidi\n1:09 Ravi\n1:15 Bo",
       best: "O1:05 Chidi<Esc>",
@@ -484,7 +484,7 @@ export const pool: VimPool = {
       runs: { keys: "Ix<Esc>", gives: "Jobs\n    xclean the stove" },
     },
     {
-      ask: "You want to put a minus in front of five lines. You did the first line with `I`. What do you press for each of the others?",
+      ask: "You want to put a minus in front of five lines. You did the first line with `I`. What is the shortest way to do each of the others?",
       choices: ["`j` and the dot", "`j`, then `I`, the minus and Esc", "Only the dot"],
       answer: 0,
       why: "Go down, then do it again. The dot alone would put a second minus in front of the same line.",
@@ -554,7 +554,7 @@ export const pool: VimPool = {
       runs: { keys: "s10<Esc>", gives: "in 10 days" },
     },
     {
-      ask: "Which two keys together do the same as `s`?",
+      ask: "You are in the middle of a word. Which two keys together do the same as `s`?",
       choices: ["`x` and then `i`", "`r` and then `i`", "`ciw` and then `i`"],
       answer: 0,
       why: "Delete one character, then type. s is that pair in one key, and the dot can repeat all of it.",

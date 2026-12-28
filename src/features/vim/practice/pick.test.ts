@@ -176,6 +176,16 @@ describe("pickReviews", () => {
     expect(question.kind === "question" && question.question.skills).toContain("undo");
   });
 
+  it("asks nothing that needs a command that was not met, while there is another question", () => {
+    const question = (ask: string, ...skills: string[]): VimQuestion => ({ ask, choices: ["a", "b"], answer: 0, why: "", skills });
+    const both = [question("later", "delete-char", "paste"), question("now", "delete-char")];
+    const notes = notesOf(["esc", "insert", "delete-char"]);
+    const asked = (about: readonly VimQuestion[], seed: number) =>
+      pickReviews(["delete-char"], { ...input({ tasks: [task("x", "delete-char")], notes, rng: createRng(seed) }), questions: about }).flatMap((r) => (r.kind === "question" ? [r.question.ask] : []));
+    for (let seed = 0; seed < 20; seed++) expect(asked(both, seed), `seed ${seed}`).toEqual(["now"]);
+    expect(asked(both.slice(0, 1), 1)).toEqual(["later"]);
+  });
+
   it("asks only a question about a command that can only be known", () => {
     const search = pickReviews(["no-highlight"], { ...input({ tasks: pools.search.tasks as VimTask[], notes: notesOf([...metUpTo("vim-star")]) }), questions: pools.search.questions });
     expect(search.map((r) => r.kind)).toEqual(["question"]);

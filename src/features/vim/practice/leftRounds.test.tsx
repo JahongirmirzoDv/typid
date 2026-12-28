@@ -10,8 +10,8 @@ import * as database from "@/store/db";
 import { localDay, recentResults, setValue } from "@/store/db";
 import { getProgress } from "@/store/progress";
 import { StoreHydrator } from "@/features/shell/StoreHydrator";
-import { readRoundPlaces } from "../place";
-import { readVim } from "../store";
+import { forgetVimPlaces, readRoundPlaces } from "../place";
+import { readVim, useVimWrites } from "../read";
 import { useVimKnowledge } from "../useVim";
 import type { VimModeId } from "./catalog";
 import { dailyStage, dailyTask } from "./pick";
@@ -148,6 +148,43 @@ describe("a round whose page is closed", () => {
     await openHub();
     await vi.waitFor(() => expect(readRoundPlaces()).toEqual([]));
     expect(await rows()).toHaveLength(1);
+  });
+
+  it("is not brought back after everything was erased in another tab", async () => {
+    const items = await start("dot");
+    solve(items.slice(0, 4));
+    expect(readRoundPlaces()).toHaveLength(1);
+    forgetVimPlaces();
+    solve(items.slice(4, 5));
+    expect(readRoundPlaces()).toEqual([]);
+    page.leave();
+    await rest();
+    await openHub();
+    expect(await rows()).toEqual([]);
+    expect(getProgress().xp).toBe(0);
+  });
+
+  it("is not brought back either by somebody who leaves without another answer", async () => {
+    const items = await start("dot");
+    solve(items.slice(0, 4));
+    forgetVimPlaces();
+    page.leave();
+    await rest();
+    expect(await rows()).toEqual([]);
+  });
+
+  it("tells the pages that show results that there is a new one", async () => {
+    const items = await start("dot");
+    const { count: atStart } = useVimWrites.getState();
+    solve(items.slice(0, 5));
+    // Every answer stores a note of its own, and raises the count when that is done.
+    const count = atStart + 5;
+    await vi.waitFor(() => expect(useVimWrites.getState().count).toBe(count), { timeout: 20_000 });
+    await pageIsGone();
+    await openHub();
+    expect(useVimWrites.getState().count).toBe(count + 1);
+    await openHub();
+    expect(useVimWrites.getState().count).toBe(count + 1);
   });
 
   it("is held again by a page that the browser brings back as it was", async () => {

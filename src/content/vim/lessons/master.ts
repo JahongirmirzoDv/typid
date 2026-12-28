@@ -278,8 +278,8 @@ export const lessons: VimLessons = {
         {
           type: "list",
           items: [
-            "`:set foldmethod=indent` first. It tells Vim what belongs together: lines that stand further in.",
-            "`za` on such a line folds its block into one line. `za` again opens it.",
+            "`:set foldmethod=indent` first. It tells Vim what belongs together: lines that stand further in. Vim folds all these blocks at once.",
+            "`za` on a folded block opens it. `za` again folds it into one line.",
             "`zM` folds all blocks, `zR` opens them all.",
           ],
         },
@@ -318,7 +318,7 @@ export const lessons: VimLessons = {
           items: [
             "Open a long text, and type `:vs`.",
             "Press Ctrl-w and `l`, then `G`. Now you see the start and the end of the text side by side.",
-            "Change a word that you can see in both windows, and watch the other one.",
+            "Press `gg`. Now both windows show the start. Change a word there, and watch the other window.",
             "Press Ctrl-w and `o`. One window is left.",
           ],
         },
@@ -1144,7 +1144,7 @@ export const lessons: VimLessons = {
           goal: "save(order);\n// sendMail(order.mail);\n// printLabel(order);\n// callDriver(order.city);\n// updateStock(order.items);\n// playSound(\"bell\");\nclose(order);",
           best: "<C-v>4jI// <Esc>",
           skills: ["block-insert", "block"],
-          why: "A box down the left side, one text, five lines. To take it back later: the same box, and d.",
+          why: "A box down the left side, one text, five lines. To take it back later: a box over the // and the space, and d.",
         },
         {
           say: "The loop should only ask one thing. In the outer brackets it should say: open",

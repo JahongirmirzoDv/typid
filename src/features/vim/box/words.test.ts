@@ -26,6 +26,7 @@ describe("plainMessage", () => {
     ["E37: No write since last change (add ! to override)", "The text is not saved. :w saves it, :q! leaves without saving."],
     ["E492: Not an editor command: foo", "Vim does not know this command: foo"],
     ["E353: Nothing in register b", "Slot b is empty."],
+    ['E353: Nothing in register "', "There is nothing to paste yet."],
     ["Already at oldest change", "There is nothing more to undo."],
     ["Already at newest change", "There is nothing more to redo."],
     ["3 fewer lines", "3 lines are gone."],
@@ -95,6 +96,8 @@ describe("whatIsLeft", () => {
     expect(whatIsLeft("saved", edit, state(), true)).toBe("The text is right. Now save it.");
     const leave = task({ quit: "saved", goal: "six" });
     expect(whatIsLeft("quit", leave, state({ lines: ["six"] }), true)).toBe("The text is right. Now save it and leave Vim.");
+    expect(whatIsLeft("quit", leave, state({ lines: ["six"], modified: false }), true)).toBe("It is saved. Now leave Vim.");
+    expect(whatIsLeft("quit", leave, state({ lines: ["sax"], modified: false }), true)).toBeNull();
     expect(whatIsLeft("quit", leave, state({ lines: ["sax"] }), true)).toBeNull();
     expect(whatIsLeft("text", edit, state(), true)).toBeNull();
     expect(whatIsLeft("pending", edit, state(), true)).toBeNull();

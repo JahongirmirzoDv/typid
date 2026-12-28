@@ -862,7 +862,7 @@ export const lessons: VimLessons = {
       blocks: [
         { type: "p", text: "Do you press the same move again and again? Put a number in front, and Vim does it that many times at once." },
         { type: "list", items: ["`6w` six words on", "`8j` eight lines down", "`2}` two blocks down"] },
-        { type: "p", text: "The number is not shown in your text. It waits at the bottom right until the move comes." },
+        { type: "p", text: "The number is not shown in your text. It waits beside the words Normal mode until the move comes. In Vim itself it stands at the bottom right." },
         { type: "tip", text: "Up to five you see at one look. For more, do not sit there and count. Look for another way first: an end, a block, a line number." },
       ],
     },
@@ -1053,7 +1053,7 @@ export const lessons: VimLessons = {
           ask: "What does `4j` do?",
           choices: ["Goes four lines down", "Goes to line 4", "Joins four lines"],
           answer: 0,
-          why: "A number in front of a move says how many times. Only with G is it the name of a line: 4G goes to line 4.",
+          why: "A number in front of j says how many times. With G it is the name of a line: 4G goes to line 4.",
           skills: ["count-move"],
         },
         {
@@ -1120,7 +1120,7 @@ export const lessons: VimLessons = {
           goal: "We need only one key altogether.",
           best: "gex",
           skills: ["word-end-back", "delete-char"],
-          why: "b would land on the k of keys. ge goes right to the letter that is wrong.",
+          why: "b would go to the a of altogether first. ge goes right to the letter that is wrong.",
         },
       ],
     },
@@ -1189,7 +1189,7 @@ export const lessons: VimLessons = {
         {
           ask: "You want to change only the 30 in 10:30. Which move takes you there from the 1?",
           text: "at ▮10:30 sharp",
-          choices: ["`w`, two times", "`W`, one time", "`E`, one time"],
+          choices: ["`w`, two times", "`W`, one time", "`e`, one time"],
           answer: 0,
           why: "Inside a big word you need the small steps: the colon, then 30.",
           skills: ["word-forward", "big-words"],
@@ -1304,7 +1304,7 @@ export const lessons: VimLessons = {
       kind: "watch",
       title: "Watch: find it, change it, go on",
       instruction: "Blue is sold out. See how the word is changed in two places.",
-      start: "▮red hat\ngreen hat\nblue shirt\nred shirt\nblue socks\ngreen socks\nblue belt",
+      start: "▮red hat\ngreen hat\nblue shirt\nred shirt\nblue socks\ngreen socks\nbrown belt",
       beats: [
         { keys: "/bl", say: "/: search. Two letters of blue are enough here." },
         { keys: "<CR>", say: "Enter: go there. All matches get a colour." },
@@ -1498,9 +1498,9 @@ export const lessons: VimLessons = {
       questions: [
         {
           ask: "What do you press to go on to the next match?",
-          choices: ["`n`", "`/` and the word again", "The dot"],
+          choices: ["`n`", "`N`", "The dot"],
           answer: 0,
-          why: "n is for next. The dot repeats a change, not a search.",
+          why: "n is for next, N goes back. The dot repeats a change, not a search.",
           skills: ["search-next"],
         },
         {

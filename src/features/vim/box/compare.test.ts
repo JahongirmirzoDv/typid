@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareTexts, spacesApart } from "./compare";
+import { compareTexts, lineMoved, spacesApart } from "./compare";
 
 /** Every line of the goal, with what differs in brackets; "+" for a line that is new, "-n" for lines that must go before it. */
 function show(goal: string, now: string): string[] {
@@ -16,6 +16,23 @@ function show(goal: string, now: string): string[] {
   });
   return goneAtEnd ? [...out, `-${goneAtEnd}`] : out;
 }
+
+describe("lineMoved", () => {
+  const start = { lines: ["bags", "shoes", "socks"], cursor: { line: 1, col: 0 } };
+
+  it("is the line under the cursor when lines only change places", () => {
+    // ddp on shoes puts it below socks, and ddkP above bags.
+    expect(lineMoved(["bags", "socks", "shoes"], start)).toBe(2);
+    expect(lineMoved(["shoes", "bags", "socks"], start)).toBe(0);
+  });
+
+  it("is nothing when lines come, go or change", () => {
+    expect(lineMoved(["bags", "socks"], start)).toBeUndefined();
+    expect(lineMoved(["bags", "shoes", "shoes", "socks"], start)).toBeUndefined();
+    expect(lineMoved(["bags", "socks", "boots"], start)).toBeUndefined();
+    expect(lineMoved(start.lines, start)).toBeUndefined();
+  });
+});
 
 describe("compareTexts", () => {
   it("marks the line that moves, not the one it passes", () => {

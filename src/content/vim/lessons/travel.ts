@@ -677,7 +677,7 @@ export const lessons: VimLessons = {
           ask: "What does `zz` do with the cursor?",
           choices: ["It stays on its line, and the page moves", "It goes to the line in the middle", "It goes to the end of the file"],
           answer: 0,
-          why: "All commands with z move the page. To go to the line in the middle, press M.",
+          why: "zz, zt and zb move the page. To go to the line in the middle, press M.",
           skills: ["scroll-to"],
         },
         {
@@ -1043,7 +1043,7 @@ export const lessons: VimLessons = {
       blocks: [
         { type: "p", text: "Ctrl-o knows only where you came from. With a mark you choose the place yourself. `ma` means: mark this place, and call it a. You can use every letter from a to z." },
         { type: "keys", keys: ["`", "a"] },
-        { type: "p", text: "A backtick and a: go to mark a, to the exact letter. With a plain quote sign, `'a`, you go to the start of that line. That is best for whole lines: `d'a` deletes all lines from here to mark a." },
+        { type: "p", text: "A backtick and a: go to mark a, to the exact letter. With a plain quote sign, `'a`, you go to the first letter of that line. That is best for whole lines: `d'a` deletes all lines from here to mark a." },
         { type: "p", text: "One place Vim marks by itself: the place of your last change. `g;` goes there. `gi` goes to where you stopped typing, and you can type on at once." },
         { type: "tip", text: "Set a mark before you go for a long read. Then you can walk as far as you like." },
       ],
@@ -1152,7 +1152,7 @@ export const lessons: VimLessons = {
           text: "buy some ▮milk\ncall Sven",
           choices: ["At the start of the line, on buy", "On milk", "On call"],
           answer: 0,
-          why: "The quote sign goes to the start of the marked line. The backtick goes to the exact letter.",
+          why: "The quote sign goes to the first letter of the marked line. The backtick goes to the exact letter.",
           skills: ["marks"],
           runs: { keys: "maj'a", gives: "▮buy some milk\ncall Sven" },
         },

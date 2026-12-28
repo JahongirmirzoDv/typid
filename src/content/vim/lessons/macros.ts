@@ -332,7 +332,7 @@ export const lessons: VimLessons = {
           runs: { keys: "qaA!<Esc>q3@a", gives: "hello!!!!\nbye" },
         },
         {
-          ask: "You played `99@a`, and all forty lines are wrong now. How do you get them back?",
+          ask: "You recorded on line 1 and played `99@a`. Now lines 2 to 40 are wrong. How do you get them back?",
           choices: ["`u`, once", "`u`, forty times", "`99u`, and hope"],
           answer: 0,
           why: "For Vim the whole run is one step, so one `u` takes it back.",

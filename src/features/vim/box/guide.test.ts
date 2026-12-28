@@ -44,6 +44,13 @@ describe("Guide", () => {
     expect(walk(move, "jk")).toEqual(["back: k", 0]);
   });
 
+  it("does not take a good change back because of a wrong move after it", () => {
+    const list = task({ start: "▮red\nred\nred", goal: "old\nold\nred", best: "ciwold<Esc>j." });
+    // One line too far: u would lead back too, but it would throw away the word that was typed.
+    expect(walk(list, "ciwold<Esc>jj").at(-1)).toBe("back: k");
+    expect(walk(list, "ciwold<Esc>jjk").at(-1)).toBe(8);
+  });
+
   it("sees that a dot would now do something else", () => {
     // After x and u the last change is the x: j and . alone no longer reach the goal.
     const list = task({ start: "▮red\nred", goal: "old\nold", best: "ciwold<Esc>j." });

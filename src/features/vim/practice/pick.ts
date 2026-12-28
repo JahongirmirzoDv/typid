@@ -68,7 +68,7 @@ export function arrange<T>(items: readonly T[], kindOf: (item: T) => string, rng
   return out;
 }
 
-const unmetIn = (task: VimTask, notes: PickInput["notes"]) => task.skills.filter((id) => !notes[id]).length;
+const unmetIn = ({ skills }: Pick<VimTask, "skills">, notes: PickInput["notes"]) => skills.filter((id) => !notes[id]).length;
 
 /** The tasks a round may use, best choice first where there are too few. */
 function candidates(mode: VimModeId, { tasks, notes, count = ROUND_TASKS }: PickInput): VimTask[] {
@@ -157,7 +157,10 @@ export function pickReviews(due: readonly string[], input: PickInput & { questio
   const tasks = wantedTasks("review", input.tasks);
   const items: ReviewItem[] = [];
   const ask = (id: string) => {
-    const about = rng.shuffle(questions.filter((q) => q.skills.includes(id)));
+    const having = questions.filter((q) => q.skills.includes(id));
+    // A question may name other commands too. One that was not met yet would be a guess, and count against the learner.
+    const met = having.filter((q) => unmetIn(q, notes) === 0);
+    const about = rng.shuffle(met.length > 0 ? met : having);
     const question = about.find((q) => !seen.has(q.ask + (q.text ?? ""))) ?? about[0];
     if (question) items.push({ kind: "question", question, due: [id] });
   };

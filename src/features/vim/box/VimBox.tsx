@@ -168,7 +168,7 @@ function TaskBox({ task, hint, check = false, autoFocus, met, advice, aim, nextL
   const onKey = (key: VimKey, at: number) => {
     const t = trial.current!;
     if (done || t.missing === null) return;
-    const { before, state, events, left } = t.press(key, at);
+    const { before, state, events, left, right } = t.press(key, at);
     screen.current?.pressed(key);
     if (t.missing === null) return finish(at);
 
@@ -176,8 +176,9 @@ function TaskBox({ task, hint, check = false, autoFocus, met, advice, aim, nextL
     const unmet = unmetNote(state, known);
     const rest = whatIsLeft(t.missing, task, state, t.changes);
     const note: Note | null = left
-      ? cameBack(task, left)
-      : vim?.tone === "error"
+      ? cameBack(task, left, { right, nothingToSave: t.nothingToSave })
+      : // One letter of a word that is typed in the wrong mode may be an error for Vim. What went wrong is the mode.
+        vim?.tone === "error" && t.slip === null
         ? vim
         : unmet
           ? { tone: "next", text: unmet }

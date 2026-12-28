@@ -103,7 +103,7 @@ export const pool: VimPool = {
       best: ":g/^A/m-2<CR>",
       also: ["qaddpjq9@a"],
       skills: ["global", "move-copy-lines"],
-      why: "On every line that starts with A: move it two up. You say it once, for the whole text.",
+      why: "On every line that starts with A: `m-2` puts it under the line that is two above, so it goes one up. You say it once, for the whole text.",
     },
     {
       id: "master-golf-private-numbers",

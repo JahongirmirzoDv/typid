@@ -54,7 +54,8 @@ const PLAIN: readonly (readonly [RegExp, (...found: string[]) => string])[] = [
   [/^E492: Not an editor command: (.*)$/, (what) => `Vim does not know this command: ${what}`],
   [/^E(?:35|33):/, () => "There is nothing to do again yet."],
   [/^E20:/, () => "There is no mark with that name yet."],
-  [/^E353: Nothing in register (.*)$/, (slot) => `Slot ${slot} is empty.`],
+  // The slot of a plain p has no name for the learner until slots are taught.
+  [/^E353: Nothing in register (.*)$/, (slot) => (slot === '"' ? "There is nothing to paste yet." : `Slot ${slot} is empty.`)],
   [/^E354:/, () => "There is no slot with that name."],
   [/^E748:/, () => "Nothing was played yet, so there is nothing to play again."],
   [/^E16:/, () => "Those lines are not in the text."],
@@ -146,11 +147,15 @@ export function vimNote(state: VimState, events: readonly VimEvent[]): Note | nu
 
 export const CAME_BACK: Note = { tone: "info", text: "You left Vim. No problem: here is your text again." };
 
-/** The same in a task that ends by leaving: what was wrong with the way it was done. */
-export function cameBack(task: VimTask, how: "saved" | "unsaved"): Note {
+/**
+ * The same in a task that ends by leaving: what was wrong with the way it was done. `right`: the text was that of the goal.
+ * Nobody is told to save one that is not.
+ */
+export function cameBack(task: VimTask, how: "saved" | "unsaved", { right, nothingToSave }: { right: boolean; nothingToSave: boolean }): Note {
   if (!task.quit) return CAME_BACK;
   if (task.quit === "unsaved") return { tone: "info", text: "This time, leave without saving. Here is your text again." };
-  if (task.quit === how) return { tone: "info", text: "You left before the text was right. Here it is again." };
+  if (nothingToSave) return { tone: "info", text: "The text had a change in it. Here it is as it was. Now leave." };
+  if (task.quit === how || !right) return { tone: "info", text: "You left before the text was right. Here it is again." };
   return { tone: "info", text: "That did not save the text. Here it is again: save it and leave." };
 }
 
@@ -260,7 +265,7 @@ export function lettersWords(now: VimState, from: VimState, first: VimKey, begin
   if (begin !== "i") return back.length > 0 ? `${why} Press ${back.join(", then ")}. Then go to ${begin} and type.` : `${why} Go to ${begin} first, then type.`;
   if (samePlace(state.cursor, from.cursor)) return `${why} Press ${[...back, "i"].join(", then ")}, then type.`;
   // One thing after the other: what comes next is said when the text is back.
-  return back.length > 0 ? `${why} Press ${back.join(", then ")}.` : `${why} Put the cursor back, press i, then type.`;
+  return back.length > 0 ? `${why} Press ${back.join(", then ")}.` : `${why} Put the cursor back with the arrow keys, press i, then type.`;
 }
 
 /** Where spaces are wrong, once nothing else is. Not in a task that is about spaces from the start. */
@@ -351,7 +356,8 @@ export function whatIsLeft(missing: Missing | Slip, task: VimTask, state: VimSta
     case "quit": {
       // This is missing from the first key on, so the text has to be looked at too.
       if (!changed || task.quit !== "saved") return null;
-      return sameLines(state.lines, parseMarked(task.goal).lines) ? `${right}Now save it and leave Vim.` : spaces();
+      if (!sameLines(state.lines, parseMarked(task.goal).lines)) return spaces();
+      return state.modified === false ? "It is saved. Now leave Vim." : `${right}Now save it and leave Vim.`;
     }
     default:
       return null;

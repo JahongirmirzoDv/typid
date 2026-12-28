@@ -143,6 +143,12 @@ describe("doing a task", () => {
     expect(textOf(".vb-ring")).toBe("o");
   });
 
+  it("marks the line that has to move in the text to reach, not the one it passes", () => {
+    box({ task: task({ start: "bags\n▮shoes\nsocks", goal: "bags\nsocks\nshoes", best: "ddp", say: "Put shoes under socks." }) });
+    const marked = [...host.querySelectorAll("figure .vb-row")].filter((row) => /new/.test(row.className)).map((row) => row.querySelector(".vb-code")?.textContent);
+    expect(marked).toEqual(["shoes"]);
+  });
+
   it("says that a recording is still on", () => {
     box({ task: task({ start: "▮aab", goal: "ab", best: "x" }) });
     type("qa");
@@ -182,6 +188,38 @@ describe("doing a task", () => {
     expect(says()).toBe("This time, leave without saving. Here is your text again.");
     type(":w<CR>:q!<CR>");
     expect(says()).toBe("This time, leave without saving. Here is your text again.");
+  });
+
+  it("knows that the text is saved when only leaving is left", () => {
+    const { tries } = box({ task: task({ start: "▮aab", goal: "ab", best: "x:wq<CR>", quit: "saved" }) });
+    type("x:w<CR>");
+    expect(says()).toBe("It is saved. Now leave Vim.");
+    type("$x");
+    expect(says()).toBe("");
+    type("u:q<CR>");
+    expect(tries).toHaveLength(1);
+  });
+
+  it("never says to save a text that is not right", () => {
+    box({ task: task({ start: "▮aab", goal: "ab", best: "x:wq<CR>", quit: "saved" }) });
+    type("$x:q!<CR>");
+    expect(says()).toBe("You left before the text was right. Here it is again.");
+    expect(lines()).toEqual(["aa"]);
+
+    const { tries } = box({ task: task({ start: "open ▮at 9", goal: "open at 9", best: ":q<CR>", quit: "saved", say: "Leave Vim." }) });
+    type("x:q!<CR>");
+    expect(says()).toBe("The text had a change in it. Here it is as it was. Now leave.");
+    expect(lines()).toEqual(["open at 9"]);
+    type(":q<CR>");
+    expect(tries).toHaveLength(1);
+  });
+
+  it("keeps the advice about a word typed in Normal mode when one of its letters is an error in Vim", () => {
+    box({ task: task({ start: "my ▮house", goal: "my garden", best: "ciwgarden<Esc>", say: "Change house to garden." }) });
+    type("garden");
+    // The n looks for the next find, and there was none.
+    expect(says()).toContain("letters are commands");
+    expect(textOf(".vb-says small")).toBe("");
   });
 
   it("puts what Vim says in plain words, with Vim's own beside it", () => {
@@ -686,6 +724,23 @@ describe("the focus", () => {
     expect(document.activeElement).toBe(document.body);
   });
 
+  it("takes Esc from somebody who was typing in it, and from nobody else", () => {
+    box();
+    type("ciwblu");
+    act(() => field().blur());
+    expect(press("<Esc>")).toBe(true);
+    expect(document.activeElement).toBe(field());
+    expect(textOf(".vb-mode")).toContain("Normal mode");
+
+    // Who has not been in the box yet means the page: there Esc opens the list of commands.
+    act(() => root.unmount());
+    root = createRoot(host);
+    box({ autoFocus: false });
+    act(() => field().blur());
+    expect(press("<Esc>")).toBe(false);
+    expect(document.activeElement).toBe(document.body);
+  });
+
   it("loses no key of a command that is typed without the focus", () => {
     const { tries } = box();
     act(() => field().blur());
@@ -728,16 +783,19 @@ describe("the focus", () => {
     /** Where the cursor and the line under the text are, from the top of a window of 360 px. */
     let cursor: [top: number, bottom: number];
     let line: [top: number, bottom: number];
+    /** What Vim lists under the text. */
+    let list: [top: number, bottom: number];
     let status: number;
     beforeEach(() => {
       status = 0;
+      list = [0, 0];
       cursor = [100, 120];
       line = [500, 536];
       scrolled.mockClear();
       vi.stubGlobal("innerHeight", 360);
       vi.stubGlobal("scrollBy", scrolled);
       vi.spyOn(Element.prototype, "getBoundingClientRect").mockImplementation(function (this: Element) {
-        const [top, bottom] = this.classList.contains("vb-says") ? line : this.classList.contains("vb-block") ? cursor : [0, 0];
+        const [top, bottom] = this.classList.contains("vb-says") ? line : this.classList.contains("vb-output") ? list : this.classList.contains("vb-block") ? cursor : [0, 0];
         return { top, bottom, height: this.classList.contains("vb-status") ? status : bottom - top } as DOMRect;
       });
     });
@@ -776,6 +834,30 @@ describe("the focus", () => {
       box();
       type(":");
       expect(scrolled.mock.calls[0][0]).toMatchObject({ top: 536 + 16 - 360 });
+    });
+
+    it("shows the whole list of slots, and does not move for a list that is empty", () => {
+      status = 90;
+      box({ task: task({ start: "a re▮d car" }) });
+      // An empty list takes no room, so its place says nothing.
+      list = [-300, -300];
+      type("yiw");
+      expect(scrolled).not.toHaveBeenCalled();
+      type(":reg");
+      scrolled.mockClear();
+      list = [200, 300];
+      type("<CR>");
+      expect(textOf(".vb-output")).toContain("red");
+      // The status line begins at 360 - 90 = 270.
+      expect(scrolled.mock.calls.map(([to]) => to.top)).toEqual([300 + 16 - 270]);
+    });
+
+    it("leaves Esc to the page while the cursor is out of sight", () => {
+      box();
+      cursor = [497, 516];
+      act(() => field().blur());
+      expect(press("<Esc>")).toBe(false);
+      expect(document.activeElement).toBe(document.body);
     });
 
     it("comes back to the cursor with the focus, but not for a click", () => {

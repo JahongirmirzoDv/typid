@@ -1547,7 +1547,7 @@ export const lessons: VimLessons = {
           goal: "function morning() {\n  wake_up();\n  wash();\n  eat(bread);\n  go(school);\n}",
           best: ">i{",
           skills: ["indent-object"],
-          why: "You were in the second line, and all four moved. The braces show where the block ends.",
+          why: "You were in the second line of the block, and all four moved. The braces show where it ends.",
         },
       ],
     },
@@ -1687,7 +1687,7 @@ export const lessons: VimLessons = {
           goal: "const evening = () => {\n  light(fire);\n  make(soup);\n  read(book);\n  call(mother);\n  sleep();\n};",
           best: ">i{",
           skills: ["indent-object"],
-          why: "You are in the second line. >i{ takes the one above you as well.",
+          why: "You are in the second line of the block. >i{ takes the one above you as well.",
         },
         {
           say: "Paris belongs under France: move it three steps to the right.",
@@ -1706,8 +1706,8 @@ export const lessons: VimLessons = {
         },
         {
           say: "Four lines belong to the while. Move them one step to the right.",
-          start: "while (awake):\n▮  walk()\n  talk()\n  eat()\n  laugh()\n  go_home()",
-          goal: "while (awake):\n    walk()\n    talk()\n    eat()\n    laugh()\n  go_home()",
+          start: "while (awake):\n▮walk()\ntalk()\neat()\nlaugh()\ngo_home()",
+          goal: "while (awake):\n  walk()\n  talk()\n  eat()\n  laugh()\ngo_home()",
           best: "4>>",
           also: [">3j"],
           skills: ["indent-line", "count-operator"],

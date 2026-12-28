@@ -7,6 +7,7 @@ import { computeStats } from "@/engine/stats";
 import { session, type } from "@/engine/testing";
 import { useToday } from "@/features/motivation/today";
 import { useSyncStatus } from "@/features/sync/engine";
+import { useVimWrites } from "@/features/vim/read";
 import { addDayXp, getDays, localDay, recentResults, saveRun, wipeData, type DayRow, type ResultRow } from "@/store/db";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
@@ -196,6 +197,15 @@ describe("the stats page while syncing brings something in", () => {
     expect(data.results.map((r) => r.id)).toEqual([theirs.id]);
     expect(data.days).toEqual([{ day: today, activeMs: 900, runs: 1, chars: 7, xp: 12 }]);
     expect(seen).not.toContain(false);
+  });
+
+  it("shows a round of Vim practice that was left open and is saved only now", async () => {
+    await showPage();
+    expect(data.results).toEqual([]);
+    const late = await saveRun({ kind: "test", mode: "time-30", stats: stats("cat dog"), at: Date.now() - 1000 });
+    await act(async () => useVimWrites.setState((s) => ({ count: s.count + 1 })));
+    await until(() => data.results.length > 0);
+    expect(data.results.map((r) => r.id)).toEqual([late.id]);
   });
 
   it("reads nothing again when a round brought nothing", async () => {

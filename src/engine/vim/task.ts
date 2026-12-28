@@ -58,7 +58,8 @@ export function whatIsMissing(task: VimTask, state: VimState, events: readonly V
   if (state.quit !== (task.quit ?? null)) return "quit";
   if (!sameLines(state.lines, goal.lines)) return "text";
   if (state.mode !== (task.mode ?? "normal")) return "mode";
-  if (state.recording !== null) return "recording";
+  // A Vim that is closed records nothing any more.
+  if (state.recording !== null && !task.quit) return "recording";
   if (goal.marked && !samePlace(state.cursor, goal.cursor)) return "cursor";
   if (goal.anchor && !(state.anchor && samePlace(state.anchor, goal.anchor))) return "selection";
   for (const [name, text] of Object.entries(task.registers ?? {})) if ((state.registers[name]?.text ?? "") !== text) return "registers";

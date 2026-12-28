@@ -135,7 +135,7 @@ export const lessons: VimLessons = {
         },
         {
           ask: "You pressed `d`, but you do not want to delete anything. What now?",
-          choices: ["Press Esc", "Press `d` again", "Press `u`"],
+          choices: ["Press Esc", "Press `d` again", "Press `w`"],
           answer: 0,
           why: "d is waiting for a move. Esc drops the half sentence, and nothing has changed.",
           skills: ["cancel", "delete-move"],
@@ -169,7 +169,7 @@ export const lessons: VimLessons = {
           goal: "Tuesday: piano lesson with Mr Osei",
           best: "dW",
           skills: ["delete-move"],
-          why: "w would stop at the bracket. Big W goes on to the next space, and d follows any move you give it.",
+          why: "dw would take only the first bracket. Big W goes on to piano, and d follows any move you give it.",
         },
       ],
     },

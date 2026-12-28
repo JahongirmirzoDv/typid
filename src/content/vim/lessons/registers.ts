@@ -596,9 +596,9 @@ export const lessons: VimLessons = {
       blocks: [
         { type: "p", text: "You are writing a message, and now comes the name you copied. You do not have to stop typing for it." },
         { type: "keys", keys: ["Ctrl", "r", "0"] },
-        { type: "p", text: "Hold Ctrl and press r, let go, and press 0. Your last copy goes in, and you type on. In place of 0 you can name any slot: a for slot a, and the quote sign for the text you deleted last." },
+        { type: "p", text: "Hold Ctrl and press r, let go, and press 0. Your last copy goes in, and you type on. In place of 0 you can name any slot: a for slot a, and the quote sign for the text you copied or deleted last." },
         { type: "p", text: "The copy is now part of what you typed. So one `u` takes the whole sentence back, and one dot types the whole sentence again." },
-        { type: "tip", text: "This is only for Insert mode. In Normal mode Ctrl-r still brings back what you undid." },
+        { type: "tip", text: "This also works on the line after `:` or `/`. But in Normal mode Ctrl-r still brings back what you undid." },
       ],
     },
     {
@@ -818,11 +818,11 @@ export const lessons: VimLessons = {
       title: "The slot named +",
       instruction: "Read this, then watch it happen.",
       blocks: [
-        { type: "p", text: "What you copy with `y` stays in Vim: your browser and your mail cannot see it. One slot is shared with all programs, and its name is `+`. It is the clipboard of your computer." },
+        { type: "p", text: "What you copy with `y` stays in Vim: your browser and your mail cannot see it. The slot named `+` is shared with all programs. It is the clipboard of your computer." },
         { type: "keys", keys: ["\"", "+", "y", "y"] },
         { type: "list", items: ["`\"+yy`: copy this line for other programs.", "`\"+p`: paste what you copied in another program."] },
         { type: "p", text: "Here the + slot is only a picture of your clipboard. This page never reads or changes the real one." },
-        { type: "tip", text: "Ask your own Vim once: `:echo has('clipboard')`. 1 means it works. 0 means this Vim was built without it. Then install a fuller one: on Ubuntu it is called vim-gtk3." },
+        { type: "tip", text: "Ask your own Vim once: `:echo has('clipboard')`. 1 means this Vim was built with it. 0 means it was built without it. Then install a fuller one: on Ubuntu it is called vim-gtk3." },
       ],
     },
     {
@@ -1212,7 +1212,7 @@ export const lessons: VimLessons = {
       questions: [
         {
           ask: "For a swap of two words that are far apart, which paste do you use on the selection?",
-          choices: ["Small `p`: it takes the old word along", "Capital `P`: it keeps the copy", "`\"0p`: it takes the last copy"],
+          choices: ["Small `p`: it takes the old word along", "Capital `P`: it keeps the copy", "`\"0P`: it takes the last copy"],
           answer: 0,
           why: "The word that was there must come along, because it goes to the first place.",
           skills: ["visual-paste"],

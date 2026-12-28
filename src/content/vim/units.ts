@@ -24,7 +24,7 @@ const STAGE_DEFS: readonly StageDef[] = [
     id: "type",
     title: "Type in the right place",
     summary: "Start typing exactly where the new text belongs.",
-    after: "You can add text anywhere without moving there first.",
+    after: "You can add text at both ends of a line, and above or below it, without moving there first.",
   },
   {
     id: "grammar",

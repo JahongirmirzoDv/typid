@@ -6,7 +6,7 @@ import { vimUnitSteps } from "./index";
 import { jobs } from "./jobs";
 import { loadPool } from "./pool";
 import { vimSkill } from "./skills";
-import type { VimJob, VimStep, VimTask } from "./types";
+import type { VimJob, VimQuestion, VimStep, VimTask } from "./types";
 import { VIM_STAGES, VIM_UNITS } from "./units";
 
 /**
@@ -83,6 +83,32 @@ function problemsOfStep(where: string, step: VimStep): string[] {
   ];
 }
 
+/** Keys of a shown answer that Vim refuses: somebody who follows it would be told to press a key that does nothing. */
+function refusedKeys(where: string, task: VimTask): string[] {
+  return run(startTask(task), task.best).events.flatMap((e) => (e.type === "command" && e.failed && !e.replayed ? [`${where} ${task.best}: Vim refuses ${e.keys.join("")}`] : []));
+}
+
+/** The keys of a choice like `fa`, or null when it is something else. */
+const keysOf = (choice: string) => /^`([^`]+)`$/.exec(choice)?.[1].replace(/^[:/?].*$/, "$&<CR>") ?? null;
+
+/**
+ * Choices that do the same as the right one, on the text of the question. Not where the choices are texts, or the keys have
+ * to do for two lines, or go on from something the learner "has done": there the right ones do nothing on the text alone.
+ */
+function rightTwice(where: string, { ask, text, choices, answer, runs }: VimQuestion): string[] {
+  const right = keysOf(choices[answer]);
+  if (text === undefined || !right || (runs && runs.keys !== right) || /\bboth\b/i.test(ask)) return [];
+  const after = (keys: string) => {
+    const { state } = run(createVim(text), keys);
+    return `${shown(state)} ${state.pending}`;
+  };
+  if (after(right) === after("")) return [];
+  return choices.flatMap((choice, i) => {
+    const keys = i === answer ? null : keysOf(choice);
+    return keys && after(keys) === after(right) ? [`${where}: ${ask} ${choice} does the same as ${choices[answer]}`] : [];
+  });
+}
+
 const NUMBERS = "zero one two three four five six seven eight nine ten eleven twelve".split(" ");
 const ORDINALS = "zeroth first second third fourth fifth sixth seventh eighth ninth tenth eleventh twelfth".split(" ");
 /** Up to here a number is seen at one look. */
@@ -111,6 +137,18 @@ describe("the Vim course in the practice box", () => {
     const lessons = VIM_UNITS.flatMap((u) => (vimUnitSteps(u.id)?.steps ?? []).flatMap((step) => (step.kind === "do" || step.kind === "check" ? step.tasks.map((t) => [step.id, t] as const) : [])));
     const pools = (await Promise.all(VIM_STAGES.map((s) => loadPool(s.id)))).flatMap(({ tasks }) => tasks.map((t) => [t.id, t] as const));
     expect([...lessons, ...pools].flatMap(([where, task]) => untoldCounts(where, task))).toEqual([]);
+  });
+
+  it("shows no answer with a key that does nothing", async () => {
+    const lessons = VIM_UNITS.flatMap((u) => (vimUnitSteps(u.id)?.steps ?? []).flatMap((step) => (step.kind === "do" || step.kind === "check" ? step.tasks.flatMap((t, i) => refusedKeys(`${step.id} task ${i + 1}`, t)) : [])));
+    const pools = (await Promise.all(VIM_STAGES.map((s) => loadPool(s.id)))).flatMap(({ tasks }) => tasks.flatMap((t) => refusedKeys(`${t.id}`, t)));
+    expect([...lessons, ...pools]).toEqual([]);
+  });
+
+  it("calls no choice wrong that does the same as the right one", async () => {
+    const lessons = VIM_UNITS.flatMap((u) => (vimUnitSteps(u.id)?.steps ?? []).flatMap((step) => (step.kind === "ask" || step.kind === "check" ? (step.questions ?? []).flatMap((q, i) => rightTwice(`${step.id} question ${i + 1}`, q)) : [])));
+    const pools = (await Promise.all(VIM_STAGES.map(async (s) => (await loadPool(s.id)).questions.flatMap((q, i) => rightTwice(`pool ${s.id} question ${i + 1}`, q))))).flat();
+    expect([...lessons, ...pools]).toEqual([]);
   });
 
   it("shows every plain key of a command in the unit that teaches it", () => {

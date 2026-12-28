@@ -51,7 +51,7 @@ export const pool: VimPool = {
       goal: "Sorry, I am late.\nThe bus had a flat tyre.",
       best: "vjt.d",
       skills: ["visual-act", "visual", "till"],
-      why: "The end is a full stop in the next line, and no single move goes there from here.",
+      why: "The end is a full stop in the next line. With `v` you see it before anything goes.",
     },
     {
       id: "visual-act-new-plan",
@@ -151,7 +151,7 @@ export const pool: VimPool = {
     },
     {
       id: "visual-thing-quotes-too",
-      say: "Select the text in quotes, with both quotes and the space before them. Leave it selected.",
+      say: "Select the text in quotes, with both quotes and the space after them. Leave it selected.",
       start: "The sign says \"Mind your▮ head!\" and it is right.",
       goal: "The sign says ▯\"Mind your head!\"▮ and it is right.",
       mode: "visual",

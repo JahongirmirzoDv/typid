@@ -1156,7 +1156,7 @@ export const lessons: VimLessons = {
           best: "<C-v>GI\"<Esc>gv$A\",<Esc>",
           also: ["<C-v>GI\"<Esc><C-v>G$A\",<Esc>", "<C-v>5jI\"<Esc><C-v>5j$A\",<Esc>"],
           skills: ["block-append", "block-insert", "block", "reselect", "file-ends", "line-end"],
-          why: "Twelve signs to add, and you typed only two times. With `gv` you did not have to draw the box again.",
+          why: "Eighteen signs to add, and you typed only two times. With `gv` you did not have to draw the box again.",
         },
       ],
       questions: [
@@ -1426,7 +1426,7 @@ export const lessons: VimLessons = {
           best: "v2j3ed",
           also: ["v2jeeed"],
           skills: ["visual-act", "visual", "word-end"],
-          why: "No single move goes there, and you want to see where it stops. That is what `v` is for.",
+          why: "With `v` you see where the piece stops before it goes. That is what `v` is for.",
         },
         {
           say: "Put a line of dashes under the title, as long as the title. Then add the first line: Pack light!",

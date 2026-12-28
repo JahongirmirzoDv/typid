@@ -71,6 +71,38 @@ describe("Trial", () => {
     }
   });
 
+  it("gives the text back as it was, when there was nothing to save", () => {
+    const leave = task({ start: "▮open", goal: "open", best: ":q<CR>", quit: "saved" });
+    for (const wrong of ["x:q!<CR>", "x:wq<CR>", "xZZ"]) {
+      const trial = new Trial(leave, 0);
+      expect(play(trial, wrong).at(-1), wrong).toMatchObject({ right: false });
+      expect(trial.nothingToSave).toBe(true);
+      expect(trial.state).toMatchObject({ lines: ["open"], quit: null, modified: false });
+      expect(trial.keys).toEqual([]);
+      expect(play(trial, ":q<CR>").at(-1)?.left).toBeNull();
+      expect(trial.missing).toBeNull();
+      expect(trial.result(0, "unaided", false, true).restarts).toBe(1);
+    }
+    // A text that was changed before the task began has to be saved.
+    const half = new Trial(task({ start: "▮aopen", before: "x", goal: "open", best: ":wq<CR>", quit: "saved" }), 0);
+    expect(half.nothingToSave).toBe(false);
+    expect(play(half, ":q!<CR>").at(-1)).toMatchObject({ left: "unsaved", right: true });
+    expect(half.state).toMatchObject({ lines: ["open"], modified: true });
+  });
+
+  it("does not take leaving Vim for leaving a mode", () => {
+    const marked = task({ start: "one ▮two", before: "v", goal: "one two", best: "<Esc>" });
+    const trial = new Trial(marked, 0);
+    expect(trial.state.mode).toBe("visual");
+    expect(play(trial, ":q!<CR>").at(-1)?.left).not.toBeNull();
+    expect(trial.missing).not.toBeNull();
+    expect(trial.state).toMatchObject({ mode: "visual", quit: null });
+    expect(trial.keys).toEqual([]);
+    play(trial, "<Esc>");
+    expect(trial.missing).toBeNull();
+    expect(trial.result(0, "unaided", false, true)).toMatchObject({ restarts: 0, keys: ["<Esc>"] });
+  });
+
   it("plays the keys on the second text", () => {
     const proof = { start: "a re▮d car", goal: "a blue car", say: "" };
     const right = new Trial(task({ proof }), 0);
@@ -111,7 +143,7 @@ describe("letters of the wanted text, pressed in Normal mode", () => {
   it("send the learner back to the place first when the cursor has moved", () => {
     // f r: there is no r after the cursor. e goes to the end of bread, s takes its last letter and types.
     expect(said(fresh, "fresh")).toBe(`${LATER} Press Esc, then u.`);
-    expect(said(fresh, "fresh<Esc>u")).toBe(`${NOW} Put the cursor back, press i, then type.`);
+    expect(said(fresh, "fresh<Esc>u")).toBe(`${NOW} Put the cursor back with the arrow keys, press i, then type.`);
   });
 
   it("speak of numbers too", () => {

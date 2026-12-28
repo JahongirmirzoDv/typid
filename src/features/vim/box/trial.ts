@@ -118,8 +118,16 @@ export class Trial {
     return this.firstAt !== null;
   }
 
-  /** `left`: the key closed Vim before the goal was reached, and the text was brought back. */
-  press(key: VimKey, at: number): Pressed & { before: VimState; left: VimState["quit"] } {
+  /** The task ends by leaving a text as it was: whatever was changed in it is a slip, and there is nothing to save. */
+  get nothingToSave(): boolean {
+    return this.task.quit === "saved" && !this.changes && !this.start.modified;
+  }
+
+  /**
+   * `left`: the key closed Vim before the goal was reached, and the text was brought back. `right`: the text was that of the
+   * goal after the key.
+   */
+  press(key: VimKey, at: number): Pressed & { before: VimState; left: VimState["quit"]; right: boolean } {
     this.firstAt ??= at;
     const before = this.state;
     const pressed = press(before, key);
@@ -128,10 +136,11 @@ export class Trial {
     this.state = pressed.state;
     this.missing = whatIsMissing(this.task, this.state, this.events);
     const left = this.missing === null ? null : this.state.quit;
+    const right = sameLines(this.state.lines, this.goal);
     const say = this.letters.take(key, before, this.state);
     if (left) this.comeBack(before, pressed.events);
-    else if (say && this.missing !== null && !sameLines(this.state.lines, this.goal)) this.missing = { say };
-    return { ...pressed, state: this.state, before, left };
+    else if (say && this.missing !== null && !right) this.missing = { say };
+    return { ...pressed, state: this.state, before, left, right };
   }
 
   /** As if the line that closed Vim had been dropped with Esc. Its keys are forgotten: played again, they would close it again. */
@@ -141,8 +150,10 @@ export class Trial {
     this.events.splice(-events.length);
     this.state = press(before, "<Esc>").state;
     if (this.task.quit) this.restarted++;
-    if (this.task.quit === "unsaved") {
-      // What should have been thrown away may be saved by now, so there would be nothing left to do.
+    // Three texts must be put back as they were. What should have been thrown away may be saved by now, so there would be
+    // nothing left to do. A slip in a text that needs no saving would have to be found and undone. And where the task is to
+    // leave a mode, the Esc above has just done it.
+    if (this.task.quit === "unsaved" || this.nothingToSave || whatIsMissing(this.task, this.state, this.events) === null) {
       this.keys = [];
       this.events = [];
       this.state = this.start;

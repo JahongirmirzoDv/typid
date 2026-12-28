@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { VimKnowledge } from "@/engine/vimSkill";
 import type { Completed } from "@/features/progress/complete";
-import { forgetRoundPlace, keepRoundPlace } from "../place";
+import { forgetRoundPlace, keepRoundPlace, readRoundPlaces } from "../place";
 import { ROUND_MIN_TASKS, finishRound, holdRound, readVim } from "../store";
 import type { VimModeId } from "./catalog";
 import { doneOf, movedOn, summarize, type Moved, type Outcome, type Summary } from "./summary";
@@ -44,8 +44,14 @@ export function useRecorder(mode: VimModeId, before: Readonly<Record<string, Vim
   /** Set once the round is kept: the way to let go of it. */
   const held = useRef<ReturnType<typeof holdRound> | null>(null);
 
+  /** Everything was erased in another tab since the round was kept: then nothing of it may come back. */
+  const seeErased = useCallback(() => {
+    if (held.current && !readRoundPlaces().some((round) => round.id === id)) saved.current = true;
+  }, [id]);
+
   const put = useCallback(
     (n: number, outcome: Outcome) => {
+      seeErased();
       now.current = [...now.current];
       now.current[n] = outcome;
       setOutcomes(now.current);
@@ -54,7 +60,7 @@ export function useRecorder(mode: VimModeId, before: Readonly<Record<string, Vim
       held.current ??= holdRound(id);
       keepRoundPlace({ id, mode, done, at: Date.now() });
     },
-    [id, mode, single],
+    [id, mode, single, seeErased],
   );
   const has = useCallback((n: number) => now.current[n] !== undefined, []);
   const keep = useCallback((note: Promise<unknown>) => {
@@ -63,6 +69,7 @@ export function useRecorder(mode: VimModeId, before: Readonly<Record<string, Vim
 
   const save = useCallback(
     async (left: boolean) => {
+      seeErased();
       const done = now.current.flatMap((o) => (o ? [doneOf(o)] : []));
       if (saved.current || !done.some((d) => d.finished)) return null;
       saved.current = true;
@@ -73,7 +80,7 @@ export function useRecorder(mode: VimModeId, before: Readonly<Record<string, Vim
       (await held.current)?.();
       return run;
     },
-    [id, mode, single],
+    [id, mode, single, seeErased],
   );
 
   const finish = useCallback(async (): Promise<Finished> => {

@@ -199,7 +199,8 @@ from the page, for a screen reader, has no ring; everything one can tab to has o
 - **Tab leaves the box in Normal mode**, and types spaces in Insert mode; Ctrl-i is the jump. The first thing after the box is the button "Back to the text", then "Show me the
   keys", then "Start again". Under the box: "Tab: leave the box", in Insert mode "Esc, then Tab: leave the box".
 - Without the focus a strip under the text says "The keys do not go here now. Click here or press Enter." The text is not dimmed: it must stay easy to read. While nothing on the page has the focus, any
-  character and Ctrl-r, -d, -u, -f, -o put it back into the box, and the key counts when the cursor is in sight; Enter only brings the focus back. A click gives the focus and does not move the cursor.
+  character and Ctrl-r, -d, -u, -f, -o put it back into the box, and the key counts when the cursor is in sight; Enter only brings the focus back. So does Esc, and it counts, for somebody who has been in
+  the box and sees the cursor: they want to leave a mode. For everybody else Esc opens the site's list of commands. A click gives the focus and does not move the cursor.
 - While Caps Lock is on, a line under the text says so.
 - A long text is written smaller and with closer lines (`small.ts`), so that the text, the keys and the buttons stand in one window. In a guided task the keys come right under the text, then
   the buttons, then the keyboard; else the buttons come first.
@@ -207,7 +208,7 @@ from the page, for a screen reader, has no ring; everything one can tab to has o
   as such, though never as a first try. "Start again" in the middle of a go keeps the help that was taken.
 - What costs something says so on its button: "This counts as help", and in a check "This counts as a miss".
 - A task that ends by leaving Vim is only reached by the right way out: after a `:w` nothing is thrown away any more. The box then brings the text back, as it was at the start where it had to be
-  thrown away, and the go counts as one that was started again.
+  thrown away or where there was nothing to save, and the go counts as one that was started again.
 - Mode: words, cursor shape (block, line, underline) and colour. A polite live region says the mode when it changes. In a mode the learner has not met:
   "Visual mode. You learn this later. Press Esc." A mode that an answer of the task goes through counts as met.
 - Two or more keys in Normal mode that spell the wanted text: "You are in Normal mode, so letters are commands. Press u, then i, then type." Never where a good answer

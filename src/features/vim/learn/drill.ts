@@ -4,7 +4,7 @@
  */
 import { vimSkill } from "@/content/vim/skills";
 import type { MarkedText } from "@/content/vim/types";
-import { createVim, press } from "@/engine/vim/index";
+import { createVim, press, run } from "@/engine/vim/index";
 import { parseKeys } from "@/engine/vim/keys";
 import type { VimEvent, VimKey, VimState } from "@/engine/vim/types";
 
@@ -81,7 +81,9 @@ const HEIGHT = 7;
 
 /** The text a command is drilled on. */
 export function drillStart(skillId: string): VimState {
-  return createVim(TEXTS[skillId] ?? WORDS, { height: HEIGHT });
+  const start = createVim(TEXTS[skillId] ?? WORDS, { height: HEIGHT });
+  // A list of slots with nothing in them would show nothing.
+  return skillId === "show-registers" ? run(start, '"ayy').state : start;
 }
 
 export type DrillStep =

@@ -1,4 +1,5 @@
 /** Where a text still differs from the one to reach, line by line and word by word. */
+import { sameLines } from "@/engine/vim/task";
 
 export interface GoalLine {
   text: string;
@@ -83,7 +84,12 @@ function rangesOf(goal: string, now: string): [number, number][] {
   return ranges;
 }
 
-/** `at`: the line of the goal with the cursor. When two lines changed places, it is the one that was moved. */
+/** Where the line under the cursor stands in the goal, when lines only change places there. */
+export function lineMoved(goal: readonly string[], { lines, cursor }: { lines: readonly string[]; cursor: { line: number } }): number | undefined {
+  return !sameLines(goal, lines) && sameLines(goal.toSorted(), lines.toSorted()) ? goal.indexOf(lines[cursor.line]) : undefined;
+}
+
+/** `at`: the line of the goal with the cursor, or else the one that is moved. When two lines changed places, it is the one that was moved. */
 export function compareTexts(goal: readonly string[], now: readonly string[], at = -1): Comparison {
   let start = 0;
   while (start < goal.length && start < now.length && goal[start] === now[start]) start++;

@@ -99,7 +99,7 @@ export const pool: VimPool = {
       goal: "if (ready) {\n  start();\n}",
       best: "d/ready<CR>",
       skills: ["operate-search"],
-      why: "There are three && signs on the way. The word at the end is easier to name than to count to.",
+      why: "There are four && signs on the way. The word at the end is easier to name than to count to.",
     },
     {
       id: "search-cut-new-reason",

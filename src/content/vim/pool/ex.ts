@@ -291,7 +291,7 @@ export const pool: VimPool = {
       goal: "Class 4b\nTeacher: Mr. Lindqvist\nBruno\nEsi\nJia\nOmar\nTomasz\nWanda\n26 chairs, 6 are free",
       best: ":3,8sort<CR>",
       skills: ["ranges", "sort"],
-      why: "Every `:` command can have lines in front of it, not only s.",
+      why: "Many `:` commands can have lines in front of them, not only s.",
     },
     // ---------------------------------------------------------------- the selected lines
     {
@@ -354,7 +354,7 @@ export const pool: VimPool = {
       best: "V3j:s/fish/cheese/<CR>",
       also: [":5,8s/fish/cheese/<CR>"],
       skills: ["range-selection", "substitute", "visual-lines"],
-      why: "You see the four lines, so select them. Vim writes the numbers for you.",
+      why: "You see the four lines, so select them. Vim writes `'<,'>` for you: the selected lines.",
     },
     // ---------------------------------------------------------------- once more
     {
@@ -1113,7 +1113,7 @@ export const pool: VimPool = {
       ask: "You select five lines and type `:!sort`. Which lines go to the program?",
       choices: ["Only the five lines", "The whole text", "None, you need `%` for that"],
       answer: 0,
-      why: "The selection says which lines, as with every `:` command. Vim writes `:'<,'>!sort`.",
+      why: "The selection says which lines, as it does for `:s`. Vim writes `:'<,'>!sort`.",
       skills: ["shell-filter", "range-selection"],
     },
     {

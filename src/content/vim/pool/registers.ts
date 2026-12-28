@@ -554,7 +554,7 @@ export const pool: VimPool = {
       ask: "Your friend wants a line from your file by chat. Which keys copy it so that the chat program can paste it?",
       choices: ["`\"+yy`", "`yy`", "`\"cyy`"],
       answer: 0,
-      why: "Only slot + is shared with other programs. All other slots live inside Vim.",
+      why: "Slot + is shared with other programs. What a plain yy copies stays inside Vim, and so does slot c.",
       skills: ["clipboard"],
     },
     {

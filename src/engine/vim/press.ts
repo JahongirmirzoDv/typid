@@ -179,6 +179,8 @@ function run(ed: Ed, cmd: Command, act: () => Told): void {
   if (isTyping(ed)) {
     // Typing begun by the command itself takes the place of the typing that Ctrl-o left.
     if (aside && ed.run.dots === 0) ed.aside = null;
+    // The command is not over, but its line has to be in sight before the first letter: o on the last line shown.
+    if (ed.run.dots === 0) showCursor(ed);
     return;
   }
   const isMacro = cmd.name === "@" && cmd.bad === "" && ed.run.typed && ed.run.dots === 0 && ed.run.frames.length > 0;

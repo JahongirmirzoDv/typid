@@ -696,10 +696,10 @@ export const pool: VimPool = {
   ],
   questions: [
     {
-      ask: "What does the H in `H`, `M`, `L` stand for?",
-      choices: ["High: the top line on the screen", "Head: the first line of the file", "Home: the start of the line"],
+      ask: "Where does `H` take you?",
+      choices: ["To the top line on the screen", "To the first line of the file", "To the start of the line"],
       answer: 0,
-      why: "High, middle, low. All three are about what you see now.",
+      why: "Think of high, middle, low. All three are about what you see now.",
       skills: ["screen-lines"],
     },
     {
@@ -736,7 +736,7 @@ export const pool: VimPool = {
       ask: "You press `zz`. What has changed in the text?",
       choices: ["Nothing", "The line was moved to the middle of the file", "The line was saved"],
       answer: 0,
-      why: "Commands with z change what you see, never what is written.",
+      why: "zz, zt and zb change what you see, never what is written.",
       skills: ["scroll-to"],
     },
     {
@@ -802,7 +802,7 @@ export const pool: VimPool = {
       ask: "Which keys go to mark k, to the exact letter?",
       choices: ["Backtick, then k", "`'k`", "`mk`"],
       answer: 0,
-      why: "The plain quote sign goes to the start of the line, and mk sets the mark.",
+      why: "The plain quote sign goes to the first letter of the line, and mk sets the mark.",
       skills: ["marks"],
     },
     {

@@ -6,6 +6,7 @@ import type { Layout } from "@/content/types";
 import type { KeyStat } from "@/engine/adaptive";
 import { loadToday } from "@/features/motivation/today";
 import { useSyncStatus } from "@/features/sync/status";
+import { useVimWrites } from "@/features/vim/read";
 import { useHydrated } from "@/lib/useHydrated";
 import {
   deleteResult,
@@ -119,6 +120,8 @@ export function useStatsData(): StatsData {
   const streak = useProgress((s) => s.streak);
   const units = useProgress((s) => s.units);
   const arrived = useSyncStatus((s) => s.arrived);
+  // A round of Vim practice whose page was closed is saved by the next page, and that may be this one.
+  const written = useVimWrites((s) => s.count);
 
   const [stored, setStored] = useState<Stored | null>(null);
   const [failed, setFailed] = useState(false);
@@ -139,7 +142,7 @@ export function useStatsData(): StatsData {
     return () => {
       live = false;
     };
-  }, [hydrated, settingsReady, layoutId, arrived]);
+  }, [hydrated, settingsReady, layoutId, arrived, written]);
 
   const removeResult = useCallback(async (row: ResultRow) => {
     const change = await deleteResult(row.id);

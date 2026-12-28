@@ -17,7 +17,7 @@ export const pool: VimPool = {
       goal: "We sleep one night in Krakow and go on to Lodz by bus.",
       best: "fura",
       skills: ["find", "replace-char"],
-      why: "There is only one u in the line, so fu takes you right into the word.",
+      why: "The u of Krukow is the first one in the line, so fu takes you right into the word.",
     },
     {
       id: "aim-soup-star",

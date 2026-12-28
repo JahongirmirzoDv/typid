@@ -387,10 +387,10 @@ export const lessons: VimLessons = {
           runs: { keys: ":%s/open/shut/<CR>", gives: "Mon shut\n▮Tue shut\nWed shut\nThu shut" },
         },
         {
-          ask: "You ran `:%s/he/she/g`. Now the text is full of words like tshe and wshen. What do you do?",
-          choices: ["`u`, and then again with `\\<he\\>`", "`:%s/she/he/g`, to turn it round", "Correct the words one by one"],
+          ask: "You ran `:%s/or/and/g`. Now the text is full of words like fand and doctand. What do you do?",
+          choices: ["`u`, and then again with `\\<or\\>`", "`:%s/and/or/g`, to turn it round", "Correct the words one by one"],
           answer: 0,
-          why: "One `u` takes back every change. Turning it round would also break each she that was right before.",
+          why: "One `u` takes back every change. Turning it round would also change each `and` that was right before.",
           skills: ["substitute-all", "undo"],
         },
       ],
@@ -803,8 +803,8 @@ export const lessons: VimLessons = {
     },
     {
       kind: "fingers",
-      title: "The signs with a \\",
-      instruction: "The & needs Shift, and so do the brackets. The \\ does not. Go slowly.",
+      title: "Twice what you found",
+      instruction: "The : and the & need Shift. The / does not. Go slowly.",
       skills: ["substitute-groups"],
       times: 3,
     },
@@ -1853,7 +1853,7 @@ export const lessons: VimLessons = {
         {
           type: "list",
           items: [
-            "Which lines: none is this line, `%` is all, `3,8` is from 3 to 8, `g/…/` is all with this text, `v/…/` is all without it.",
+            "Which lines: none is this line (only `sort` then takes all lines), `%` is all, `3,8` is from 3 to 8, `g/…/` is all with this text, `v/…/` is all without it.",
             "What happens: `s` swaps, `d` deletes, `m` moves, `t` copies, `sort` sorts, `norm` presses keys.",
           ],
         },

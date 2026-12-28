@@ -167,6 +167,8 @@ export function Screen({ ref, label, rows, autoFocus = false, small, onKey, onFo
     // Once for each new ring, and after the cursor: that is where to look next.
     if (now.current.newRing) bring(text.current?.querySelector(RING), covered);
     now.current.newRing = false;
+    // An empty list takes no room, so its place says nothing.
+    if (output.current?.textContent) bring(output.current, covered);
   };
   const comeBack = () => {
     input.current?.focus({ preventScroll: true });
@@ -363,11 +365,14 @@ export function Screen({ ref, label, rows, autoFocus = false, small, onKey, onFo
     const onWindowKeyDown = (e: KeyboardEvent) => {
       if (e.defaultPrevented || now.current.frozen || !nothingHasFocus() || isBusyElsewhere()) return;
       if (e.metaKey || e.altKey) return;
-      const ours = e.ctrlKey ? !e.shiftKey && BACK_WITH_CTRL.has(e.key.toLowerCase()) : /^(?:\S|Enter)$/u.test(e.key);
+      const cursor = text.current?.querySelector(CURSOR);
+      const inSight = cursor && missing(cursor.getBoundingClientRect(), 0) === 0;
+      // Esc belongs to the page, where it opens the list of commands, until the learner has been in the box.
+      const leaves = e.key === "Escape" && !e.ctrlKey && inSight && box.dataset.used === "true";
+      const ours = leaves || (e.ctrlKey ? !e.shiftKey && BACK_WITH_CTRL.has(e.key.toLowerCase()) : /^(?:\S|Enter)$/u.test(e.key));
       if (!ours) return;
       // Whoever sees the cursor means the text: without its first key, "daw" would open Insert mode and write a w.
-      const cursor = text.current?.querySelector(CURSOR);
-      const counts = e.key !== "Enter" && cursor && missing(cursor.getBoundingClientRect(), 0) === 0;
+      const counts = e.key !== "Enter" && inSight;
       if (!counts) e.preventDefault();
       comeBack();
       // The browser types the letter into the field, which has the focus by then.

@@ -5,7 +5,7 @@
 import type { VimTask } from "@/content/vim/types";
 import { press } from "@/engine/vim/index";
 import { parseKeys } from "@/engine/vim/keys";
-import { isReached, isResting, startTask } from "@/engine/vim/task";
+import { isReached, isResting, sameLines, startTask } from "@/engine/vim/task";
 import type { VimEvent, VimKey, VimState } from "@/engine/vim/types";
 
 export interface Place {
@@ -40,6 +40,9 @@ function looksSame(a: VimState, b: VimState): boolean {
 
 /** Short ways back, the first that works is offered. */
 const STEPS_BACK: readonly (readonly VimKey[])[] = [["<Esc>"], ["u"], ["h"], ["l"], ["k"], ["j"], ["<Esc>", "u"], ["u", "u"], ["b"], ["w"], ["h", "h"], ["l", "l"], ["k", "k"], ["j", "j"]];
+const undoes = (keys: readonly VimKey[]) => Number(keys.includes("u"));
+/** The same with those that take a change back at the end. */
+const STEPS_WITHOUT_LOSS = STEPS_BACK.toSorted((a, b) => undoes(a) - undoes(b));
 const MOST_BACKSPACES = 12;
 
 export class Guide {
@@ -130,6 +133,8 @@ export class Guide {
         if (this.states.some((s) => looksSame(s, now)) && leadsBack(erase)) return erase;
       }
     }
-    return STEPS_BACK.find(leadsBack) ?? null;
+    // After a wrong move the text is still right: u would lead back as well, but it takes away a good change.
+    const steps = sameLines(state.lines, this.states[near].lines) ? STEPS_WITHOUT_LOSS : STEPS_BACK;
+    return steps.find(leadsBack) ?? null;
   }
 }

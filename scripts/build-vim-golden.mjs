@@ -205,6 +205,9 @@ const THEMES = {
     ...on("    x\nabcd▮e", ":t0<CR>:u<CR>", "x:u<CR>k", "$x0:u<CR>k", '"ayw"Ayy"ap', "O<Esc>\"ayw\"Ayyp"),
     ...on(tall(60, 1), "Gd3G", "Gd26Gk", "Gztd20G", "55Gdgg", "30Gztd9k", "50G", "40G", "3P", "45Gzt3k", "20jj", "G15k", "5<C-d><C-u>", "59GL", "25GM"),
     ...on(tall(28, 1), "26G", "<C-f>dgg", "<C-f><C-b>", "GztdgG", "21Gzb<C-d>"),
+    // The window follows a command that opens the typing, before the first letter.
+    ...on(tall(60, 1), "20Go", "20Go<Esc>", "20Gox", "Go", "GO", "Gcgg", "30Gztck", "30GztO", "20Gjo", "40Gzbo", "Gztc3k", "20Gccone<CR>", "20Gqaoq"),
+    ...on("▮\n", "Lztc-"),
   ],
 };
 

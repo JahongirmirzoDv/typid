@@ -469,7 +469,7 @@ export const lessons: VimLessons = {
       kind: "watch",
       title: "Watch: a shorter message",
       instruction: "The long part in the middle goes, over the end of a line.",
-      start: "We meet at six▮, if the rain stops and\nthe road is open again, at the old bridge.",
+      start: "We meet at six▮, if the rain stops, and\nthe road is open again, at the old bridge.",
       beats: [
         { keys: "d/", say: "d: delete. The slash: up to the text I type now." },
         { keys: ", at", say: "Comma, space, at. There is another comma before it, so the word at is needed too." },
@@ -591,7 +591,7 @@ export const lessons: VimLessons = {
           skills: ["operate-search"],
         },
         {
-          say: "Tomas changed his mind three times. Keep only: The party starts at nine.",
+          say: "Tomas changed his mind two times. Keep only: The party starts at nine.",
           start: "The party starts at seven, no, wait, my aunt comes later,\nlet us say eight, or better ▮nine.",
           goal: "The party starts at nine.",
           best: "d?seven<CR>",

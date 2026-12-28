@@ -251,7 +251,8 @@ export async function saveLeftRounds(): Promise<void> {
     // Read again: another tab may have saved it just now.
     const round = readRoundPlaces().find((one) => one.id === id);
     const mode = round && vimMode(round.mode);
-    if (mode) await finishRound(mode.id, round);
+    // The pages that show results read them again.
+    if (mode && (await finishRound(mode.id, round))) useVimWrites.setState((s) => ({ count: s.count + 1 }));
     // What the browser could not store now, it may store the next time.
     if (!mode || tally(round.done).finished === 0 || (await isSaved(vimModeRun(mode.id), id))) forgetRoundPlace(id);
     free();

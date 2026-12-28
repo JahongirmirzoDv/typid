@@ -2,9 +2,10 @@
 
 import { useImperativeHandle, useMemo, useRef, type Ref } from "react";
 import type { VimTask } from "@/content/vim/types";
+import { startTask } from "@/engine/vim/task";
 import type { VimState } from "@/engine/vim/types";
 import "./box.css";
-import { compareTexts } from "./compare";
+import { compareTexts, lineMoved } from "./compare";
 import { TextSurface } from "./surface";
 import { lookOfMarked } from "./VimStill";
 import { describeMarked } from "./words";
@@ -21,6 +22,7 @@ export function Goal({ ref, task, title, rows, small }: { ref: Ref<GoalHandle>; 
   const surface = useRef<TextSurface | null>(null);
   const drawn = useRef<{ lines: readonly string[]; top: number } | null>(null);
   const look = useMemo(() => lookOfMarked(task.goal, task.mode), [task]);
+  const mover = useMemo(() => look.cursor?.line ?? lineMoved(look.lines, startTask(task)), [look, task]);
 
   useImperativeHandle(
     ref,
@@ -31,7 +33,7 @@ export function Goal({ ref, task, title, rows, small }: { ref: Ref<GoalHandle>; 
         if (surface.current && drawn.current?.lines === lines && drawn.current.top === top) return;
         surface.current ??= new TextSurface(mount.current);
         drawn.current = { lines, top };
-        const compared = compareTexts(look.lines, lines, look.cursor?.line);
+        const compared = compareTexts(look.lines, lines, mover);
         const from = Math.min(top, Math.max(0, look.lines.length - options.height));
         surface.current.draw({ ...look, top: from, height: options.height, compared: compared.lines, goneAtEnd: compared.goneAtEnd });
 
@@ -41,7 +43,7 @@ export function Goal({ ref, task, title, rows, small }: { ref: Ref<GoalHandle>; 
         more.current!.textContent = outside ? `The place to change is on line ${differs[0] + 1}.` : goes ? "The dashed line shows where lines have to go away." : "";
       },
     }),
-    [look],
+    [look, mover],
   );
 
   return (
