@@ -78,6 +78,8 @@ export class TypingSession {
     const w = this.words[this.wordIndex];
     if (!w) return IGNORED;
     if (ch === " " || ch === "\n") return this.separator(ch, t, meta);
+    // One key is one place in the word, also for a character that JavaScript counts as two, such as an emoji.
+    if (ch.length > 1) ch = "\uFFFD";
 
     this.start(t);
     const pos = w.typed.length;
@@ -91,7 +93,7 @@ export class TypingSession {
 
     const correct = ch === expected;
     w.typed += ch;
-    this.log.push({ type: "char", t, word: this.wordIndex, pos, typed: ch, expected, correct, first, meta });
+    this.log.push({ type: "char", t, word: this.wordIndex, pos, typed: ch, expected, correct, first, target: w.target, meta });
     const update: Update = { accepted: true, dirty: [this.wordIndex], appended: 0, blocked: false, ended: null };
 
     if (!correct && this.options.fail === "anyError") return this.end(t, "failed", update);
@@ -213,7 +215,7 @@ export class TypingSession {
   private block(typed: string, expected: string, t: number, first: boolean, meta?: KeyMeta): Update {
     this.start(t);
     const w = this.words[this.wordIndex];
-    this.log.push({ type: "blocked", t, word: this.wordIndex, pos: w.typed.length, typed, expected, first, meta });
+    this.log.push({ type: "blocked", t, word: this.wordIndex, pos: w.typed.length, typed, expected, first, target: w.target, meta });
     const update: Update = { accepted: true, dirty: [], appended: 0, blocked: true, ended: null };
     if (this.options.fail === "anyError") return this.end(t, "failed", update);
     return update;

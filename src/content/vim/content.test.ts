@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { createVim, parseMarked, run, type VimEvent, type VimState } from "@/engine/vim";
 import { isReached, proves, startTask, whatIsMissing } from "@/engine/vim/task";
 import { parseKeys } from "@/engine/vim/keys";
+import { EXIT_TASKS } from "./exit";
 import { vimUnitSteps } from "./index";
 import { jobs } from "./jobs";
 import { loadPool } from "./pool";
@@ -159,6 +160,10 @@ describe("the Vim course in the practice box", () => {
       return keys.filter((k) => /^[A-Za-z]{1,3}$/.test(k) && !text.includes(k)).map((k) => `${u.id}: ${k}`);
     });
     expect(missing).toEqual([]);
+  });
+
+  it("lets everybody out on the page for those who are stuck", () => {
+    expect(EXIT_TASKS.flatMap((task, i) => [...problemsOfTask(`exit task ${i + 1}`, task), ...refusedKeys(`exit task ${i + 1}`, task)])).toEqual([]);
   });
 
   it("ticks every note of the jobs", () => {

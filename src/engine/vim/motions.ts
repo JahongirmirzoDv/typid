@@ -219,7 +219,7 @@ export function move(ed: Ed, cmd: Command): Span | null {
     case "L":
       span.linewise = true;
       markJump(ed);
-      toFirstText(ed, screenLine(ed, name, n));
+      toFirstText(ed, screenLine(ed, name, n, op !== null));
       return span;
     case "'":
     case "`":
@@ -392,11 +392,11 @@ function percent(ed: Ed, span: Span, count: number | null): Span | null {
   return span;
 }
 
-/** The line that H, M or L goes to. */
-function screenLine(ed: Ed, name: string, count: number): number {
+/** The line that H, M or L goes to. Only an action follows a count for L out of the window, as in Vim. */
+function screenLine(ed: Ed, name: string, count: number, acting: boolean): number {
   const last = Math.min(lastLine(ed), ed.top + ed.options.height - 1);
   if (name === "H") return Math.min(last, ed.top + count - 1);
-  if (name === "L") return Math.max(ed.top, last - (count - 1));
+  if (name === "L") return Math.max(acting ? 0 : ed.top, last - (count - 1));
   const shown = Math.min(ed.options.height, last - ed.top + 1);
   return ed.top + Math.floor((shown + 1) / 2) - 1;
 }

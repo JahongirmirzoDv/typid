@@ -34,7 +34,7 @@ export const shortcuts: Guide = {
       heading: "The command palette",
       blocks: [
         p(
-          "The command palette is a search box that reaches everything: every page, every theme and font, every setting and every test option.",
+          "The command palette is a search box that reaches everything: every page, every lesson, every practice mode, every Vim command, every theme and font, every setting and every test option.",
         ),
         list(
           "`Esc` opens it, as long as nothing else on the page is using `Esc`.",

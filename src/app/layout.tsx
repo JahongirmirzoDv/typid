@@ -7,6 +7,7 @@ import { Footer } from "@/features/shell/Footer";
 import { Header } from "@/features/shell/Header";
 import { OfflineSupport } from "@/features/shell/Offline";
 import { SyncMount } from "@/features/sync/SyncMount";
+import { CleanStartMount } from "@/features/teacher/CleanStartMount";
 import { PaletteMount } from "@/features/shell/PaletteMount";
 import { StoreHydrator } from "@/features/shell/StoreHydrator";
 import { Toaster } from "@/ui/toast";
@@ -71,6 +72,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         >
           Skip to content
         </a>
+        <CleanStartMount />
         <StoreHydrator />
         <Header />
         <BackupReminder />

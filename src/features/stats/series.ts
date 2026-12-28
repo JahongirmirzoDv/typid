@@ -6,6 +6,7 @@ import { levelFor, liveStreak, type LevelInfo, type Streak } from "@/engine/moti
 import type { DayRow, ResultRow } from "@/store/db";
 import { isStandardMode } from "./bests";
 import { formatDate } from "./format";
+import { accuracyIn } from "./history";
 
 export type Range = "week" | "month" | "all";
 
@@ -60,11 +61,12 @@ export interface TrendPoint {
   at: number;
   mode: string;
   wpm: number;
-  accuracy: number;
+  /** `null` for free writing, which has no text to check. */
+  accuracy: number | null;
   /** Mean speed of this test and up to nine before it. */
   avgWpm: number;
-  /** Mean accuracy of this test and up to nine before it. */
-  avgAccuracy: number;
+  /** Mean accuracy of this test and up to nine before it, free writing left out; `null` while there is none. */
+  avgAccuracy: number | null;
 }
 
 export interface TrendOptions {
@@ -90,10 +92,16 @@ export function trend(
     tests.map((r) => r.wpm),
     window,
   );
-  const avgAccuracy = movingAverage(
-    tests.map((r) => r.accuracy),
+  // Only the tests that have an accuracy are averaged. The others keep the average as it was before them.
+  const checked = movingAverage(
+    tests.map(accuracyIn).filter((a) => a !== null),
     window,
   );
+  let seen = 0;
+  const avgAccuracy = tests.map((r) => {
+    if (accuracyIn(r) !== null) seen++;
+    return seen === 0 ? null : checked[seen - 1];
+  });
   const from = range === "all" ? -Infinity : now - RANGE_DAYS[range] * DAY_MS;
   const out: TrendPoint[] = [];
   tests.forEach((r, i) => {
@@ -103,7 +111,7 @@ export function trend(
       at: r.at,
       mode: r.mode,
       wpm: r.wpm,
-      accuracy: r.accuracy,
+      accuracy: accuracyIn(r),
       avgWpm: avgWpm[i],
       avgAccuracy: avgAccuracy[i],
     });
@@ -111,18 +119,21 @@ export function trend(
   return out;
 }
 
+/** " at 96% accuracy", or nothing where there is no accuracy. */
+const atAccuracy = (accuracy: number | null) => (accuracy === null ? "" : ` at ${Math.floor(accuracy)}% accuracy`);
+
 /** The trend in a few sentences, for people who cannot see the chart. */
 export function describeTrend(points: readonly TrendPoint[], timeZone?: string): string {
   if (points.length === 0) return "There are no tests in this range yet.";
   const first = points[0];
   const last = points[points.length - 1];
   if (points.length === 1) {
-    return `1 test on ${formatDate(first.at, timeZone)}: ${Math.round(first.wpm)} wpm at ${Math.floor(first.accuracy)}% accuracy.`;
+    return `1 test on ${formatDate(first.at, timeZone)}: ${Math.round(first.wpm)} wpm${atAccuracy(first.accuracy)}.`;
   }
   const fastest = points.reduce((best, p) => (p.wpm > best.wpm ? p : best), first);
   return [
     `${points.length} tests from ${formatDate(first.at, timeZone)} to ${formatDate(last.at, timeZone)}.`,
-    `Your average is now ${Math.round(last.avgWpm)} wpm at ${Math.floor(last.avgAccuracy)}% accuracy.`,
+    `Your average is now ${Math.round(last.avgWpm)} wpm${atAccuracy(last.avgAccuracy)}.`,
     `It was ${Math.round(first.avgWpm)} wpm at the start.`,
     `Your fastest test was ${Math.round(fastest.wpm)} wpm.`,
   ].join(" ");
@@ -146,6 +157,7 @@ export interface Overview {
   totalMs: number;
   /** Mean speed of the last ten finished tests; `null` before the first. */
   avgWpm: number | null;
+  /** Mean accuracy of those of them that have one. */
   avgAccuracy: number | null;
   /** The fastest finished test in a standard mode (time, words, quotes); `null` before the first. */
   bestWpm: number | null;
@@ -158,9 +170,10 @@ export interface Overview {
   empty: boolean;
 }
 
-function meanOf(values: readonly number[]): number | null {
-  if (values.length === 0) return null;
-  return values.reduce((sum, v) => sum + v, 0) / values.length;
+function meanOf(values: readonly (number | null)[]): number | null {
+  const known = values.filter((v) => v !== null);
+  if (known.length === 0) return null;
+  return known.reduce((sum, v) => sum + v, 0) / known.length;
 }
 
 /** The numbers at the top of the stats page. */
@@ -174,7 +187,7 @@ export function overview({ results, days, streak, today, xp }: OverviewInput): O
     lessons: results.filter((r) => r.kind === "lesson").length,
     totalMs,
     avgWpm: meanOf(lastTen.map((r) => r.wpm)),
-    avgAccuracy: meanOf(lastTen.map((r) => r.accuracy)),
+    avgAccuracy: meanOf(lastTen.map(accuracyIn)),
     bestWpm: standard.length === 0 ? null : Math.max(...standard.map((r) => r.wpm)),
     streak: liveStreak(streak, today),
     bestStreak: streak.best,

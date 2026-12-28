@@ -6,25 +6,43 @@ import { useEffect, useRef, useState } from "react";
 import { unitMeta } from "@/content/curriculum";
 import { unitFromAssignmentHref } from "@/features/learn/UnitResult";
 import { formatDayLong, percent, plural } from "@/features/stats/format";
+import { noteOpened, openedAssignments } from "@/features/settings/deviceNotes";
 import { getValue, setValue } from "@/store/db";
 import { useProgress } from "@/store/progress";
-import { Button, ButtonLink, Card, EmptyState, PageHeader, ProgressBar } from "@/ui";
+import { Button, ButtonLink, Card, EmptyState, PageHeader, ProgressBar, toast } from "@/ui";
 import { readAssignment, type Assignment, type StarsAsked } from "./assignment";
+import { endCleanStart } from "./cleanStart";
 import { HandIn } from "./HandIn";
+import { holdsProgress } from "./newLearner";
 import { StarRow, notHere } from "./parts";
 import { isDone, lessonState, type LessonState } from "./results";
-import { PUPIL_KEY, readSaved } from "./saved";
+import { PUPIL_KEY, TEACHER_KEY, readSaved, readSavedList } from "./saved";
+import { WhoseProgress } from "./WhoseProgress";
 
 type Broken = "newer" | "damaged" | "no-units";
+
+interface Open {
+  kind: "open";
+  assignment: Assignment;
+  code: string;
+  /** True when a button on this page opened it, and not an address. */
+  pressed: boolean;
+  /** True for a teacher who looks at an assignment that was made in this browser. */
+  preview: boolean;
+}
 
 type View =
   /** The address and the storage have not been read yet. */
   | { kind: "loading" }
   | { kind: "none" }
   /** `last` is the assignment that was opened before, if there is one. */
-  | { kind: "broken"; reason: Broken; last: Assignment | null }
-  /** `pressed` is true when a button on this page opened it, and not an address. */
-  | { kind: "open"; assignment: Assignment; pressed: boolean };
+  | { kind: "broken"; reason: Broken; last: Open | null }
+  | Open
+  /**
+   * There is progress from before, and the assignment waits until it is clear whose it is. `back` is
+   * there when the learner said without being asked that it is not theirs: what they were looking at.
+   */
+  | { kind: "whose"; assignment: Assignment; code: string; back: Open | null };
 
 const BROKEN: Readonly<Record<Broken, { title: string; text: string }>> = {
   damaged: {
@@ -47,19 +65,47 @@ function codeInAddress(): string {
   return code !== "" && document.getElementById(code) ? "" : code;
 }
 
+/** Resolves once the stored progress is there. */
+function progressRead(): Promise<void> {
+  return new Promise((resolve) => {
+    const stop = useProgress.subscribe((s) => s.hydrated && done());
+    const done = () => {
+      stop();
+      resolve();
+    };
+    if (useProgress.getState().hydrated) done();
+  });
+}
+
+/** Remembers the assignment that is open now. Without storage the page still works; it just cannot be found again without the link. */
+async function remember({ id }: Assignment, code: string): Promise<void> {
+  const at = Date.now();
+  noteOpened(id);
+  await setValue(PUPIL_KEY, { code, at }, at).catch(() => undefined);
+}
+
 /** Reads what to show: the assignment in the address, or else the one opened last. */
 async function findView(): Promise<View> {
+  // A page that was closed in the middle of a clean start may have left its end to this one.
+  await endCleanStart().catch(() => undefined);
+  await progressRead();
   const code = codeInAddress();
   const read = readAssignment(code);
+  // Without a database nobody can be given a clean start, and no answer would be remembered: then nobody is asked.
+  const readable = await Promise.all([getValue(PUPIL_KEY), getValue(TEACHER_KEY)]).catch(() => null);
+  const saved = readSaved(readable?.[0]);
+  const made = readSavedList(readable?.[1]).map((one) => one.assignment.id);
   if (read.ok) {
-    const at = Date.now();
-    // Without storage the page still works; it just cannot be found again without the link.
-    await setValue(PUPIL_KEY, { code, at }, at).catch(() => undefined);
-    return { kind: "open", assignment: read.assignment, pressed: false };
+    const { assignment } = read;
+    const { id } = assignment;
+    const preview = made.includes(id);
+    const known = preview || saved?.assignment.id === id || openedAssignments().includes(id);
+    if (readable && !known && holdsProgress(useProgress.getState())) return { kind: "whose", assignment, code, back: null };
+    await remember(assignment, code);
+    return { kind: "open", assignment, code, pressed: false, preview };
   }
-  const last = readSaved(await getValue(PUPIL_KEY).catch(() => undefined))?.assignment ?? null;
-  if (read.reason !== "empty") return { kind: "broken", reason: read.reason, last };
-  return last ? { kind: "open", assignment: last, pressed: false } : { kind: "none" };
+  const last: Open | null = saved && { kind: "open", assignment: saved.assignment, code: saved.code, pressed: false, preview: made.includes(saved.assignment.id) };
+  return read.reason === "empty" ? (last ?? { kind: "none" }) : { kind: "broken", reason: read.reason, last };
 }
 
 /** What a lesson's row says after its stars. */
@@ -105,9 +151,10 @@ function LessonRow({ lesson, tried, asked }: { lesson: LessonState; tried: boole
 }
 
 /** An assignment with the pupil's own progress in it. */
-function OpenAssignment({ assignment, pressed }: { assignment: Assignment; pressed: boolean }) {
+function OpenAssignment({ assignment, pressed, preview, onNotMine }: Open & { onNotMine(): void }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const units = useProgress((s) => s.units);
+  const somebodys = useProgress(holdsProgress);
   const { title, note, due, stars, unknown } = assignment;
   const lessons = assignment.units.map((id) => lessonState(id, units[id]));
   const done = lessons.filter((l) => isDone(l, stars)).length;
@@ -148,6 +195,14 @@ function OpenAssignment({ assignment, pressed }: { assignment: Assignment; press
         )}
       </Card>
       {!next && <p className="text-lg text-text">You have done every lesson. Now hand in your results.</p>}
+      {somebodys && !preview && (
+        <p className="-mt-6 flex flex-wrap items-center gap-x-1 text-sm text-sub">
+          Is this not your progress?
+          <Button variant="ghost" size="sm" className="underline underline-offset-4" onClick={onNotMine}>
+            I am someone else
+          </Button>
+        </p>
+      )}
 
       <section aria-labelledby="assignment-lessons">
         <h3 id="assignment-lessons" className="mb-3 text-lg font-semibold text-text">
@@ -202,16 +257,39 @@ export function AssignmentPage() {
     };
   }, []);
 
-  const openLast = (assignment: Assignment) => {
+  const openLast = (last: Open) => {
     // The damaged link goes from the address, so loading the page again does not bring it back.
     window.history.replaceState(window.history.state, "", window.location.pathname);
-    setView({ kind: "open", assignment, pressed: true });
+    setView({ ...last, pressed: true });
   };
+
+  const open = ({ assignment, code }: { assignment: Assignment; code: string }) =>
+    setView({ kind: "open", assignment, code, pressed: true, preview: false });
 
   return (
     <>
       <PageHeader title="Your assignment" />
-      {stored && view.kind === "open" && <OpenAssignment key={view.assignment.id} assignment={view.assignment} pressed={view.pressed} />}
+      {stored && view.kind === "open" && (
+        <OpenAssignment key={view.assignment.id} {...view} onNotMine={() => setView({ ...view, kind: "whose", back: view })} />
+      )}
+      {stored && view.kind === "whose" && (
+        <WhoseProgress
+          key={view.assignment.id}
+          title={view.assignment.title}
+          code={view.code}
+          onBack={view.back && (() => open(view))}
+          onMine={() => {
+            void remember(view.assignment, view.code);
+            open(view);
+          }}
+          onClean={() => {
+            // The assignment itself is stored already: it was put there in the same step.
+            noteOpened(view.assignment.id);
+            open(view);
+            toast("You start clean. The progress from before is in the file.", "success");
+          }}
+        />
+      )}
       {view.kind === "none" && (
         <EmptyState title="No assignment yet">
           <p>Open the link your teacher gave you. This page then shows your lessons, and remembers them.</p>
@@ -226,7 +304,7 @@ export function AssignmentPage() {
           {view.last && (
             <p className="mt-4">
               <Button className="max-w-full" onClick={() => view.last && openLast(view.last)}>
-                <span className="min-w-0 break-words">Open {view.last.title} again</span>
+                <span className="min-w-0 break-words">Open {view.last.assignment.title} again</span>
               </Button>
             </p>
           )}

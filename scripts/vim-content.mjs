@@ -205,7 +205,9 @@ for (const stage of stages) {
 
 if (wanted.length === 0) {
   const jobs = (await load("jobs.ts", "jobs")) ?? [];
-  jobs.forEach((job) => checkJob(`job ${job.id}`, job, new Set(VIM_SKILLS.map((s) => s.id))));
+  const all = new Set(VIM_SKILLS.map((s) => s.id));
+  jobs.forEach((job) => checkJob(`job ${job.id}`, job, all));
+  ((await load("exit.ts", "EXIT_TASKS")) ?? []).forEach((task, i) => checkTask(`exit task ${i + 1}`, task, all));
 }
 
 // Real Vim must open, save and leave by itself only in the learner's hands: those tasks are checked with the engine (content.test.ts).

@@ -1,3 +1,4 @@
+import { readLog } from "./align";
 import { charsToWpm, consistencyFromVariation, mean, round2, stdDev } from "./math";
 import type {
   CharCounts,
@@ -99,11 +100,12 @@ export function netChars(words: readonly WordState[], wordIndex: number): number
   return n;
 }
 
+/** Judged by its own place in the word, as other typing sites do, so that `accuracy` can be compared with theirs. */
 function isWrong(e: LogEvent): boolean {
   return e.type === "blocked" || ((e.type === "char" || e.type === "sep") && !e.correct);
 }
 
-function perSecond(rec: SessionRecord, start: number, durationMs: number): SecondSample[] {
+function perSecond(rec: SessionRecord, start: number, durationMs: number, slips: readonly number[]): SecondSample[] {
   const n = Math.max(1, Math.round(durationMs / 1000));
   const lengthOf = (i: number) => (i === n - 1 ? Math.max(1, durationMs - (n - 1) * 1000) : 1000);
   const endOf = (i: number) => (i === n - 1 ? Math.max(1, durationMs) : (i + 1) * 1000);
@@ -112,15 +114,16 @@ function perSecond(rec: SessionRecord, start: number, durationMs: number): Secon
   const errors = new Array<number>(n).fill(0);
   const net = new Array<number>(n).fill(0);
   const state: ReplayState = { words: rec.words.map((w) => blank(w.target, w.sep, w.indent)), wordIndex: 0 };
+  const secondOf = (t: number) => Math.min(n - 1, Math.max(0, Math.floor((t - start) / 1000)));
+  for (const t of slips) errors[secondOf(t)]++;
 
   let bucket = 0;
   for (const e of rec.log) {
-    const b = Math.min(n - 1, Math.max(0, Math.floor((e.t - start) / 1000)));
+    const b = secondOf(e.t);
     // Close every second that ended before this event.
     for (; bucket < b; bucket++) net[bucket] = netChars(state.words, state.wordIndex);
     apply(state, e);
     if (e.type === "char" || e.type === "sep") typed[b]++;
-    if (isWrong(e)) errors[b]++;
   }
   for (; bucket < n; bucket++) net[bucket] = netChars(state.words, state.wordIndex);
 
@@ -172,6 +175,7 @@ export function computeStats(rec: SessionRecord): Stats {
   const total = correct + incorrect;
   const accuracy = total === 0 ? 100 : round2((correct / total) * 100);
 
+  // The numbers beside the text are worked out many times a minute with no clock, so nothing slow goes before this.
   if (start === null) {
     return {
       wpm: 0,
@@ -187,7 +191,8 @@ export function computeStats(rec: SessionRecord): Stats {
   }
 
   const durationMs = Math.max(0, (rec.endedAt ?? start) - start);
-  const seconds = perSecond(rec, start, durationMs);
+  const read = readLog(rec.log, rec.words);
+  const seconds = perSecond(rec, start, durationMs, read.slips);
 
   let consistency: number | null = null;
   if (durationMs >= MIN_CONSISTENCY_MS) {
@@ -204,6 +209,8 @@ export function computeStats(rec: SessionRecord): Stats {
     durationMs,
     chars,
     keystrokes: { correct, incorrect },
+    slips: read.slips.length,
+    rightPresses: read.right,
     perSecond: seconds,
     words: wordResults(rec),
   };

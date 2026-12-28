@@ -10,17 +10,13 @@ import { unitFromTodayHref } from "@/features/learn/UnitResult";
 import { RunChart, toSeries } from "@/features/test";
 import type { FinishedRun } from "@/features/typing";
 import { Button, ButtonLink, Card, Kbd, Stat } from "@/ui";
-import type { PlanUnit, ReviewProgress } from "./plan";
+import { laterLines } from "./labels";
+import { listWords } from "./names";
+import type { LaterUnit, PlanUnit, ReviewProgress } from "./plan";
 import { reviewTally } from "./review";
 
 /** Keycaps shown on the unit card before the rest are summed up as "+3". */
 const MAX_KEYCAPS = 10;
-
-/** "J", "J and K", "J, K and L". */
-function listWords(names: readonly string[]): string {
-  if (names.length <= 1) return names.join("");
-  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
-}
 
 /**
  * Part 2: the next unit of the course, as a card. The lesson runs on its own
@@ -77,6 +73,19 @@ export function NewKeysCard({ unit, first, onSkip }: { unit: PlanUnit; first: bo
   );
 }
 
+/** On a day that does not ask for the next unit: a kind word on why, and the way to it all the same. */
+export function LaterNote({ later, center = false }: { later: LaterUnit; center?: boolean }) {
+  const { text, link } = laterLines(later);
+  return (
+    <div className={`flex max-w-2xl flex-col gap-2 ${center ? "items-center text-center" : "items-start"}`}>
+      <p className="text-balance text-sub">{text}</p>
+      <ButtonLink href={unitFromTodayHref(later.unit.id)} variant="secondary">
+        {link}
+      </ButtonLink>
+    </div>
+  );
+}
+
 function ContinueButton({ onContinue, last }: { onContinue(): void; last: boolean }) {
   const ref = useFocusSoon<HTMLButtonElement>();
   return (
@@ -99,11 +108,14 @@ function verdict(accuracy: number): string {
 export function TypedResult({
   title,
   run,
+  notes = [],
   last,
   onContinue,
 }: {
   title: string;
-  run: FinishedRun;
+  run: Pick<FinishedRun, "stats">;
+  /** More lines about this run, such as where its text is from. */
+  notes?: readonly string[];
   /** True when only the recap is left. */
   last: boolean;
   onContinue(): void;
@@ -114,6 +126,11 @@ export function TypedResult({
       <div role="status" className="flex flex-col gap-2">
         <p className="text-sm font-medium text-main">{title}: done</p>
         <p className="text-lg text-text">{verdict(stats.accuracy)}</p>
+        {notes.map((note) => (
+          <p key={note} className="text-sub">
+            {note}
+          </p>
+        ))}
       </div>
       <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4 lg:flex-col lg:items-start lg:gap-5">
@@ -133,11 +150,14 @@ export function TypedResult({
 export function ReviewResult({
   progress,
   layout,
+  later,
   last,
   onContinue,
 }: {
   progress: ReviewProgress | null;
   layout: Layout;
+  /** Set when so much was forgotten that new keys wait for another day. */
+  later: LaterUnit | null;
   last: boolean;
   onContinue(): void;
 }) {
@@ -160,6 +180,7 @@ export function ReviewResult({
         </p>
       </div>
       <ContinueButton onContinue={onContinue} last={last} />
+      {later && <LaterNote later={later} center />}
     </section>
   );
 }

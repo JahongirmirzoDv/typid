@@ -250,9 +250,9 @@ export function Runner({
     // An on-screen keyboard has no left and right Shift and no number pad, so these need a physical key.
     if (!k.correct || !k.expected || !k.meta.code) return;
     if (play.shiftCheck) {
-      const wanted = shiftSideFor(layout, k.expected, sixFinger);
+      const wanted = shiftSideFor(layout, k.expected, sixFinger, k.meta.code);
       if (wanted !== null) {
-        const wrong = !isCorrectShift(layout, k.expected, k.meta.shift, sixFinger);
+        const wrong = !isCorrectShift(layout, k.expected, k.meta.shift, sixFinger, k.meta.code);
         if (wrong) {
           counts.current.wrongShift += 1;
           if (isCapital(k.expected)) counts.current.wrongCapitals += 1;

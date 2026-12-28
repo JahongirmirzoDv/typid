@@ -571,16 +571,26 @@ describe("chooseWords", () => {
       }
     });
 
-    it("leaves the fallback alone when some pool word has the focus key", () => {
+    it("asks the fallback too when the focus key only ever begins a word, where it cannot be timed", () => {
+      // HOME has one word with a j, "jade". The wait before a word says nothing about the j, so a drill
+      // of "jade" alone would never find out how fast it is typed.
+      const words = chooseWords(opts({ allowed, count: 60, focus: "j", fallback: () => withJ }));
+      expect(HOME.filter((w) => w.includes("j"))).toEqual(["jade"]);
+      expect(words.some((w) => w.indexOf("j", 1) > 0)).toBe(true);
+      for (const w of words) expect([...HOME, ...withJ]).toContain(w);
+    });
+
+    it("leaves the fallback alone when some pool word has the focus key inside", () => {
       let calls = 0;
       const fallback = () => {
         calls++;
         return withJ;
       };
-      // HOME has "jade", and 30 words fit: nothing is missing.
-      const words = chooseWords(opts({ allowed, count: 30, focus: "j", fallback }));
+      // Over 30 words fit and "fjel" has a j after its first letter: nothing is missing.
+      const pool = [...HOME, "fjel"];
+      const words = chooseWords(opts({ pool, allowed, count: 30, focus: "j", fallback }));
       expect(calls).toBe(0);
-      for (const w of words) expect(HOME).toContain(w);
+      for (const w of words) expect(pool).toContain(w);
     });
 
     it("leaves the fallback alone when there is no focus key", () => {

@@ -7,8 +7,8 @@
  * Where a key is and how to reach it is quoted from `content/keyboard.ts`, so
  * the wording matches the rest of the site.
  */
-import { HOME_CODES, KEYS, rowKeys } from "@/content/keys";
-import type { Finger, FingerName } from "@/content/types";
+import { HOME_CODES, keysOf, rowKeys } from "@/content/keys";
+import type { Finger, FingerName, Layout } from "@/content/types";
 import { does, finger as fingerRound, hands, how, keyboard, list, p, place as placeRound, press, read, tip } from "./blocks";
 import type { DraftStep } from "./teach";
 
@@ -18,14 +18,16 @@ const finger = (title: string, instruction: string, keys: string) => fingerRound
 
 // ---------------------------------------------------------------- pieces
 
-const codesOfRow = (row: "number" | "top" | "home" | "bottom") =>
-  rowKeys(row)
+const codesOfRow = (layout: Layout, row: "number" | "top" | "home" | "bottom") =>
+  rowKeys(row, layout)
     .filter((k) => k.kind === "char")
     .map((k) => k.code);
 
 /** Every key of the main block that the given finger of either hand presses. */
-const codesOfFingers = (...names: FingerName[]) =>
-  KEYS.filter((k) => k.row !== "function" && names.some((n) => k.finger.endsWith(n))).map((k) => k.code);
+const codesOfFingers = (layout: Layout, name: FingerName) =>
+  keysOf(layout)
+    .filter((k) => k.row !== "function" && k.finger.endsWith(name))
+    .map((k) => k.code);
 
 const EIGHT_FINGERS: readonly Finger[] = [
   "left-pinky",
@@ -44,7 +46,7 @@ const FIND_HOME_THREE_TIMES = ["KeyF", "KeyJ", "KeyF", "KeyJ", "KeyF", "KeyJ"];
 
 // ------------------------------------------------------------ the units
 
-function keyboardTour(): DraftStep[] {
+function keyboardTour(layout: Layout): DraftStep[] {
   return [
     read(
       "Welcome",
@@ -111,15 +113,15 @@ function keyboardTour(): DraftStep[] {
     read(
       "The letter rows",
       "Look at the three rows of letters.",
-      keyboard(codesOfRow("home"), "The home row, in the middle. Your fingers rest here."),
-      keyboard(codesOfRow("top"), "The top row. Each finger reaches up to it."),
-      keyboard(codesOfRow("bottom"), "The bottom row. Each finger reaches down to it."),
+      keyboard(codesOfRow(layout, "home"), "The home row, in the middle. Your fingers rest here."),
+      keyboard(codesOfRow(layout, "top"), "The top row. Each finger reaches up to it."),
+      keyboard(codesOfRow(layout, "bottom"), "The bottom row. Each finger reaches down to it."),
       p("You will learn the home row first, then the top row, then the bottom row."),
     ),
     read(
       "Numbers and symbols",
       "Look at the number row and the symbols that share its keys.",
-      keyboard(codesOfRow("number"), "The number row, two reaches up from home."),
+      keyboard(codesOfRow(layout, "number"), "The number row, two reaches up from home."),
       p("Most of these keys carry two characters. The lower one is typed by pressing the key. The upper one needs the Shift key as well."),
       p("They come later in the course. For now it is enough to know where the row is."),
     ),
@@ -203,7 +205,7 @@ function homePosition(): DraftStep[] {
   ];
 }
 
-function fingers(): DraftStep[] {
+function fingers(layout: Layout): DraftStep[] {
   return [
     read(
       "Eight fingers, eight zones",
@@ -216,21 +218,21 @@ function fingers(): DraftStep[] {
     read(
       "Index fingers",
       "Look at the keys your two index fingers press.",
-      keyboard(codesOfFingers("index"), "The index fingers press the two columns beside each other in the middle."),
+      keyboard(codesOfFingers(layout, "index"), "The index fingers press the two columns beside each other in the middle."),
       hands(["left-index", "right-index"], "Left index rests on F, right index on J."),
       p("Your index fingers are your strongest and quickest, so each one looks after two columns of keys."),
     ),
     read(
       "Middle and ring fingers",
       "Look at the keys your middle and ring fingers press.",
-      keyboard(codesOfFingers("middle"), "Middle fingers: one column each, from D and from K."),
-      keyboard(codesOfFingers("ring"), "Ring fingers: one column each, from S and from L."),
+      keyboard(codesOfFingers(layout, "middle"), "Middle fingers: one column each, from D and from K."),
+      keyboard(codesOfFingers(layout, "ring"), "Ring fingers: one column each, from S and from L."),
       hands(["left-middle", "right-middle", "left-ring", "right-ring"], "Middle fingers rest on D and K, ring fingers on S and L."),
     ),
     read(
       "Pinkies and thumbs",
       "Look at the keys your pinkies and thumbs press.",
-      keyboard(codesOfFingers("pinky"), "Pinkies: the outer columns and the big keys at the edges."),
+      keyboard(codesOfFingers(layout, "pinky"), "Pinkies: the outer columns and the big keys at the edges."),
       hands(["left-pinky", "right-pinky", ...THUMBS], "Pinkies rest on A and ;. Thumbs rest on Space."),
       p("Your pinkies are your little fingers. They press everything at the edges: Shift, Enter, Backspace and Tab among them."),
       tip("They feel weak and clumsy at first. That is normal, and it passes with practice."),
@@ -257,7 +259,9 @@ function fingers(): DraftStep[] {
   ];
 }
 
-function spaceEnterBackspace(): DraftStep[] {
+function spaceEnterBackspace(layout: Layout): DraftStep[] {
+  // On a UK keyboard the # key stands between ' and Enter.
+  const away = layout.shape === "iso" ? "three" : "two";
   return [
     read(
       "Three keys for every day",
@@ -293,8 +297,8 @@ function spaceEnterBackspace(): DraftStep[] {
     read(
       "Enter",
       "Read how to press Enter.",
-      keyboard(["Enter", "Semicolon"], "Enter is two keys to the right of ;."),
-      p(how("Enter")),
+      keyboard(["Enter", "Semicolon"], `Enter is ${away} keys to the right of ;.`),
+      p(how("Enter", layout)),
       p(does("Enter")),
       tip("On a Mac this key is called Return."),
     ),
@@ -425,7 +429,7 @@ function posture(): DraftStep[] {
   ];
 }
 
-const INTRO_UNITS: Readonly<Record<string, () => DraftStep[]>> = {
+const INTRO_UNITS: Readonly<Record<string, (layout: Layout) => DraftStep[]>> = {
   "keyboard-tour": keyboardTour,
   "keyboard-home-position": homePosition,
   "keyboard-fingers": fingers,
@@ -433,7 +437,7 @@ const INTRO_UNITS: Readonly<Record<string, () => DraftStep[]>> = {
   "keyboard-posture": posture,
 };
 
-/** The steps of a stage 0 unit, without ids; `null` for any other unit. */
-export function introSteps(unitId: string): DraftStep[] | null {
-  return INTRO_UNITS[unitId]?.() ?? null;
+/** The steps of a stage 0 unit for a keyboard, without ids; `null` for any other unit. */
+export function introSteps(unitId: string, layout: Layout): DraftStep[] | null {
+  return INTRO_UNITS[unitId]?.(layout) ?? null;
 }

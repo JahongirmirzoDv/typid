@@ -1,5 +1,8 @@
 import { ButtonLink } from "@/ui";
+import { BUILT_ON } from "./builtOn";
 import { ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
+import { CONTACT_EMAIL } from "./report";
+import { ReportMistake } from "./ReportMistake";
 
 /** Where the backup and erase tools are on the settings page. */
 const DATA_SETTINGS = "/settings/#settings-data";
@@ -27,22 +30,29 @@ export function PrivacyPage() {
 
       <ProseSection title="What is saved in your browser">
         <p>
-          Typid uses two kinds of storage that every modern browser has. Both belong to this site, in this browser
-          only. Other websites cannot read them.
+          Typid uses three kinds of storage that every modern browser has. All of them belong to this site, in this
+          browser only. Other websites cannot read them.
         </p>
         <ProseList>
           <li>
             <strong className="font-semibold">Local storage</strong> holds the small things: your settings, the units
             you have finished and their stars, your XP and level, your streak, your badges, the name on your
             certificate, if you add one, the place where you stopped in a unit of the Vim course, a text of the Vim
-            course that you began to work on, as you left it, a round of Vim practice until its result is saved, and your
-            sync code while syncing is on.
+            course that you began to work on, as you left it, a round of Vim practice until its result is saved, which
+            assignments were opened here, when you closed the reminder about a backup, whether you said that you have no
+            UK keyboard, whether a real keyboard has been used on this phone or tablet, your sync code while syncing is on, and
+            a note when it was ended on another device.
+          </li>
+          <li>
+            <strong className="font-semibold">Session storage</strong> holds what is only for this visit: the place where
+            you stopped in a typing lesson with what you typed in it so far, and whether you closed the line above the
+            test or the reminder about an old backup. It is gone when you close the tab.
           </li>
           <li>
             <strong className="font-semibold">IndexedDB</strong> holds the longer records: your test results, how
             quickly and how accurately you type each key and pair of letters, what you know about each key and when
-            it is due for review, words you missed, your daily activity, texts you saved or pasted, your places in
-            books, game scores, practice choices and assignments. For the Vim course it holds what you know about each
+            it is due for review, words you missed, your daily activity, how the session of each day was planned and what
+            you did of it, texts you saved or pasted, your places in books, game scores, practice choices and assignments. For the Vim course it holds what you know about each
             command and when it is due for review, the slow habits it noticed and how often you dropped them, your best
             results, how you first finished the edit of each day, whether you looked at the keys for these, and the stages
             you knew already, if you let it find your place.
@@ -52,6 +62,10 @@ export function PrivacyPage() {
           Anything you type into Typid is treated the same way, including your own practice text and the name on a
           certificate. The keys you press in the Vim box are not saved, only how many there were. A text of your own that
           you open in the Vim free box is not saved either.
+        </p>
+        <p>
+          What you write in the practice <TextLink href="/practice/your-words/">Your own words</TextLink> stays on that page.
+          It is neither saved nor sent: only numbers are kept, such as your speed and how long you typed.
         </p>
       </ProseSection>
 
@@ -117,6 +131,17 @@ export function PrivacyPage() {
         </ProseList>
       </ProseSection>
 
+      {CONTACT_EMAIL && (
+        <ProseSection title="Reporting a mistake" id="reporting">
+          <p>
+            Report a mistake opens an email in your own mail program. It holds the address of the page you were on, the day
+            this version of Typid was made, and what you write. Whoever gets it also sees your email address, and your name if
+            your mail program adds it, as with every email. You see all of it before you send it. Typid sends nothing by itself.
+          </p>
+          <ReportMistake builtOn={BUILT_ON} details />
+        </ProseSection>
+      )}
+
       <ProseSection title="Fonts, sounds and voices">
         <ProseList>
           <li>The fonts are served from this site. No font service is contacted.</li>
@@ -153,8 +178,8 @@ export function PrivacyPage() {
       <ProseSection title="Backing up" id="backing-up">
         <p>
           If your data lives in one browser only, it can be lost. A browser may clear saved data when the device is
-          short of space, and it does when you clear your browsing data. Safari clears it after about a week without a
-          visit. A backup file is the sure way to keep your progress.
+          short of space, and it does when you clear your browsing data. Safari may also clear it when you
+          use Safari for seven days without opening Typid. A backup file is the sure way to keep your progress.
         </p>
         <ProseList ordered>
           <li>
@@ -176,6 +201,10 @@ export function PrivacyPage() {
           asks you to type the word &quot;erase&quot; first, so it cannot happen by accident. It deletes all your
           settings, progress and history from this browser. Clearing the site data for Typid in your browser&apos;s own
           settings does the same.
+        </p>
+        <p>
+          On the page of an assignment, somebody else can start clean in this browser. Your progress goes into a file first,
+          and syncing is turned off here.
         </p>
         <p>
           Once it is erased it is gone, unless you kept a backup file or had syncing on. Erasing and

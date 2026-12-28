@@ -26,17 +26,20 @@ describe("statusView: streak", () => {
     expect(v.streakTip).toBe("5 days in a row. Practise today to keep it going.");
   });
 
-  it("shows no streak once it has been lost", () => {
-    const v = view({ streak: streak({ lastDay: "2026-03-05" }) });
+  it("remembers the best one once a streak has been lost", () => {
+    const v = view({ streak: streak({ lastDay: "2026-03-05", best: 15 }) });
     expect(v.streakDays).toBe(0);
-    expect(v.streakLabel).toBe("No streak yet");
-    expect(v.streakTip).toBe("Practise today to start a streak.");
+    expect(v.streakLabel).toBe("No streak at the moment");
+    expect(v.streakTip).toBe("Your best is 15 days. Practise today to start a new one.");
+    expect(view({ streak: streak({ lastDay: "2026-03-05", best: 1 }) }).streakTip).toBe("Your best is 1 day. Practise today to start a new one.");
   });
 
   it("shows no streak before the first practice", () => {
     const v = view({ streak: { current: 0, best: 0, lastDay: null, freezes: 0 } });
     expect(v.streakDays).toBe(0);
     expect(v.practisedToday).toBe(false);
+    expect(v.streakLabel).toBe("No streak yet");
+    expect(v.streakTip).toBe("Practise today to start a streak.");
   });
 
   it("uses the singular for one day", () => {

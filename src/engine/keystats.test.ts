@@ -38,7 +38,7 @@ describe("keySamples", () => {
       { key: "a", ms: null, correct: true }, // first keystroke of the session
       { key: "b", ms: 120, correct: true },
       { key: " ", ms: 120, correct: true },
-      { key: "c", ms: 120, correct: true },
+      { key: "c", ms: null, correct: true }, // first letter of a word: the wait is reading ahead, not a slow c
       { key: "d", ms: 120, correct: true },
     ]);
   });
@@ -74,8 +74,6 @@ describe("keySamples", () => {
     // h@0, a@100, space@200 skips "ve": a letter was wanted there, so this says nothing about Space.
     type(s, "ha fun");
     expect(keySamples(s.log).map((k) => k.key)).toEqual(["h", "a", "f", "u", "n"]);
-    // f@300 is still timed from the space before it.
-    expect(keySamples(s.log)[2]).toEqual({ key: "f", ms: 100, correct: true });
   });
 
   it("gives no sample for a Space that stop-on-word refuses because of a typo", () => {
@@ -88,8 +86,8 @@ describe("keySamples", () => {
     // Space was the right key both times; no "Space instead of Space".
     expect(samples.filter((k) => k.key === " ")).toEqual([]);
     expect(confusions(samples)).toEqual([{ expected: "a", typed: "x", count: 1 }]);
-    // The final "a" is timed from the accepted space: 1400 - 1300.
-    expect(samples.at(-1)).toEqual({ key: "a", ms: 100, correct: true });
+    // The final "a" comes right after a space, so it has no time.
+    expect(samples.at(-1)).toEqual({ key: "a", ms: null, correct: true });
   });
 
   it("does not blame Space when Enter is refused on a mistyped last word", () => {
@@ -120,8 +118,8 @@ describe("keySamples", () => {
       { key: "a", ms: null, correct: false, typed: "x" },
       { key: "b", ms: 100, correct: true }, // 200 - 100
       { key: " ", ms: null, correct: false, typed: "\n" },
-      { key: "c", ms: 100, correct: true }, // 500 - 400
-      { key: "d", ms: 100, correct: true },
+      { key: "c", ms: null, correct: true }, // first letter of a word
+      { key: "d", ms: 100, correct: true }, // 600 - 500
     ]);
   });
 
@@ -143,7 +141,7 @@ describe("keySamples", () => {
     expect(keySamples(s.log)).toEqual([
       { key: "a", ms: null, correct: true },
       { key: " ", ms: 100, correct: true }, // 200 - 100: right key, though the word went wrong
-      { key: "b", ms: 100, correct: true },
+      { key: "b", ms: null, correct: true },
       { key: "c", ms: 100, correct: true },
     ]);
   });
@@ -152,6 +150,54 @@ describe("keySamples", () => {
     // b is pressed 100 ms after the extra x, and 1000 ms after a.
     const log = [char(0, 0, 0, "a", "a"), char(900, 0, 1, "x", null), char(1000, 1, 0, "b", "b")];
     expect(keySamples(log).map((k) => k.ms)).toEqual([null, 100]);
+  });
+
+  it("blames only the letter that was left out", () => {
+    const s = session("morning light");
+    // m@0 r@100 n@200 i@300 n@400 g@500 space@600: the o is missing and every key pressed is right.
+    type(s, "mrning light");
+    expect(keySamples(s.log).slice(0, 8)).toStrictEqual([
+      { key: "m", ms: null, correct: true },
+      { key: "o", ms: null, correct: false }, // nothing was pressed instead of it
+      { key: "r", ms: 100, correct: true },
+      { key: "n", ms: 100, correct: true },
+      { key: "i", ms: 100, correct: true },
+      { key: "n", ms: 100, correct: true },
+      { key: "g", ms: 100, correct: true },
+      { key: " ", ms: 100, correct: true },
+    ]);
+    expect(confusions(keySamples(s.log))).toEqual([]);
+  });
+
+  it("holds two letters in the wrong order against the one that came too late", () => {
+    const s = session("the cat");
+    // t@0 e@100 h@200 space@300: e came early, h came late.
+    type(s, "teh ");
+    expect(keySamples(s.log)).toStrictEqual([
+      { key: "t", ms: null, correct: true },
+      { key: "h", ms: null, correct: false },
+      { key: "e", ms: null, correct: true }, // right, but its time belongs to no key
+      { key: " ", ms: 100, correct: true },
+    ]);
+  });
+
+  it("holds an extra letter against the one that was wanted there, unless it only repeats the last", () => {
+    const wrong = session("the cat");
+    type(wrong, "tghe ");
+    expect(keySamples(wrong.log).filter((k) => !k.correct)).toEqual([{ key: "h", ms: null, correct: false, typed: "g" }]);
+    const doubled = session("the cat");
+    type(doubled, "thhe ");
+    expect(keySamples(doubled.log).filter((k) => !k.correct)).toEqual([]);
+    // e@300 is timed from the second h@200.
+    expect(keySamples(doubled.log)[2]).toEqual({ key: "e", ms: 100, correct: true });
+  });
+
+  it("blames one key when a lesson refuses everything typed after a letter that was left out", () => {
+    const s = session("the cat sat", { onError: "stopLetter" });
+    // "e cat" is refused key by key where the h belongs, then the learner looks up and goes on.
+    type(s, "te cathe cat sat");
+    expect(s.log.filter((e) => e.type === "blocked")).toHaveLength(5);
+    expect(keySamples(s.log).filter((k) => !k.correct)).toStrictEqual([{ key: "h", ms: null, correct: false }]);
   });
 
   it("names the separator the word wanted", () => {
@@ -200,6 +246,20 @@ describe("pairSamples", () => {
     type(s, "ax<bcd");
     // "ab" and "bc" involve the retyped b; only "cd" is clean.
     expect(pairSamples(s.log)).toEqual([{ pair: "cd", ms: 100 }]);
+  });
+
+  it("never times a pair across a letter that was left out", () => {
+    const s = session("morning");
+    // "mr", with the o missing between them, is no pair. "rn", "ni", "in" and "ng" are.
+    type(s, "mrning");
+    expect(pairSamples(s.log).map((p) => p.pair)).toEqual(["rn", "ni", "in", "ng"]);
+  });
+
+  it("skips the pairs around two letters in the wrong order", () => {
+    const s = session("there");
+    // t e h r e: only "re" was typed as a pair.
+    type(s, "tehre");
+    expect(pairSamples(s.log)).toEqual([{ pair: "re", ms: 100 }]);
   });
 
   it("drops gaps under 40 ms or over 2000 ms", () => {

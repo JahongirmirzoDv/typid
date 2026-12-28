@@ -1,4 +1,5 @@
 import Dexie, { type Table } from "dexie";
+import { storeOf } from "@/content/layouts";
 import { type KeyStat, updateKeyStat } from "@/engine/adaptive";
 import { keySamples, missedWords, pairSamples } from "@/engine/keystats";
 import { type KeyKnowledge, newKnowledge, recordPress } from "@/engine/mastery";
@@ -421,6 +422,8 @@ export interface LearnOptions {
   missedWords?: boolean;
 }
 
+// Every function below that takes a layout takes the learner's setting, and goes to the store it uses (`storeOf`).
+
 /**
  * Feeds one run into the per-key and per-pair statistics for a layout, and
  * counts the words that were submitted wrong. Call after every typed run.
@@ -432,6 +435,7 @@ export async function learnFromRun(
   at: number,
   options: LearnOptions = {},
 ): Promise<void> {
+  layout = storeOf(layout);
   const keys = keySamples(record.log);
   const pairs = pairSamples(record.log);
   const missed = options.missedWords === false ? [] : missedWords(stats);
@@ -470,6 +474,7 @@ export async function learnFromRun(
  * a key is introduced by a lesson or a recall round, never by a test.
  */
 export async function learnFluencyFromRun(record: SessionRecord, layout: string, at: number): Promise<void> {
+  layout = storeOf(layout);
   const samples = keySamples(record.log).filter((s) => s.key.trim() !== "");
   if (samples.length === 0) return;
   const day = localDay(at);
@@ -497,14 +502,14 @@ function toStat(row: KeyStat): KeyStat {
 /** Per-key statistics for a layout, keyed by character. */
 export async function getKeyStats(layout: string): Promise<Record<string, KeyStat>> {
   const out: Record<string, KeyStat> = {};
-  for (const row of await db().keyStats.where("layout").equals(layout).toArray()) out[row.key] = toStat(row);
+  for (const row of await db().keyStats.where("layout").equals(storeOf(layout)).toArray()) out[row.key] = toStat(row);
   return out;
 }
 
 /** Per-pair statistics for a layout, keyed by the two letters. */
 export async function getPairStats(layout: string): Promise<Record<string, KeyStat>> {
   const out: Record<string, KeyStat> = {};
-  for (const row of await db().pairStats.where("layout").equals(layout).toArray()) out[row.pair] = toStat(row);
+  for (const row of await db().pairStats.where("layout").equals(storeOf(layout)).toArray()) out[row.pair] = toStat(row);
   return out;
 }
 
@@ -527,7 +532,7 @@ export async function forgiveMissedWord(word: string): Promise<void> {
 
 /** What the learner knows about each key of a layout (the mastery map). */
 export async function getKnowledge(layout: string): Promise<KeyKnowledge[]> {
-  const rows = await db().knowledge.where("layout").equals(layout).toArray();
+  const rows = await db().knowledge.where("layout").equals(storeOf(layout)).toArray();
   return rows.map(({ layout: _l, updatedAt: _u, ...k }) => k);
 }
 
@@ -541,6 +546,7 @@ export async function updateKnowledge(
   at: number,
   change: (k: KeyKnowledge) => KeyKnowledge,
 ): Promise<KeyKnowledge> {
+  layout = storeOf(layout);
   const d = db();
   return writing(() =>
     d.transaction("rw", d.knowledge, async () => {

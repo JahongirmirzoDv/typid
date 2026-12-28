@@ -2,30 +2,39 @@
 
 import {
   BookOpen,
+  Brain,
   Check,
   ChevronLeft,
   ChevronRight,
   Download,
+  Dumbbell,
   FileText,
+  Gamepad2,
+  GraduationCap,
   Hand,
   Heart,
   Palette as PaletteIcon,
   RotateCcw,
   Search,
   SlidersHorizontal,
+  SquareTerminal,
   Timer,
   Type,
   type LucideIcon,
 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import type { LayoutId } from "@/content/types";
+import { changeLayout } from "@/features/learn/changeLayout";
 import { previewWith, restoreLook } from "@/features/settings/preview";
 import { NAV } from "@/features/shell/nav";
 import { downloadBackup } from "@/store/backup";
 import { getSettings, useSettings } from "@/store/settings";
 import { Kbd, toast } from "@/ui";
-import { RESTART_EVENT, buildCommands, initialIndex, type Command } from "./commands";
+import { buildCommands, initialIndex, type Command } from "./commands";
 import { filterByQuery } from "./match";
+import { RESTART_EVENT } from "./restart";
+import { usePlaces } from "./usePlaces";
 
 const KIND_ICON: Record<Command["kind"], LucideIcon> = {
   page: FileText,
@@ -35,6 +44,12 @@ const KIND_ICON: Record<Command["kind"], LucideIcon> = {
   test: Timer,
   data: Download,
   restart: RotateCcw,
+  lesson: GraduationCap,
+  practice: Dumbbell,
+  recall: Brain,
+  game: Gamepad2,
+  guide: BookOpen,
+  vim: SquareTerminal,
 };
 
 const PAGE_ICON: Record<string, LucideIcon> = {
@@ -45,8 +60,7 @@ const PAGE_ICON: Record<string, LucideIcon> = {
 };
 
 function iconFor(c: Command): LucideIcon {
-  if (c.action.type === "go") return PAGE_ICON[c.action.href] ?? FileText;
-  return KIND_ICON[c.kind];
+  return (c.kind === "page" && c.action.type === "go" && PAGE_ICON[c.action.href]) || KIND_ICON[c.kind];
 }
 
 interface Step {
@@ -56,6 +70,8 @@ interface Step {
 
 /** How far Page Up and Page Down move the selection. */
 const PAGE = 8;
+
+const samePage = (a: string, b: string) => a.replace(/\/$/, "") === b.replace(/\/$/, "");
 
 /** What had the keyboard before the palette opened. */
 interface Held {
@@ -110,7 +126,8 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
   const pathname = usePathname();
   const [query, setQuery] = useState("");
   const [step, setStep] = useState<Step | null>(null);
-  const [index, setIndex] = useState(0);
+  /** The command the selection was moved to. Null while it stands on the first. Kept by id: the list may still grow. */
+  const [chosen, setChosen] = useState<string | null>(null);
   const listId = useId();
   const search = useRef<HTMLInputElement>(null);
   const held = useRef<Held | null>(null);
@@ -146,9 +163,10 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
     onClose();
   };
 
-  const root = useMemo(() => buildCommands(settings, NAV), [settings]);
+  const places = usePlaces();
+  const root = useMemo(() => [...buildCommands(settings, NAV), ...places.list], [settings, places.list]);
   const shown = useMemo(() => filterByQuery(step ? step.items : root, query), [step, root, query]);
-  const at = shown.length === 0 ? -1 : Math.min(index, shown.length - 1);
+  const at = shown.length === 0 ? -1 : Math.max(0, shown.findIndex((c) => c.id === chosen));
   const active = at === -1 ? undefined : shown[at];
   const optionId = (i: number) => `${listId}-${i}`;
 
@@ -171,32 +189,36 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
   const move = (by: number, wrap: boolean) => {
     if (shown.length === 0) return;
     const next = at + by;
-    if (wrap) setIndex((next + shown.length) % shown.length);
-    else setIndex(Math.max(0, Math.min(shown.length - 1, next)));
+    setChosen(shown[wrap ? (next + shown.length) % shown.length : Math.max(0, Math.min(shown.length - 1, next))].id);
   };
 
   const back = () => {
     setStep(null);
     setQuery("");
-    setIndex(0);
+    setChosen(null);
   };
 
   const run = (c: Command) => {
     const a = c.action;
     if (a.type === "step") {
       setStep({ title: c.title, items: a.items });
-      setIndex(initialIndex(a.items, query));
+      setChosen(a.items[initialIndex(a.items, query)]?.id ?? null);
       setQuery("");
       return;
     }
     // Close first: focus goes back to where it was before anything else reacts.
     close();
     switch (a.type) {
-      case "go":
-        router.push(a.href);
+      case "go": {
+        const [path, hash] = a.href.split("#");
+        // On the page itself the browser goes to the place, and tells the page so. The router would only change the address.
+        if (hash && samePage(path, pathname)) window.location.hash = hash;
+        else router.push(a.href);
         break;
+      }
       case "set":
-        useSettings.getState().set(a.key, a.value as never);
+        if (a.key === "layout") void changeLayout(a.value as LayoutId, Date.now());
+        else useSettings.getState().set(a.key, a.value as never);
         if (c.kind === "setting") toast(`${c.group}: ${c.title}`);
         break;
       case "toggle": {
@@ -262,7 +284,10 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
     }
   };
 
-  const count = shown.length === 1 ? "1 command" : `${shown.length} commands`;
+  const count = shown.length === 1 ? "1 result" : `${shown.length} results`;
+  let nothing = `Nothing matches “${query.trim()}”. Try a shorter word.`;
+  if (!step && places.state === "loading") nothing = "Looking…";
+  if (!step && places.state === "missing") nothing = "Nothing found. Lessons and other single pages could not be loaded just now.";
 
   return (
     <div
@@ -296,11 +321,11 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
           aria-autocomplete="list"
           aria-activedescendant={at === -1 ? undefined : optionId(at)}
           aria-label={step ? `Choose: ${step.title}` : "Search commands"}
-          placeholder={step ? "Choose one" : "Type to search: a page, a theme, a setting"}
+          placeholder={step ? "Choose one" : "Type to search: a lesson, a page, a setting"}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value);
-            setIndex(0);
+            setChosen(null);
           }}
           onKeyDown={onKeyDown}
           autoComplete="off"
@@ -323,7 +348,7 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
               role="option"
               aria-selected={on}
               onMouseMove={() => {
-                if (!on) setIndex(i);
+                if (!on) setChosen(c.id);
               }}
               onClick={() => run(c)}
               className={`flex cursor-pointer items-center gap-3 rounded-md px-3 py-2 ${on ? "bg-surface-2" : ""}`}
@@ -334,24 +359,27 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
                 <Icon aria-hidden size={16} className={`shrink-0 ${on ? "text-main" : "text-sub"}`} />
               )}
               <span className="min-w-0 flex-1 truncate">
-                <span className="text-text">{c.title}</span>
+                {/* The space is for screen readers, which would run the two together. */}
+                <span className="text-text">{c.title}</span>{" "}
                 {c.hint && <span className="ml-3 text-sm text-sub">{c.hint}</span>}
               </span>
-              {badge && <span className="shrink-0 font-mono text-xs text-main">{badge}</span>}
-              {!step && <span className="hidden shrink-0 text-xs text-sub sm:inline">{c.group}</span>}
+              {/* The keys of a Vim command take the room its name needs on a narrow screen. */}
+              {badge && <span className={`shrink-0 font-mono text-xs text-main ${c.quiet ? "hidden sm:inline" : ""}`}>{badge}</span>}
+              {/* A lesson or a command of Vim cannot do without: "Undo" alone does not say where it leads. */}
+              {!step && <span className={`shrink-0 text-xs text-sub ${c.quiet ? "" : "hidden sm:inline"}`}>{c.group}</span>}
               {c.action.type === "step" && <ChevronRight aria-hidden size={15} className="shrink-0 text-sub" />}
             </li>
           );
         })}
         {shown.length === 0 && (
           <li role="presentation" className="px-3 py-6 text-center text-sm text-sub">
-            Nothing matches “{query.trim()}”. Try a shorter word.
+            {nothing}
           </li>
         )}
       </ul>
 
       <p role="status" className="sr-only">
-        {shown.length === 0 ? "No commands match" : count}
+        {shown.length === 0 ? nothing : count}
       </p>
 
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1 border-t border-line px-4 py-2 text-xs text-sub">
@@ -375,8 +403,8 @@ function PaletteBody({ dialog, onClose }: { dialog: HTMLDialogElement; onClose()
 }
 
 /**
- * The command palette: one search box that reaches every page, theme, font
- * and setting. `open` is owned by whoever mounts it (see PaletteMount).
+ * The command palette: one search box that reaches every page, lesson, theme,
+ * font and setting. `open` is owned by whoever mounts it (see PaletteMount).
  */
 export function Palette({ open, onClose }: { open: boolean; onClose(): void }) {
   // The dialog element, once it is on the page. The body opens and closes it.

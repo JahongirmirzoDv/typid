@@ -51,6 +51,27 @@ describe("parseInline", () => {
     expect(parseInline("a stray ` mark")).toEqual([{ type: "text", value: "a stray ` mark" }]);
   });
 
+  it("finds the words that link to a page of the site", () => {
+    expect(parseInline("Drill the [most common words](/practice/top-words/), or press `F`.")).toEqual([
+      { type: "text", value: "Drill the " },
+      { type: "link", value: "most common words", href: "/practice/top-words/" },
+      { type: "text", value: ", or press " },
+      { type: "key", value: "F" },
+      { type: "text", value: "." },
+    ]);
+  });
+
+  it("takes brackets that are keys, or no link to this site, for what they are", () => {
+    expect(parseInline("`[` `]` and `()`").filter((part) => part.type !== "text")).toEqual([
+      { type: "key", value: "[" },
+      { type: "key", value: "]" },
+      { type: "key", value: "()" },
+    ]);
+    for (const text of ["see [1] (page 4)", "[away](https://typid.example/)", "[away](//typid.example/)"]) {
+      expect(parseInline(text)).toEqual([{ type: "text", value: text }]);
+    }
+  });
+
   it("returns nothing for an empty string", () => {
     expect(parseInline("")).toEqual([]);
   });

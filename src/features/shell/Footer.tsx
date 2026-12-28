@@ -1,4 +1,7 @@
 import Link from "next/link";
+import { BUILT_ON } from "@/features/guides/builtOn";
+import { CONTACT_EMAIL } from "@/features/guides/report";
+import { ReportMistake } from "@/features/guides/ReportMistake";
 import { FooterKeys } from "./FooterKeys";
 
 const LINKS = [
@@ -20,6 +23,7 @@ export function Footer() {
             {l.label}
           </Link>
         ))}
+        {CONTACT_EMAIL && <ReportMistake builtOn={BUILT_ON} />}
       </nav>
       <p>Free forever. No ads, no tracking, no sign-up.</p>
     </footer>

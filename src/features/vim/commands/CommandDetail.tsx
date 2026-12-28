@@ -11,6 +11,7 @@ import type { VimKey } from "@/engine/vim/types";
 import type { VimKnowledge } from "@/engine/vimSkill";
 import { VimFreeBox, VimKeys } from "../box";
 import { KeyHelp } from "../box/KeyHelp";
+import { Elsewhere } from "../Elsewhere";
 import { Ticked } from "../Ticked";
 import { canTry, follow, keysFor, textFor } from "./tryIt";
 
@@ -35,6 +36,7 @@ export function CommandDetail({ skill, note, autoFocus }: { skill: VimSkill; not
           </p>
         </div>
       )}
+      <Elsewhere skill={skill.id} className="max-w-3xl text-sm" />
       <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t border-line pt-4">
         <ul className="flex flex-wrap gap-x-6 gap-y-2 text-sm">
           {lightsOf(skill).map((light) => {

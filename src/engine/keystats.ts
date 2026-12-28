@@ -2,6 +2,7 @@
  * What a session's event log says about single keys, letter pairs and words.
  * These samples feed the per-key learning stats (`adaptive.ts`) and the stats pages.
  */
+import { readLog } from "./align";
 import type { KeySample, LogEvent, PairSample, Stats } from "./types";
 
 /** Gaps shorter than this (ms) are rollovers or key bounce, not a real press time. */
@@ -26,45 +27,34 @@ function trusted(gap: number): number | null {
 /**
  * One sample per first attempt at a position: the key that was wanted, whether the
  * first press was right, and how long it took since the keystroke before it.
+ * What was typed is lined up with the text first (`align.ts`), so that a slip is
+ * held against the key that was missed and not against the letters after it.
  *
+ * - A letter left out is a wrong sample with no `typed`: nothing was pressed instead.
+ * - Of two letters in the wrong order, the one that came too late is wrong, with no
+ *   `typed`; the other is right, with no time.
+ * - A letter too many is a wrong sample for the letter that was wanted there. A key
+ *   pressed twice says nothing about any other key and gives no sample.
  * - A rejected key (stop-on-error) is a wrong sample for the key that was wanted.
+ *   The keys typed on after it without noticing give none.
  * - A separator that submits a word is a right sample for that separator, even
  *   when the word has a typo: the typo belongs to the letter, not to Space.
  * - A separator says nothing about itself, and gives no sample, when it is
- *   pressed before the end of a word (a letter was wanted there) or when
- *   stop-on-word refuses it only because the word is still wrong.
- * - `ms` is `null` for the first keystroke of the session, for gaps outside
- *   40-2000 ms and for every wrong attempt.
+ *   pressed well before the end of a word or when stop-on-word refuses it only
+ *   because the word is still wrong.
+ * - `ms` is `null` for the first keystroke of the session and the first of every
+ *   word (that wait is reading ahead, not a slow key), after a deletion, for gaps
+ *   outside 40-2000 ms and for every wrong attempt.
  * - Second attempts and characters typed past the end of a word give no sample
  *   either. The next sample is still timed from every keystroke left out.
  */
 export function keySamples(log: readonly LogEvent[]): KeySample[] {
-  const out: KeySample[] = [];
-  let prevT: number | null = null;
-
-  for (const e of log) {
-    if (e.type !== "char" && e.type !== "sep" && e.type !== "blocked") continue;
-    const gap = prevT === null ? null : trusted(e.t - prevT);
-    prevT = e.t;
-    if (!e.first) continue;
-
-    let sample: KeySample;
-    if (e.type === "char") {
-      if (e.expected === null) continue;
-      sample = { key: e.expected, ms: e.correct ? gap : null, correct: e.correct };
-      if (!e.correct) sample.typed = e.typed;
-    } else if (e.type === "blocked") {
-      // The right key, refused because of a typo earlier in the word.
-      if (e.typed === e.expected) continue;
-      sample = { key: e.expected, ms: null, correct: false, typed: e.typed };
-    } else {
-      if (e.missed > 0) continue;
-      sample = { key: e.typed, ms: gap, correct: true };
-    }
-    if (e.meta) sample.meta = e.meta;
-    out.push(sample);
-  }
-  return out;
+  return readLog(log).tries.map((t) => {
+    const sample: KeySample = { key: t.key, ms: t.ms === null ? null : trusted(t.ms), correct: t.correct };
+    if (t.typed !== undefined) sample.typed = t.typed;
+    if (t.meta) sample.meta = t.meta;
+    return sample;
+  });
 }
 
 /**
@@ -74,15 +64,15 @@ export function keySamples(log: readonly LogEvent[]): KeySample[] {
  */
 export function pairSamples(log: readonly LogEvent[]): PairSample[] {
   const out: PairSample[] = [];
-  for (let i = 1; i < log.length; i++) {
-    const a = log[i - 1];
-    const b = log[i];
-    if (a.type !== "char" || b.type !== "char") continue;
-    if (!a.first || !b.first || !a.correct || !b.correct) continue;
-    if (a.expected === null || b.expected === null) continue;
-    if (a.word !== b.word || b.pos !== a.pos + 1) continue;
-    const ms = trusted(b.t - a.t);
-    if (ms !== null) out.push({ pair: a.expected + b.expected, ms });
+  const { tries } = readLog(log);
+  for (let i = 1; i < tries.length; i++) {
+    const a = tries[i - 1];
+    const b = tries[i];
+    if (!a.correct || !b.correct || b.ms === null) continue;
+    if (a.word !== b.word || b.at !== a.at + 1 || b.press !== a.press + 1) continue;
+    if (b.key === " " || b.key === "\n") continue;
+    const ms = trusted(b.ms);
+    if (ms !== null) out.push({ pair: a.key + b.key, ms });
   }
   return out;
 }
@@ -116,7 +106,8 @@ export function slowWords(stats: Stats, share = 0.2): string[] {
 
 /**
  * Which keys were pressed instead of which, most frequent first (ties keep the
- * order they first happened). Only wrong samples that say what was typed count.
+ * order they first happened). Only wrong samples that say what was typed count:
+ * a letter that was left out has nothing in its place.
  */
 export function confusions(samples: readonly KeySample[]): Confusion[] {
   const byPair = new Map<string, Confusion>();

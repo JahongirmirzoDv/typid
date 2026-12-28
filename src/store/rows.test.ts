@@ -62,6 +62,22 @@ describe("soundRows", () => {
     expect(soundRows("unknown", [good.days])).toEqual([]);
   });
 
+  it("checks the plan in a day's session, and lets the records of older versions through", () => {
+    const unit = { id: "home-dk", title: "D and K", newKeys: ["d", "k"], minutes: 10 };
+    const drill = { mode: "bursts", options: {}, minutes: 2, words: 0, why: "It helps." };
+    const plan = { at: NOON, kind: "fast", away: null, units: [unit], weak: true, text: "quote", drills: { speed: drill, steady: drill, text: drill } };
+    const note = (value: unknown) => ({ key: "today.2026-12-27", value, updatedAt: NOON });
+    const day = { day: "2026-12-27", review: null, unit, done: {} };
+    for (const value of [day, { ...day, plan: null }, { ...day, plan }, { ...day, plan: { ...plan, kind: "later", drills: null, more: 1 } }, "odd"]) {
+      expect(soundRows("kv", [note(value)]), JSON.stringify(value)).toEqual([note(value)]);
+    }
+    for (const bad of [5, [], { ...plan, at: "now" }, { ...plan, at: Number.NaN }, { ...plan, kind: 3 }, { ...plan, units: [{ id: "x" }] }, { ...plan, drills: { speed: drill } }]) {
+      expect(soundRows("kv", [note({ ...day, plan: bad })]), JSON.stringify(bad)).toEqual([]);
+    }
+    // Only a day's session has one: another note may use the word as it likes.
+    expect(soundRows("kv", [{ key: "own.text", value: { plan: 5 }, updatedAt: NOON }])).toHaveLength(1);
+  });
+
   it("says whether anything was dropped", () => {
     expect(soundTables({ days: [good.days], strange: [1] })).toEqual({ tables: { days: [good.days] }, sound: true });
     expect(soundTables({ days: [good.days, 5] })).toEqual({ tables: { days: [good.days] }, sound: false });

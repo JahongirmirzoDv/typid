@@ -11,6 +11,7 @@ import { DEFAULT_PROGRESS, PROGRESS_KEY, sanitizeProgress, useProgress, type Pro
 import { endedElsewhere, readSync, startSync, stopSync, updateSync } from "@/store/syncState";
 import { useUi } from "@/store/ui";
 import { deriveKeys, type SyncKeys } from "./code";
+import { alone, beginRound, endRound } from "./lock";
 import { changesTo, same, type Tables } from "./merge";
 import type { SyncProblem } from "./plan";
 import { SyncError, connect } from "./remote";
@@ -25,7 +26,7 @@ export function loadStatus(): void {
   useSyncStatus.setState(state ? { on: true, syncedAt: state.syncedAt } : { ...OFF, problem: endedElsewhere() ? "removed" : null });
   if (state) return;
   // Turned off in another tab: a round of this one may wait for an answer, and hold up all others.
-  underWay?.abort();
+  endRound();
   // What this device had in common with the others is a second copy of everything. A page that
   // was closed right after sync was turned off may have left it behind.
   void clearPast().catch(() => undefined);
@@ -172,10 +173,6 @@ function problemOf(error: unknown): SyncProblem {
   return error instanceof Error && error.message.includes("busy") ? "busy" : "storage";
 }
 
-/** Ends the request that is under way, when sync is turned off meanwhile. */
-let underWay: AbortController | null = null;
-
-let turn: Promise<unknown> = Promise.resolve();
 let waiting = 0;
 
 /**
@@ -184,15 +181,10 @@ let waiting = 0;
  * last round is old news.
  */
 function oneAtATime<T>(work: () => Promise<T>): Promise<T> {
-  const locks = typeof navigator === "undefined" ? undefined : navigator.locks;
   waiting++;
   useSyncStatus.setState({ working: true });
-  const next = turn
-    .then(() => (locks ? (locks.request("typid.sync", work) as Promise<T>) : work()))
-    // Not shown any more once sync is off: what still ends then is of no interest.
-    .finally(() => useSyncStatus.setState((s) => ({ working: --waiting > 0 && s.on })));
-  turn = next.catch(() => undefined);
-  return next;
+  // Not shown any more once sync is off: what still ends then is of no interest.
+  return alone(work).finally(() => useSyncStatus.setState((s) => ({ working: --waiting > 0 && s.on })));
 }
 
 async function round(): Promise<SyncProblem | null> {
@@ -201,17 +193,16 @@ async function round(): Promise<SyncProblem | null> {
   const started = changes;
   const triedAt = Date.now();
   useSyncStatus.setState({ on: true, triedAt });
-  const stop = new AbortController();
-  underWay = stop;
+  const { ended, over } = beginRound();
   try {
     // Before that, everything the learner earned would look lost.
     if (!useProgress.getState().hydrated) await useProgress.persist.rehydrate();
-    const remote = connect(await keysOf(state.code), { fresh: !state.met, stop: stop.signal });
+    const remote = connect(await keysOf(state.code), { fresh: !state.met, stop: ended });
     const compared = state.comparedAt !== null && Date.now() - state.comparedAt < COMPARE_MS;
     const asItWas = compared && !state.dirty && state.mark === fingerprint(await countRows());
-    await syncRound(here(state.code, state.device, stop.signal), remote, asItWas ? state.version : null);
+    await syncRound(here(state.code, state.device, ended), remote, asItWas ? state.version : null);
     // Turned off, or on again with another code, in the meantime: this round is of no interest any more.
-    if (stop.signal.aborted || readSync()?.code !== state.code) return null;
+    if (ended.aborted || readSync()?.code !== state.code) return null;
     const syncedAt = Date.now();
     // Without a version there was nothing new, and the copy was not even fetched.
     // The past is gone when a backup took the place of everything meanwhile, maybe in another tab.
@@ -220,7 +211,7 @@ async function round(): Promise<SyncProblem | null> {
     useSyncStatus.setState({ syncedAt, problem: null, failures: 0 });
     return null;
   } catch (error) {
-    if (error instanceof StoppedError || stop.signal.aborted) return null;
+    if (error instanceof StoppedError || ended.aborted) return null;
     const problem = problemOf(error);
     if (problem === "removed") {
       stopSync("removed");
@@ -231,7 +222,7 @@ async function round(): Promise<SyncProblem | null> {
     useSyncStatus.setState((s) => ({ problem, failures: s.failures + 1 }));
     return problem;
   } finally {
-    if (underWay === stop) underWay = null;
+    over();
   }
 }
 
@@ -270,7 +261,7 @@ export async function turnOff({ removeCopy }: { removeCopy: boolean }): Promise<
   if (!removeCopy) {
     // Needs no network and waits for nothing: a round that is under way is ended.
     leave();
-    underWay?.abort();
+    endRound();
     // Now, in case the page is closed in a moment, and again after a round that was just writing it.
     await clearPast().catch(() => undefined);
     void oneAtATime(clearPast).catch(() => undefined);

@@ -2,6 +2,6 @@
 export { TestPage } from "./TestPage";
 export { RunChart } from "./RunChart";
 export type { RunChartProps } from "./RunChart";
-export { describeRun, toSeries } from "./chart";
+export { describeRun, toSeries, withoutMistakes } from "./chart";
 export type { RunSeries } from "./chart";
 export { formatDuration, modeId, testTypeLabel } from "./config";

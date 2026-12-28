@@ -98,6 +98,17 @@ describe("restoreBackup", () => {
     expect(useProgress.getState().lastBackupAt).toBe(NOW);
   });
 
+  it("carries a UK keyboard in a form that an older version can open too", async () => {
+    useSettings.getState().set("layout", "qwerty-uk");
+    const backup = await createBackup(NOW);
+    // Such a version keeps any text it finds here, and has no keyboard to draw for "qwerty-uk".
+    expect((backup.settings as { layout: string }).layout).toBe("qwerty");
+    await eraseEverything();
+    expect(useSettings.getState().layout).toBe("qwerty");
+    await restoreBackup(fileWith(JSON.parse(JSON.stringify(backup))));
+    expect(useSettings.getState().layout).toBe("qwerty-uk");
+  });
+
   it("keeps the file's own last backup when the file does not say when it was made", async () => {
     await restoreBackup(fileWith({ exportedAt: "yesterday", progress: { xp: 10, lastBackupAt: 1234 } }));
     expect(useProgress.getState().lastBackupAt).toBe(1234);

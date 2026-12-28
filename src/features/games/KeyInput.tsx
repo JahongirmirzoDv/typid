@@ -3,7 +3,7 @@
 import { useEffect, useImperativeHandle, useRef, type Ref } from "react";
 import { codeToChar } from "@/content/keyboard";
 import { getLayout } from "@/content/layouts";
-import { getSettings } from "@/store/settings";
+import { emulates, getSettings } from "@/store/settings";
 
 export interface KeyInputHandle {
   focus(): void;
@@ -80,7 +80,7 @@ export function KeyInput({
       }
       // Typing a different layout on a keyboard the system thinks is QWERTY.
       const st = getSettings();
-      if (st.emulateLayout && e.key.length === 1 && e.key !== " ") {
+      if (emulates(st) && e.key.length === 1 && e.key !== " ") {
         const ch = codeToChar(getLayout(st.layout), e.code, e.shiftKey);
         if (ch) {
           e.preventDefault();

@@ -29,7 +29,14 @@ vi.mock("@/features/sync/SyncMount", async () => {
   const { createElement } = await import("react");
   return { SyncMount: () => createElement("i", { "data-part": "sync" }) };
 });
-vi.mock("@/features/shell/StoreHydrator", () => ({ StoreHydrator: () => null }));
+vi.mock("@/features/shell/StoreHydrator", async () => {
+  const { createElement } = await import("react");
+  return { StoreHydrator: () => createElement("i", { "data-part": "stores" }) };
+});
+vi.mock("@/features/teacher/CleanStartMount", async () => {
+  const { createElement } = await import("react");
+  return { CleanStartMount: () => createElement("i", { "data-part": "clean-start" }) };
+});
 vi.mock("@/ui/toast", () => ({ Toaster: () => null }));
 
 const EMBER_BG = themeById(DEFAULT_THEME_ID).colors.bg; // #22252a
@@ -98,6 +105,10 @@ describe("the page shell", () => {
 
   it("syncs on every page, for learners who turned it on", () => {
     expect(html).toContain('data-part="sync"');
+  });
+
+  it("ends a clean start that was cut off before anything reads what is stored", () => {
+    expect(part("clean-start")?.nextElementSibling).toBe(part("stores"));
   });
 
   it("shows the backup reminder on every page, straight under the header", () => {

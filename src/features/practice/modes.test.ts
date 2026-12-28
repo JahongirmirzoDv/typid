@@ -20,10 +20,13 @@ import {
   FINGER_CHOICES,
   LANGUAGE_CHOICES,
   MODE_IDS,
+  MODE_INFOS,
   SLOW_MISSED_RESULT,
   defaultOptions,
+  hrefOf,
   isLink,
   modeInfo,
+  pageOf,
   resultModeOf,
   sanitizeOptions,
   toggleKey,
@@ -109,11 +112,24 @@ function buildFull(id: string, over: Partial<PracticeContext> = {}): Built {
   return mode.build(ctx({ ...FULL, ...over, options }));
 }
 
+/** The modes that have a text to type. */
+const PLAYED = MODE_INFOS.map((m) => m.id);
+
 describe("the registry", () => {
-  it("has a builder for every mode of the catalog and nothing else", () => {
-    expect(MODES.map((m) => m.id)).toEqual([...MODE_IDS]);
-    expect(MODES.length).toBe(CATALOG.filter((e) => !isLink(e)).length);
+  it("has a builder for every mode of the player and nothing else", () => {
+    expect(MODES.map((m) => m.id)).toEqual(PLAYED);
     for (const m of MODES) expect(typeof m.build).toBe("function");
+  });
+
+  it("has a page for every one of them, and for the one where the learner writes", () => {
+    expect(MODE_IDS.filter((id) => !PLAYED.includes(id))).toEqual(["your-words"]);
+    expect(MODE_IDS.length).toBe(CATALOG.filter((e) => !isLink(e)).length);
+    expect(pageOf("your-words")).toMatchObject({ group: "text", title: "Your own words" });
+    // It has no text, so the player does not know it.
+    expect(modeInfo("your-words")).toBeUndefined();
+    expect(getMode("your-words")).toBeUndefined();
+    expect(pageOf("trainer")).toBeUndefined();
+    expect(CATALOG.filter((e) => e.id === "trainer" || e.id === "your-words").map(hrefOf)).toEqual(["/trainer/", "/practice/your-words/"]);
   });
 
   it("uses unique ids that are safe in a URL", () => {
@@ -188,7 +204,7 @@ describe("the registry", () => {
 });
 
 describe("every mode", () => {
-  it.each(MODE_IDS)("%s builds something to type from typeable characters", (id) => {
+  it.each(PLAYED)("%s builds something to type from typeable characters", (id) => {
     const built = buildFull(id);
     expect(built.empty).toBeUndefined();
     const list = words(built);
@@ -201,18 +217,18 @@ describe("every mode", () => {
     expect(Boolean(built.tokens) !== Boolean(built.source)).toBe(true);
   });
 
-  it.each(MODE_IDS)("%s gives the same text for the same seed", (id) => {
+  it.each(PLAYED)("%s gives the same text for the same seed", (id) => {
     expect(texts(buildFull(id))).toEqual(texts(buildFull(id)));
   });
 
-  it.each(MODE_IDS)("%s builds a session that can be typed to the end", (id) => {
+  it.each(PLAYED)("%s builds a session that can be typed to the end", (id) => {
     const built = buildFull(id);
     const session = new TypingSession(built.tokens ?? built.source!, built.session);
     expect(session.words.length).toBeGreaterThan(0);
     expect(session.expected()).toBe(session.words[0].target[0]);
   });
 
-  it.each(MODE_IDS)("%s splits into parts that add up to the whole text", (id) => {
+  it.each(PLAYED)("%s splits into parts that add up to the whole text", (id) => {
     const built = buildFull(id);
     if (!built.parts) return;
     expect(built.tokens).toBeDefined();
@@ -224,7 +240,7 @@ describe("every mode", () => {
     // Books, own text and the daily text are given; missed words are a fixed set in a new order;
     // a quote or a code snippet is picked from a short list, so two seeds can land on the same one.
     const fixed = new Set(["books", "own-text", "daily", "quotes", "code"]);
-    for (const id of MODE_IDS) {
+    for (const id of PLAYED) {
       if (fixed.has(id)) continue;
       const a = texts(buildFull(id, { seed: "one" })).join(" ");
       const b = texts(buildFull(id, { seed: "two" })).join(" ");
@@ -233,7 +249,7 @@ describe("every mode", () => {
   });
 
   it("never fails a run except in zero mistakes", () => {
-    for (const id of MODE_IDS) {
+    for (const id of PLAYED) {
       const fail = buildFull(id).session.fail ?? "none";
       expect(fail, id).toBe(id === "zero-mistake" ? "anyError" : "none");
     }
@@ -314,6 +330,9 @@ describe("accuracy", () => {
     expect(build("slow-steady", {}, { averageWpm: 50 }).pace).toEqual({ wpm: 45, label: "Target pace" });
     // No history: 90% of the 30 wpm target = 27
     expect(build("slow-steady", {}, { averageWpm: null, targetWpm: 30 }).pace).toEqual({ wpm: 27, label: "Target pace" });
+    // Only with results is there a usual speed to speak of.
+    expect(build("slow-steady", {}, { averageWpm: 50 }).note).toBe("Stay with the bar at 45 wpm. It is a little under your usual speed, so every key can be right.");
+    expect(build("slow-steady", {}, { averageWpm: null, targetWpm: 30 }).note).toBe("Stay with the bar at 27 wpm, so every key can be right.");
     expect(build("slow-steady").tokens).toHaveLength(40);
     // A pace nobody could follow is capped.
     expect(build("slow-steady", {}, { averageWpm: 90_000 }).pace?.wpm).toBe(200);

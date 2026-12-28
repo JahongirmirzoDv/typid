@@ -1,39 +1,23 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyStat } from "@/engine/adaptive";
 import { createRng } from "@/engine/rng";
 import { TypingSession } from "@/engine/session";
 import type { WordSource } from "@/engine/types";
+import { charName } from "@/features/learn/mastery-view";
 import { completeRun, inWordLists, isWrittenWord } from "@/features/progress/complete";
 import { LiveLine, type LiveLineHandle } from "@/features/test/LiveLine";
 import { TypingArea, useRun, type FinishedRun } from "@/features/typing";
 import { getKeyStats, getPairStats } from "@/store/db";
 import { useSettings } from "@/store/settings";
 import { Button } from "@/ui";
+import { listWords } from "./names";
+import { PartHead, Waiting } from "./PartHead";
 import { TEXT_SECONDS, WEAK_SECONDS } from "./plan";
-import { weakFocus, weakSource } from "./weak";
+import { missedSource, weakFocus, weakSource } from "./weak";
 
 type StatMap = Record<string, KeyStat>;
-
-/** The heading of a running part: what it is, and one or two lines about it. */
-export function PartHead({ kicker, title, children }: { kicker: string; title: string; children?: ReactNode }) {
-  return (
-    <div className="dim-while-typing mx-auto flex w-full max-w-3xl flex-col gap-2 text-center">
-      <p className="text-sm font-medium text-main">{kicker}</p>
-      <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">{title}</h2>
-      {children && <div className="text-lg text-sub">{children}</div>}
-    </div>
-  );
-}
-
-function Waiting({ children }: { children: string }) {
-  return (
-    <p role="status" className="py-16 text-center text-sub">
-      {children}
-    </p>
-  );
-}
 
 /** A timed run on the typing surface, with the seconds left above it. The clock starts on the first key. */
 function TimedRun({
@@ -68,16 +52,19 @@ function TimedRun({
 
 /**
  * Part 3: two minutes of real words chosen by the smart trainer from the keys
- * the learner knows, leaning on their weakest one.
+ * the learner knows, leaning on their weakest one. On the first day after a
+ * break the words are chosen for the keys missed in the reviews instead.
  */
 export function WeakPart({
   keys,
+  missed = [],
   pool,
   day,
   onDone,
 }: {
   /** The characters the learner knows. */
   keys: readonly string[];
+  missed?: readonly string[];
   pool: readonly string[];
   /** The local day, which seeds the choice of words. */
   day: string;
@@ -102,37 +89,48 @@ export function WeakPart({
   const focus = useMemo(() => (stats ? weakFocus(keys, stats.keys, targetWpm) : null), [stats, keys, targetWpm]);
   if (!stats || !focus) return <Waiting>Looking at your keys…</Waiting>;
 
+  const comeBack = missed.length > 0;
   return (
     <div className="flex flex-col gap-8">
-      <PartHead kicker={`Weak keys · ${WEAK_SECONDS / 60} minutes`} title="Words that lean on your weak keys">
-        <p>
-          {focus.key && <span className="font-medium text-text">Today&apos;s focus key. </span>}
-          {focus.why}
-        </p>
+      <PartHead
+        kicker={`Weak keys · ${WEAK_SECONDS / 60} minutes`}
+        title={comeBack ? "Words with the keys you missed" : "Words that lean on your weak keys"}
+      >
+        {comeBack ? (
+          <p>Every word here has a key you missed: {listWords(missed.map(charName))}. Take your time.</p>
+        ) : (
+          <p>
+            {focus.key && <span className="font-medium text-text">Today&apos;s focus key. </span>}
+            {focus.why}
+          </p>
+        )}
       </PartHead>
       <TimedRun
         runKey={`weak:${day}:${stats.now}`}
         seconds={WEAK_SECONDS}
         label="Weak-key drill. Type the words shown for two minutes."
-        make={() =>
-          weakSource({
-            pool,
-            keys,
-            keyStats: stats.keys,
-            pairStats: stats.pairs,
-            focus: focus.key,
-            targetWpm,
-            now: stats.now,
-            rng: createRng(`weak:${day}:${stats.now}`),
-          })
-        }
+        make={() => {
+          const rng = createRng(`weak:${day}:${stats.now}`);
+          return comeBack
+            ? missedSource({ pool, keys, missed, rng })
+            : weakSource({
+                pool,
+                keys,
+                keyStats: stats.keys,
+                pairStats: stats.pairs,
+                focus: focus.key,
+                targetWpm,
+                now: stats.now,
+                rng,
+              });
+        }}
         onFinish={(run) => {
           void completeRun({
             kind: "practice",
             mode: "today-weak",
             run,
             keepSeconds: true,
-            info: { focus: focus.key ?? "" },
+            info: { focus: comeBack ? missed.join("") : (focus.key ?? "") },
             // With too few real words for the keys, the drill is filled up with letter groups: only the real words count.
             missedWords: inWordLists([pool]),
           }).catch(() => {});

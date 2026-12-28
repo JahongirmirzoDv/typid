@@ -1,4 +1,5 @@
 import { Fragment } from "react";
+import { ELSEWHERE_AS_OF, elsewhereOf } from "@/content/vim/elsewhere";
 import type { CommandGroup } from "./groups";
 import { namesOf } from "./names";
 
@@ -23,6 +24,12 @@ const PRINT_CSS = `
 
 /** Characters of a command that fit beside its sentence. A longer one stands above it. */
 const FITS = 10;
+
+/** The editors that do not have a command, for the end of its line. */
+function notIn(skillId: string): string {
+  const editors = elsewhereOf(skillId).flatMap((note) => (note.missing ? [note.editor] : []));
+  return editors.length > 0 ? ` Not in ${editors.join(" or ")}.` : "";
+}
 
 /** What the page prints: every command with its keys and what it does. It is not on the screen. */
 export function CheatSheet({ groups, met }: { groups: readonly CommandGroup[]; met: boolean }) {
@@ -52,7 +59,10 @@ export function CheatSheet({ groups, met }: { groups: readonly CommandGroup[]; m
                         ))}
                         {note && <span className="inline-block font-sans font-normal">{note}</span>}
                       </dt>
-                      <dd>{skill.does}</dd>
+                      <dd>
+                        {skill.does}
+                        {notIn(skill.id)}
+                      </dd>
                     </div>
                   );
                 })}
@@ -60,6 +70,9 @@ export function CheatSheet({ groups, met }: { groups: readonly CommandGroup[]; m
             </section>
           ))}
         </div>
+        {groups.some((group) => group.skills.some((skill) => notIn(skill.id))) && (
+          <p className="mt-3">What this sheet says about VS Code and JetBrains editors is {ELSEWHERE_AS_OF}.</p>
+        )}
       </div>
     </>
   );

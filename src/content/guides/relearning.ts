@@ -42,6 +42,9 @@ export const relearning: Guide = {
         p(
           "The hard question is what to do with the typing you must do for work or school. At first it is fine to use your old way when you are in a hurry. But every sentence typed the old way keeps the old habit alive. Switch over fully as soon as you can bear it, even if you are slow for a few days. The change is quicker when you stop going back.",
         ),
+        p(
+          "Writing is harder than copying, because you think about the words as well. Practise it before you need it: [Your own words](/practice/your-words/) gives you a small task, and you write two or three sentences with the right fingers.",
+        ),
       ],
     },
     {

@@ -91,6 +91,8 @@ export type LogEvent =
       correct: boolean;
       /** True when this is the first attempt at this position. */
       first: boolean;
+      /** The whole word, so that `align.ts` can line up what was typed with it. Logs from before it was kept have none. */
+      target?: string;
       meta?: KeyMeta;
     }
   /** A separator (space or Enter) submitted the current word. */
@@ -115,6 +117,8 @@ export type LogEvent =
       typed: string;
       expected: string;
       first: boolean;
+      /** The whole word, as for `char`. */
+      target?: string;
       meta?: KeyMeta;
     }
   /** Characters were deleted from the current word; it now has `pos` characters. */
@@ -178,7 +182,7 @@ export interface SecondSample {
   burst: number;
   /** Net WPM from the start up to the end of this second. */
   wpm: number;
-  /** Wrong keystrokes during this second. */
+  /** Mistakes made during this second, each slip counted once (see `Stats.slips`). */
   errors: number;
 }
 
@@ -204,7 +208,16 @@ export interface Stats {
   consistency: number | null;
   durationMs: number;
   chars: CharCounts;
+  /** Key presses judged place by place, as `accuracy` counts them: one slip can make many of them wrong. */
   keystrokes: { correct: number; incorrect: number };
+  /**
+   * Mistakes, each slip of the fingers counted once: a wrong letter, one left out, one too many, or
+   * two in the wrong order (see `align.ts`). Left out of numbers that do not come from typing a text
+   * (games, recall rounds, free writing) and of those worked out before slips were counted.
+   */
+  slips?: number;
+  /** Key presses that were right by the same rule. There whenever `slips` is. */
+  rightPresses?: number;
   perSecond: SecondSample[];
   words: WordResult[];
 }
@@ -213,11 +226,11 @@ export interface Stats {
 export interface KeySample {
   /** The character that was expected (" " for space, "\n" for Enter). */
   key: string;
-  /** Milliseconds since the previous keystroke; `null` when it cannot be trusted. */
+  /** Milliseconds since the previous keystroke; `null` when it cannot be trusted or says nothing about the key. */
   ms: number | null;
   /** Whether the first attempt at this position was right. */
   correct: boolean;
-  /** What was typed instead, when wrong. */
+  /** What was typed instead, when wrong. Left out when nothing was: the key was simply missed. */
   typed?: string;
   meta?: KeyMeta;
 }

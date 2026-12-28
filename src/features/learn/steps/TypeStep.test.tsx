@@ -211,6 +211,12 @@ describe("the summary of a finished run", () => {
     expect(show({ wrongShift: 2, wrongCapitals: 0 })).toContain("90%");
   });
 
+  it("rounds the accuracy down, as History does with the same step", () => {
+    // 57 right of 59 keys is 96.61%.
+    stage.show(<RunSummary run={finished(57, 2)} speed={false} />);
+    expect(stage.text()).toContain("96%");
+  });
+
   it("says nothing about Shift when there was no slip", () => {
     expect(show({ wrongShift: 0, wrongCapitals: 0 })).not.toContain("Shift");
   });

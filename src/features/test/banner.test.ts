@@ -25,8 +25,15 @@ describe("hasCourseProgress and Vim", () => {
 });
 
 describe("learnBanner", () => {
+  it("offers practice, and no question, to somebody who said that they can type", () => {
+    const practice = { kind: "practice", text: "Today's practice", href: "/today/" };
+    expect(learnBanner({ started: false, profile: "experienced", units: UNITS, nextId: null })).toEqual(practice);
+    // Somebody who types with their own fingers is not new to typing either.
+    expect(learnBanner({ started: false, profile: "relearner", units: UNITS, nextId: null })).toEqual(practice);
+  });
+
   it("invites a new visitor to start the course", () => {
-    expect(learnBanner({ started: false, units: UNITS, nextId: "home-fj" })).toEqual({
+    expect(learnBanner({ started: false, profile: null, units: UNITS, nextId: "home-fj" })).toEqual({
       kind: "start",
       text: "New to touch typing? Start learning — it is free.",
       href: "/learn/",
@@ -34,11 +41,12 @@ describe("learnBanner", () => {
   });
 
   it("still invites a new visitor when the course list is empty", () => {
-    expect(learnBanner({ started: false, units: [], nextId: null })?.href).toBe("/learn/");
+    expect(learnBanner({ started: false, profile: null, units: [], nextId: null })?.href).toBe("/learn/");
+    expect(learnBanner({ started: false, profile: "new", units: [], nextId: null })?.kind).toBe("start");
   });
 
   it("sends a learner to today's session, where reviews come before the next unit", () => {
-    expect(learnBanner({ started: true, units: UNITS, nextId: "home-dk" })).toEqual({
+    expect(learnBanner({ started: true, profile: "new", units: UNITS, nextId: "home-dk" })).toEqual({
       kind: "continue",
       text: "Continue today's session",
       href: "/today/",
@@ -47,21 +55,21 @@ describe("learnBanner", () => {
 
   it("never sends a learner mid-course straight to a unit, past the reviews that are due", () => {
     for (const unit of UNITS) {
-      expect(learnBanner({ started: true, units: UNITS, nextId: unit.id })?.href).toBe("/today/");
+      expect(learnBanner({ started: true, profile: "new", units: UNITS, nextId: unit.id })?.href).toBe("/today/");
     }
   });
 
   it("falls back to the course page when the next unit is not in the list", () => {
-    expect(learnBanner({ started: true, units: [], nextId: null })).toEqual({
+    expect(learnBanner({ started: true, profile: "new", units: [], nextId: null })).toEqual({
       kind: "continue",
       text: "Continue learning",
       href: "/learn/",
     });
-    expect(learnBanner({ started: true, units: UNITS, nextId: "gone" })?.href).toBe("/learn/");
+    expect(learnBanner({ started: true, profile: "new", units: UNITS, nextId: "gone" })?.href).toBe("/learn/");
   });
 
   it("shows nothing once the course is finished", () => {
-    expect(learnBanner({ started: true, units: UNITS, nextId: null })).toBeNull();
+    expect(learnBanner({ started: true, profile: "new", units: UNITS, nextId: null })).toBeNull();
   });
 });
 

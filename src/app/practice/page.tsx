@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { AllModes } from "@/features/practice/AllModes";
 import { PracticeHub } from "@/features/practice/PracticeHub";
 import { VimPracticeCard } from "@/features/vim/hub/VimCard";
 
@@ -13,6 +14,7 @@ export default function PracticePage() {
     <>
       <PracticeHub />
       <VimPracticeCard />
+      <AllModes />
     </>
   );
 }

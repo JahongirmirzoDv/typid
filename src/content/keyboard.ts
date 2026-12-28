@@ -12,6 +12,7 @@
  */
 import {
   CLUSTER_KEY_BY_CODE,
+  EXTRA_KEY,
   HOME_CODE_BY_FINGER,
   KEYS,
   KEY_BY_CODE,
@@ -20,6 +21,8 @@ import {
   NUMPAD_KEYS,
   ROW_ORDER,
   SIX_KEY_ALTERNATE_FINGER,
+  keyOn,
+  keysOf,
   rowKeys,
   type ClusterKey,
 } from "./keys";
@@ -207,8 +210,6 @@ export const SPECIAL_KEYS: readonly SpecialKey[] = [
 /** Looks up a `SPECIAL_KEYS` record by key code. */
 export const SPECIAL_KEY_BY_CODE: ReadonlyMap<string, SpecialKey> = new Map(SPECIAL_KEYS.map((k) => [k.code, k]));
 
-const SPACE = KEY_BY_CODE.get("Space") as KeyDef;
-const ENTER = KEY_BY_CODE.get("Enter") as KeyDef;
 const NAV_CODES: ReadonlySet<string> = new Set(NAV_KEYS.map((k) => k.code));
 
 /** Character -> location, built once per layout. */
@@ -218,14 +219,14 @@ function locationsOf(layout: Layout): Map<string, KeyLocation> {
   let index = LOCATIONS.get(layout);
   if (!index) {
     index = new Map();
-    for (const key of KEYS) {
+    for (const key of keysOf(layout)) {
       if (key.kind !== "char") continue;
       const [plain, shifted] = layout.chars[key.code];
       index.set(plain, { key, shift: false });
       index.set(shifted, { key, shift: true });
     }
-    index.set(" ", { key: SPACE, shift: false });
-    index.set("\n", { key: ENTER, shift: false });
+    index.set(" ", { key: keyOn(layout, "Space") as KeyDef, shift: false });
+    index.set("\n", { key: keyOn(layout, "Enter") as KeyDef, shift: false });
     LOCATIONS.set(layout, index);
   }
   return index;
@@ -278,10 +279,16 @@ function opposite(hand: Hand): Hand {
  * character needs no Shift (or is not on the keyboard). The hand that presses
  * the 6 key follows `six`, so ^ takes the left Shift by default and the right
  * Shift for a learner whose left index finger presses 6.
+ *
+ * `pressed` is the key that typed the character, where that is known. The
+ * keyboard on the desk may have it on another key than the layout, as with "
+ * on a UK and a US keyboard: Shift is then for the hand opposite that key.
  */
-export function shiftSideFor(layout: Layout, ch: string, six: SixFinger = "right"): ShiftSide | null {
+export function shiftSideFor(layout: Layout, ch: string, six: SixFinger = "right", pressed?: string): ShiftSide | null {
   const loc = locate(layout, ch);
-  return loc && loc.shift ? opposite(handOfKey(loc.key, six)) : null;
+  if (!loc?.shift) return null;
+  const typed = pressed === undefined ? undefined : pressed === EXTRA_KEY.code ? EXTRA_KEY : keyOn(layout, pressed);
+  return opposite(handOfKey(typed?.kind === "char" ? typed : loc.key, six));
 }
 
 /**
@@ -289,15 +296,16 @@ export function shiftSideFor(layout: Layout, ch: string, six: SixFinger = "right
  * right one for this character. A character that needs no Shift is never
  * wrong. A character that needs Shift is right only with the opposite-hand
  * Shift; no Shift at all (`null`, e.g. Caps Lock was used) counts as wrong.
- * `six` as in `shiftSideFor`.
+ * `six` and `pressed` as in `shiftSideFor`.
  */
 export function isCorrectShift(
   layout: Layout,
   ch: string,
   side: ShiftSide | null | undefined,
   six: SixFinger = "right",
+  pressed?: string,
 ): boolean {
-  const wanted = shiftSideFor(layout, ch, six);
+  const wanted = shiftSideFor(layout, ch, six, pressed);
   return wanted === null || wanted === side;
 }
 
@@ -309,7 +317,7 @@ export function isCorrectShift(
 export function codeToChar(layout: Layout, code: string, shift: boolean): string | null {
   if (code === "Space") return " ";
   if (code === "Enter") return "\n";
-  if (KEY_BY_CODE.get(code)?.kind !== "char") return null;
+  if (keyOn(layout, code)?.kind !== "char") return null;
   return layout.chars[code][shift ? 1 : 0];
 }
 
@@ -320,7 +328,7 @@ export function codeToChar(layout: Layout, code: string, shift: boolean): string
  * an unknown code.
  */
 export function keyName(layout: Layout, code: string): string {
-  if (KEY_BY_CODE.get(code)?.kind === "char") {
+  if (keyOn(layout, code)?.kind === "char") {
     const plain = layout.chars[code][0];
     return /^[a-z]$/.test(plain) ? plain.toUpperCase() : plain;
   }
@@ -431,11 +439,11 @@ function describeWritten(layout: Layout, key: KeyDef): Described {
   switch (key.code) {
     case "Space":
       return make("the long bar at the bottom, under your thumbs", "Space — tap it with a thumb.");
-    case "Enter":
-      return make(
-        `at the right edge of the keyboard, two keys right from ${semi}`,
-        `${who} Reach two keys right from ${semi}, then come back to ${semi}.`,
-      );
+    case "Enter": {
+      // On a keyboard of the ISO shape one more key sits between ; and Enter.
+      const away = `${layout.shape === "iso" ? "three" : "two"} keys right from ${semi}`;
+      return make(`at the right edge of the keyboard, ${away}`, `${who} Reach ${away}, then come back to ${semi}.`);
+    }
     case "Backspace":
       return make(
         `at the right end of the number row, far up and right from ${semi}`,
@@ -454,7 +462,10 @@ function describeWritten(layout: Layout, key: KeyDef): Described {
     case "ShiftLeft":
       return make(
         `at the left edge of the keyboard, down and left from ${a}`,
-        `${who} Reach down and left from ${a} and hold it while your right hand presses a key.`,
+        // The extra key of the ISO shape is down and left from A as well, and comes first.
+        layout.shape === "iso"
+          ? `${who} Reach down and left from ${a}, past the ${keyName(layout, EXTRA_KEY.code)} key, and hold it while your right hand presses a key.`
+          : `${who} Reach down and left from ${a} and hold it while your right hand presses a key.`,
       );
     case "ShiftRight":
       return make(
@@ -587,7 +598,7 @@ function describe(layout: Layout, code: string, six: SixFinger): Described {
   const name = six === "left" && code === SIX_CODE ? `${code}, left index` : code;
   let found = known.get(name);
   if (!found) {
-    const key = KEY_BY_CODE.get(code);
+    const key = keyOn(layout, code);
     const other = CLUSTER_KEY_BY_CODE.get(code);
     if (key) found = key.kind === "char" ? describeChar(layout, key, fingerOfKey(key, six)) : describeWritten(layout, key);
     else if (other) found = NAV_CODES.has(code) ? describeNav(layout, other) : describeNumpad(layout, other);
@@ -662,13 +673,15 @@ export function instructionFor(layout: Layout, ch: string, six: SixFinger = "rig
  * the left index finger instead of the right one.
  */
 export function charsForFinger(layout: Layout, finger: Finger, six: SixFinger = "right"): string[] {
-  return KEYS.filter((k) => k.kind === "char" && fingerOfKey(k, six) === finger).map((k) => layout.chars[k.code][0]);
+  return keysOf(layout).filter((k) => k.kind === "char" && fingerOfKey(k, six) === finger).map((k) => layout.chars[k.code][0]);
 }
 
 /** Left and right follow the row; up and down follow the finger's column. */
-function mainNeighbour(key: KeyDef, direction: Direction): string | null {
+function mainNeighbour(key: KeyDef, direction: Direction, layout?: Layout): string | null {
   if (direction === "left" || direction === "right") {
-    const row = rowKeys(key.row);
+    const row = rowKeys(key.row, layout);
+    // The tall Enter of the ISO shape stands at the end of the top row too.
+    if (layout?.shape === "iso" && direction === "right" && key === row.at(-1) && key.row === "top") return "Enter";
     return row[row.indexOf(key) + (direction === "left" ? -1 : 1)]?.code ?? null;
   }
   const target = ROW_ORDER[ROW_ORDER.indexOf(key.row) + (direction === "up" ? -1 : 1)];
@@ -676,7 +689,7 @@ function mainNeighbour(key: KeyDef, direction: Direction): string | null {
   const centre = column(key);
   let best: KeyDef | null = null;
   let bestGap = Infinity;
-  for (const k of rowKeys(target)) {
+  for (const k of rowKeys(target, layout)) {
     const start = k.x - ROW_STAGGER[k.row];
     const end = start + k.w;
     if (centre >= start && centre < end) return k.code;
@@ -704,11 +717,12 @@ function clusterNeighbour(key: ClusterKey, direction: Direction): string | null 
  * The code of the key next to a key, or `null` at an edge or a gap: for "what
  * is above D?" questions. Left and right are the next key in the row. Up and
  * down follow the finger's column, the way a typist thinks of it (above D is
- * E, below D is C). Navigation and number-pad keys use their own grid.
+ * E, below D is C). Navigation and number-pad keys use their own grid. The keys
+ * are those of a US keyboard, or of the one that `layout` belongs to.
  */
-export function neighbour(code: string, direction: Direction): string | null {
-  const key = KEY_BY_CODE.get(code);
-  if (key) return mainNeighbour(key, direction);
+export function neighbour(code: string, direction: Direction, layout?: Layout): string | null {
+  const key = layout ? keyOn(layout, code) : KEY_BY_CODE.get(code);
+  if (key) return mainNeighbour(key, direction, layout);
   const other = CLUSTER_KEY_BY_CODE.get(code);
   return other ? clusterNeighbour(other, direction) : null;
 }

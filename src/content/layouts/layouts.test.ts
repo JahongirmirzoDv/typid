@@ -1,19 +1,22 @@
 import { describe, expect, it } from "vitest";
-import { KEYS, rowKeys } from "../keys";
+import { keysOf, rowKeys } from "../keys";
 import { PRINTABLE, type Layout, type LayoutId, type Row } from "../types";
 import { colemak } from "./colemak";
 import { colemakDh } from "./colemak-dh";
 import { dvorak } from "./dvorak";
-import { LAYOUTS, LAYOUT_IDS, getLayout } from "./index";
+import { LAYOUTS, LAYOUT_IDS, getLayout, storeOf } from "./index";
 import { qwerty } from "./qwerty";
+import { qwertyUk } from "./qwerty-uk";
 import { workman } from "./workman";
 
-const CHAR_CODES = KEYS.filter((k) => k.kind === "char").map((k) => k.code);
-const IDS: LayoutId[] = ["qwerty", "dvorak", "colemak", "colemak-dh", "workman"];
+const charCodes = (layout: Layout) => keysOf(layout).filter((k) => k.kind === "char").map((k) => k.code);
+const IDS: LayoutId[] = ["qwerty", "qwerty-uk", "dvorak", "colemak", "colemak-dh", "workman"];
+/** What a UK keyboard prints beyond the 94 characters of the course. */
+const UK_EXTRAS = "£¬";
 
 /** What one row of character keys prints, left to right, as one string. */
 function rowText(layout: Layout, row: Row, shifted: boolean): string {
-  return rowKeys(row)
+  return rowKeys(row, layout)
     .filter((k) => k.kind === "char")
     .map((k) => layout.chars[k.code][shifted ? 1 : 0])
     .join("");
@@ -31,6 +34,14 @@ const DOCUMENTED: Record<LayoutId, Record<"number" | "top" | "home" | "bottom", 
     top: ["qwertyuiop[]\\", "QWERTYUIOP{}|"],
     home: ["asdfghjkl;'", 'ASDFGHJKL:"'],
     bottom: ["zxcvbnm,./", "ZXCVBNM<>?"],
+  },
+  // The Windows "United Kingdom" layout (KLID 00000809): " and @ change places, the pound sign is above
+  // 3, # ~ sit left of Enter and \\ | on the extra key beside the left Shift. The top row ends at ].
+  "qwerty-uk": {
+    number: ["`1234567890-=", '¬!"£$%^&*()_+'],
+    top: ["qwertyuiop[]", "QWERTYUIOP{}"],
+    home: ["asdfghjkl;'#", "ASDFGHJKL:@~"],
+    bottom: ["\\zxcvbnm,./", "|ZXCVBNM<>?"],
   },
   // Dvorak (ANSI X3.207 "US Dvorak"): brackets move to the number row, the
   // vowels to the left home row, and - _ sits right of S.
@@ -65,7 +76,7 @@ const DOCUMENTED: Record<LayoutId, Record<"number" | "top" | "home" | "bottom", 
 };
 
 describe("LAYOUTS", () => {
-  it("offers the five layouts, each under its own id", () => {
+  it("offers the six layouts, each under its own id", () => {
     expect(LAYOUT_IDS).toEqual(IDS);
     expect(Object.keys(LAYOUTS).sort()).toEqual([...IDS].sort());
     for (const id of IDS) {
@@ -74,6 +85,7 @@ describe("LAYOUTS", () => {
       expect(getLayout(id)).toBe(LAYOUTS[id]);
     }
     expect(LAYOUTS.qwerty).toBe(qwerty);
+    expect(LAYOUTS["qwerty-uk"]).toBe(qwertyUk);
     expect(LAYOUTS.dvorak).toBe(dvorak);
     expect(LAYOUTS.colemak).toBe(colemak);
     expect(LAYOUTS["colemak-dh"]).toBe(colemakDh);
@@ -81,25 +93,27 @@ describe("LAYOUTS", () => {
   });
 
   it("gives each layout a name a learner would recognise", () => {
-    expect(IDS.map((id) => LAYOUTS[id].name)).toEqual(["QWERTY", "Dvorak", "Colemak", "Colemak-DH", "Workman"]);
+    expect(IDS.map((id) => LAYOUTS[id].name)).toEqual(["QWERTY", "QWERTY (UK)", "Dvorak", "Colemak", "Colemak-DH", "Workman"]);
   });
 
   for (const id of IDS) {
     describe(id, () => {
       const layout = LAYOUTS[id];
 
-      it("covers exactly the 47 character keys", () => {
-        expect(CHAR_CODES).toHaveLength(47);
-        expect(Object.keys(layout.chars).sort()).toEqual([...CHAR_CODES].sort());
+      it("covers exactly the character keys of its keyboard", () => {
+        // 47 keys, and the extra one beside the left Shift on a UK keyboard.
+        expect(charCodes(layout)).toHaveLength(id === "qwerty-uk" ? 48 : 47);
+        expect(Object.keys(layout.chars).sort()).toEqual([...charCodes(layout)].sort());
       });
 
-      it("maps exactly the 94 printable characters, each once", () => {
-        // 47 keys × 2 (plain and with Shift) = 94 = PRINTABLE.length
+      it("maps the 94 printable characters, each once", () => {
+        // 47 keys × 2 (plain and with Shift) = 94 = PRINTABLE.length. A UK keyboard has 48 × 2 = 96: £ and ¬ as well.
+        const extras = id === "qwerty-uk" ? UK_EXTRAS : "";
         const all = Object.values(layout.chars).flat();
         expect(PRINTABLE).toHaveLength(94);
-        expect(all).toHaveLength(94);
-        expect(new Set(all).size).toBe(94);
-        expect([...all].sort()).toEqual([...PRINTABLE].sort());
+        expect(all).toHaveLength(94 + extras.length);
+        expect(new Set(all).size).toBe(all.length);
+        expect([...all].sort()).toEqual([...PRINTABLE, ...extras].sort());
       });
 
       it("puts each capital on the key of its small letter", () => {
@@ -153,7 +167,18 @@ describe("LAYOUTS", () => {
   it("keeps the digits on the number row in every layout", () => {
     for (const id of IDS) {
       expect(rowText(LAYOUTS[id], "number", false).slice(1, 11), id).toBe("1234567890");
-      expect(rowText(LAYOUTS[id], "number", true).slice(1, 11), id).toBe("!@#$%^&*()");
+      expect(rowText(LAYOUTS[id], "number", true).slice(1, 11), id).toBe(id === "qwerty-uk" ? '!"£$%^&*()' : "!@#$%^&*()");
     }
+  });
+});
+
+describe("storeOf", () => {
+  it("keeps what is known about the keys of both QWERTYs under one name", () => {
+    expect(storeOf("qwerty")).toBe("qwerty");
+    expect(storeOf("qwerty-uk")).toBe("qwerty");
+  });
+
+  it("keeps every other layout under its own name, one from a newer version included", () => {
+    for (const id of ["dvorak", "colemak", "colemak-dh", "workman", "bepo"]) expect(storeOf(id)).toBe(id);
   });
 });

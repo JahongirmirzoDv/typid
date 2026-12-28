@@ -23,7 +23,7 @@ const KNOWN: readonly (readonly [short: string, long: string, name: string])[] =
 /** Commands of real Vim that the box refuses, so that a typing mistake can be told from them. */
 const REAL =
   "a|append abbreviate ar|args argdo as|ascii au|autocmd b|buffer bn|bnext bN|bNext bp|bprevious bf|bfirst bl|blast bd|bdelete bw|bwipeout ba|ball bufdo ls files buffers c|change cd cdo cfdo ce|center cl|clist cla|clast " +
-  "clo|close cn|cnext cN|cNext cp|cprevious cr|crewind cc ccl|cclose cope|copen changes colo|colorscheme com|command delm|delmarks diffs|diffsplit diffthis dig|digraphs e|edit ea|earlier ec|echo ene|enew exe|execute " +
+  "clo|close cn|cnext cN|cNext cp|cprevious cq|cquit cr|crewind cc ccl|cclose cope|copen changes colo|colorscheme com|command delm|delmarks diffs|diffsplit diffthis dig|digraphs e|edit ea|earlier ec|echo ene|enew exe|execute " +
   "f|file fin|find fo|fold fu|function go|goto gr|grep h|help helpg|helpgrep his|history i|insert if imap ino|inoremap iu|iunmap ju|jumps l|list lat|later le|left let lgr|lgrep lv|lvimgrep mak|make map mapc|mapclear mks|mksession " +
   "n|next new nm|nmap nn|nnoremap no|noremap nu|number on|only o|open pw|pwd r|read rec|recover res|resize ret|retab ri|right ru|runtime sav|saveas sb|sbuffer sil|silent so|source sp|split spe|spell st|stop startinsert " +
   "sus|suspend sy|syntax tab tabe|tabedit tabnew tabn|tabnext tabN|tabNext tabp|tabprevious tabc|tabclose tabo|tabonly ta|tag tags ter|terminal undoj|undojoin undol|undolist unm|unmap verb|verbose ve|version vert|vertical vim|vimgrep " +

@@ -66,6 +66,30 @@ describe("the Vim hub", () => {
     expect(page.text).not.toContain("Learn Vim from zero");
   });
 
+  it("tells somebody who had finished the course about a new unit, and not that one is missing", async () => {
+    const old = VIM_UNITS.filter((u) => u.id !== "vim-at-work").map((u) => [u.id, learned]);
+    useProgress.setState({ units: Object.fromEntries(old) });
+    page.show(<VimHub />);
+    await page.until(() => page.text.includes("Course complete"));
+    expect(page.text).toContain("90 of 90 units learned");
+    // Seven of the last stage and its new one, which is not counted.
+    expect(page.text).toContain("7/7 units learned");
+    expect(page.text).toContain("14 stages, 90 short units");
+    expect(page.text).toContain("To read when you like: Vim at work.");
+    expect(link("Vim at work")).toBe("/vim/vim-at-work/");
+    act(() => useProgress.setState({ units: { ...Object.fromEntries(old), "vim-at-work": learned } }));
+    await page.until(() => page.text.includes("91 of 91 units learned"));
+    expect(page.text).not.toContain("To read when you like");
+  });
+
+  it("shows the way out to somebody who is stuck in Vim right now", async () => {
+    expect(renderToStaticMarkup(<VimHub />)).toMatch(/Stuck in Vim right now\?[^]*?href="\/vim\/exit\/"[^>]*>Get out in one minute\./);
+    useProgress.setState({ units: { "vim-modes": learned } });
+    page.show(<VimHub />);
+    await page.until(() => page.text.includes("Continue"));
+    expect(link("Get out in one minute.")).toBe("/vim/exit/");
+  });
+
   it("begins at the first unit for somebody who only answered questions of the lessons, on a phone say", async () => {
     // All that the first stage teaches, said right. Nothing of it was ever done.
     await noteAnswer(vimUnitsOfStage("start").flatMap((u) => u.teaches), true, Date.now());

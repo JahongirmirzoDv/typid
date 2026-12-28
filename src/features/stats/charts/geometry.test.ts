@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { TrendPoint } from "../series";
 import { calendarLayout, layoutTrend, nearestIndex, niceRange, tickIndexes } from "./geometry";
 
-function point(i: number, wpm: number, accuracy: number, avgWpm = wpm, avgAccuracy = accuracy): TrendPoint {
+function point(i: number, wpm: number, accuracy: number | null, avgWpm = wpm, avgAccuracy = accuracy): TrendPoint {
   return { id: `p${i}`, at: i * 1000, mode: "time-30", wpm, accuracy, avgWpm, avgAccuracy };
 }
 
@@ -81,7 +81,7 @@ describe("layoutTrend", () => {
 
   it("keeps accuracy on its own scale", () => {
     expect(layout.accuracyRange.hi).toBeLessThanOrEqual(100);
-    const [low, high] = layout.accDots;
+    const [low, high] = layout.accDots.map((dot) => dot!);
     expect(high.y).toBeLessThan(low.y);
     expect(low.y).toBeLessThanOrEqual(layout.accuracy.y + layout.accuracy.h);
     expect(high.y).toBeGreaterThanOrEqual(layout.accuracy.y);
@@ -104,6 +104,18 @@ describe("layoutTrend", () => {
       400,
     );
     expect(many.dotRadius).toBeLessThan(layout.dotRadius);
+  });
+
+  it("draws no accuracy where there is none, and joins the line over the gap", () => {
+    const mixed = layoutTrend([point(0, 30, null), point(1, 40, 90), point(2, 50, null, 40, 90), point(3, 50, 94, 42, 92)], 400);
+    expect(mixed.accDots.map((d) => d !== null)).toEqual([false, true, false, true]);
+    expect(mixed.avgAccPoints.map((d) => d !== null)).toEqual([false, true, true, true]);
+    expect(mixed.wpmDots).toHaveLength(4);
+    // Three places on the line: one move and two lines.
+    expect(mixed.avgAccPath.match(/[ML]/g)).toEqual(["M", "L", "L"]);
+    const none = layoutTrend([point(0, 30, null), point(1, 40, null)], 400);
+    expect(none.avgAccPath).toBe("");
+    expect(none.accuracyRange.hi).toBe(100);
   });
 
   it("survives a very narrow space and an empty list", () => {

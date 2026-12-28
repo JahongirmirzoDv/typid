@@ -166,6 +166,7 @@ export function keyUnitSteps(ctx: Ctx): DraftStep[] {
     phrases: keyUnitPhrases(ctx),
     warmUp: warmUpItems(ctx),
     rng: ctx.rng,
+    layout: ctx.layout,
   };
 
   const items: Record<string, readonly string[]> = {};
@@ -510,7 +511,8 @@ function symbolsCheckpoint(ctx: Ctx): DraftStep[] {
   const text = takeChars(lines, 280);
   const test = rng.shuffle([...lines.slice(text.length), ...emails(rng, 6), ...urls(rng, 5), ...mathExpressions(rng, 10)]);
   return checkpointSteps(ctx, {
-    about: "This checkpoint covers every symbol on the keyboard, in the places they are really used.",
+    // A UK keyboard has £ and ¬ as well, which the course does not teach.
+    about: `This checkpoint covers every symbol ${ctx.layout.id === "qwerty-uk" ? "of the course" : "on the keyboard"}, in the places they are really used.`,
     roundKeys: rng.shuffle(symbols),
     text: lineTokens(text),
     textTitle: "Symbols in use",
@@ -651,7 +653,7 @@ function shiftSteps(ctx: Ctx, side: "left" | "right"): DraftStep[] {
         `Let go: release Shift and bring your pinky back to ${homeName}.`,
       ),
       hands([pinky], `The ${side} pinky holds Shift.`),
-      p(how(shiftCode)),
+      p(how(shiftCode, ctx.layout)),
     ),
     press(
       `Find the ${side} Shift`,

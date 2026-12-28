@@ -4,7 +4,7 @@
  * blank-keyboard rounds. They only save typing; they add no rules.
  */
 import { SPECIAL_KEY_BY_CODE, instructionForCode, reachForCode } from "@/content/keyboard";
-import type { Finger } from "@/content/types";
+import type { Finger, Layout } from "@/content/types";
 import { LAYOUT, type Draft } from "./teach";
 import type { Block, EditorStep, EditorTask, FingerStep, PlaceStep, PressStep, ReadStep } from "./types";
 
@@ -72,6 +72,6 @@ export const task = (start: string, goal: string, keys: string[], explain: strin
 /** What a special key does, in the words of `keyboard.ts`. */
 export const does = (code: string): string => SPECIAL_KEY_BY_CODE.get(code)?.does ?? "";
 /** How to press a key, in the words of `keyboard.ts`. */
-export const how = (code: string): string => instructionForCode(LAYOUT, code);
+export const how = (code: string, layout: Layout = LAYOUT): string => instructionForCode(layout, code);
 /** Where a key is, in the words of `keyboard.ts`. */
-export const where = (code: string): string => reachForCode(LAYOUT, code).text;
+export const where = (code: string, layout: Layout = LAYOUT): string => reachForCode(layout, code).text;

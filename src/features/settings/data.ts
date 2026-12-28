@@ -22,10 +22,17 @@ function vimUnitsDone(units: unknown): number {
   return Object.entries(units).filter(([id, u]) => isVimUnitId(id) && isRecord(u) && u.checkPassed === true).length;
 }
 
+/** Finished steps of both courses in the saved maps of those names. */
+export function stepsDone(lessons: unknown, units: unknown): number {
+  return lessonsDone(lessons) + VIM_UNIT_LESSONS * vimUnitsDone(units);
+}
+
 export interface BackupNudge {
-  /** What is true now: "You have learned a lot and have no backup yet." */
+  /** first: nothing keeps the progress safe yet. old: there is a backup, from more than a month ago. */
+  kind: "first" | "old";
+  /** What is true now: "Your last backup is more than a month old." */
   fact: string;
-  /** What to do about it: "Download one now so it cannot be lost." */
+  /** What to do about it: "Download a new one so it stays up to date." */
   ask: string;
 }
 
@@ -34,19 +41,15 @@ export interface BackupNudge {
  * is decided by `shouldRemindBackup` in src/store/backup.ts. `lessons` and
  * `units` are the saved maps of those names.
  */
-export function backupNudge(a: {
-  lastBackupAt: number | null;
-  firstSeenAt: number | null;
-  lessons: unknown;
-  units: unknown;
-  now: number;
-}): BackupNudge | null {
-  const { lastBackupAt, firstSeenAt, now } = a;
-  const learned = lessonsDone(a.lessons) + VIM_UNIT_LESSONS * vimUnitsDone(a.units);
-  if (!shouldRemindBackup({ lastBackupAt, firstSeenAt, lessonsDone: learned, now })) return null;
-  return lastBackupAt === null
-    ? { fact: "You have learned a lot and have no backup yet.", ask: "Download one now so it cannot be lost." }
-    : { fact: "Your last backup is more than a month old.", ask: "Download a new one so it stays up to date." };
+export function backupNudge({ lessons, units, ...rest }: Omit<Parameters<typeof shouldRemindBackup>[0], "stepsDone"> & { lessons: unknown; units: unknown }): BackupNudge | null {
+  if (!shouldRemindBackup({ ...rest, stepsDone: stepsDone(lessons, units) })) return null;
+  return rest.lastBackupAt === null
+    ? {
+        kind: "first",
+        fact: "Your progress is saved in this browser, and a browser can clear what it saved.",
+        ask: "Download a backup, or turn on sync.",
+      }
+    : { kind: "old", fact: "Your last backup is more than a month old.", ask: "Download a new one so it stays up to date." };
 }
 
 export interface BackupSummary {

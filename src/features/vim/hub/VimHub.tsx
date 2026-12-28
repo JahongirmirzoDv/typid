@@ -38,10 +38,16 @@ export function VimHub() {
   if (placing) return <PlacementView />;
   return (
     <div className="pb-16">
+      <p className="pt-3 text-sm text-sub">
+        Stuck in Vim right now?{" "}
+        <Link href="/vim/exit/" className="font-medium text-main underline-offset-4 hover:underline">
+          Get out in one minute.
+        </Link>
+      </p>
       {learner ? <Learner progress={progress} knowledge={knowledge} next={next} /> : <Newcomer live={ready} />}
 
       <section aria-labelledby="course" className="mt-16">
-        <StageMap units={progress.units} next={learner ? next : null} />
+        <StageMap units={progress.units} aside={progress.aside} next={learner ? next : null} />
       </section>
 
       <MoreCards />
@@ -52,7 +58,7 @@ export function VimHub() {
 
 function Newcomer({ live }: { live: boolean }) {
   return (
-    <div className="grid items-start gap-10 pt-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16 lg:pt-14">
+    <div className="grid items-start gap-10 pt-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)] lg:gap-16 lg:pt-6">
       <div className="flex flex-col items-start gap-5 lg:pt-6">
         <h1 className="text-3xl font-semibold tracking-tight text-text sm:text-4xl">Learn Vim from zero</h1>
         <p className="text-lg leading-relaxed text-text">
@@ -93,6 +99,15 @@ function Learner({ progress, knowledge, next }: { progress: VimProgressView; kno
         <ContinueCard progress={progress} next={next} />
         <ReviewCard knowledge={knowledge} />
       </div>
+      {progress.aside.map((unit) => (
+        <p key={unit.id} className="mt-4 text-sub">
+          To read when you like:{" "}
+          <Link href={`/vim/${unit.id}/`} className="font-medium text-main underline-offset-4 hover:underline">
+            {unit.title}
+          </Link>
+          . {unit.summary}
+        </p>
+      ))}
       {habit && (
         <Card className="mt-4 flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="min-w-0">

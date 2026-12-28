@@ -1,3 +1,4 @@
+import { storeOf } from "@/content/layouts";
 import { awardForRun, type Award, type AwardInput } from "@/features/motivation/award";
 import { loadToday } from "@/features/motivation/today";
 import { comparable, comparableModes, ownTextKey, type Comparable } from "@/features/test/config";
@@ -126,7 +127,7 @@ export function completeRun(input: CompleteInput): Promise<Completed> {
 async function record(input: CompleteInput, at: number, layout: string): Promise<Completed> {
   const { stats, failed } = input.run;
 
-  const info: NonNullable<ResultRow["info"]> = { ...input.info, layout };
+  const info: NonNullable<ResultRow["info"]> = { ...input.info, layout: storeOf(layout) };
   // The learner's own text is compared only with the same text typed before, so its result says which text it was.
   const text = ownTextKey({ kind: input.kind, mode: input.mode, info }, input.run.record.words);
   if (text !== undefined) info.text = text;

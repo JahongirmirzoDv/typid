@@ -71,8 +71,8 @@ function UnitCard({ unit, progress, upNext }: { unit: VimUnitMeta; progress: Uni
   );
 }
 
-/** The stages as rows that open, the learner's own one open already. Nothing is locked. */
-export function StageMap({ units, next }: { units: Readonly<Record<string, UnitProgress>>; next: VimUnitMeta | null }) {
+/** The stages as rows that open, the learner's own one open already. Nothing is locked. `aside`: units that are there but not counted. */
+export function StageMap({ units, aside, next }: { units: Readonly<Record<string, UnitProgress>>; aside: readonly VimUnitMeta[]; next: VimUnitMeta | null }) {
   const [all, setAll] = useState(false);
   const current = next?.stage ?? VIM_STAGES[0].id;
   return (
@@ -83,7 +83,7 @@ export function StageMap({ units, next }: { units: Readonly<Record<string, UnitP
             The course
           </h2>
           <p className="mt-1 text-sub">
-            {VIM_STAGES.length} stages, {VIM_UNITS.length} short units, about {inHours(minutesUpTo(VIM_UNITS.at(-1)!.id))} in all. Take them in order, or open any unit you like: nothing is
+            {VIM_STAGES.length} stages, {VIM_UNITS.length - aside.length} short units, about {inHours(minutesUpTo(VIM_UNITS.at(-1)!.id))} in all. Take them in order, or open any unit you like: nothing is
             locked.
           </p>
           <p className="mt-1 text-sub">
@@ -99,10 +99,11 @@ export function StageMap({ units, next }: { units: Readonly<Record<string, UnitP
         {VIM_STAGES.map((stage) => {
           const inStage = vimUnitsOfStage(stage.id);
           const learned = inStage.filter((u) => units[u.id]?.checkPassed === true).length;
+          const counted = inStage.filter((u) => !aside.includes(u)).length;
           return (
             <details key={stage.id} open={all || stage.id === current} className="group border-b border-line">
               <summary className="flex cursor-pointer list-none items-center gap-4 rounded-md py-4 hover:bg-surface sm:px-3 [&::-webkit-details-marker]:hidden">
-                <span aria-hidden className={`hidden w-7 shrink-0 text-right font-mono text-lg tabular-nums sm:block ${learned === inStage.length ? "text-main" : "text-sub"}`}>
+                <span aria-hidden className={`hidden w-7 shrink-0 text-right font-mono text-lg tabular-nums sm:block ${learned === counted ? "text-main" : "text-sub"}`}>
                   {stage.number + 1}
                 </span>
                 <span className="min-w-0 flex-1">
@@ -113,7 +114,7 @@ export function StageMap({ units, next }: { units: Readonly<Record<string, UnitP
                   <span className="mt-0.5 block text-sm text-sub">{stage.summary}</span>
                 </span>
                 <span className="shrink-0 font-mono text-sm tabular-nums text-sub">
-                  {learned}/{inStage.length}
+                  {learned}/{counted}
                   <span className="sr-only"> units learned</span>
                 </span>
                 <ChevronDown aria-hidden className="size-5 shrink-0 text-sub transition-transform group-open:rotate-180 motion-reduce:transition-none" />

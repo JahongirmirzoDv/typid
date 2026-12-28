@@ -53,11 +53,17 @@ export interface KeyDef {
   bump?: boolean;
 }
 
-export type LayoutId = "qwerty" | "dvorak" | "colemak" | "colemak-dh" | "workman";
+export type LayoutId = "qwerty" | "qwerty-uk" | "dvorak" | "colemak" | "colemak-dh" | "workman";
 
 export interface Layout {
   id: LayoutId;
   name: string;
+  /**
+   * Set for a layout that only keyboards of the ISO shape have: a tall Enter
+   * and an extra key beside the left Shift. Such a layout is always drawn and
+   * taught in that shape. Without it the learner's own setting decides.
+   */
+  shape?: "iso";
   /** Physical key code -> [character, character with Shift]. Covers every `char` key. */
   chars: Readonly<Record<string, readonly [string, string]>>;
 }
@@ -69,6 +75,9 @@ export interface KeyLocation {
   shift: boolean;
 }
 
-/** Every character a learner must be able to type: 94 printable ASCII characters. */
+/**
+ * Every character a learner must be able to type: 94 printable ASCII characters.
+ * A UK keyboard types £ and ¬ too; the course teaches neither.
+ */
 export const PRINTABLE =
   "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789`~!@#$%^&*()-_=+[]{}\\|;:'\",.<>/?";

@@ -114,6 +114,16 @@ describe("WeakPart: recording the weak-key drill", () => {
   });
 });
 
+describe("WeakPart: after a break", () => {
+  it("names the keys missed in the reviews, and has them in every word", async () => {
+    act(() => root.render(<WeakPart keys={HOME_ROW} missed={["f", "k"]} pool={FEW_WORDS} day={DAY} onDone={() => {}} />));
+    const call = await finishRun();
+    expect(host.textContent).toContain("Every word here has a key you missed: F and K.");
+    expect(call).toMatchObject({ mode: "today-weak", info: { focus: "fk" } });
+    for (const { target } of call.run.stats.words) expect(target).toMatch(/[fk]/);
+  });
+});
+
 describe("TextPart: recording the real text", () => {
   it("counts written words, and leaves out a number, a dash or a letter on its own", async () => {
     act(() => root.render(<TextPart source="sentences" keys={[...PRINTABLE]} day={DAY} onDone={() => {}} onEmpty={() => {}} />));

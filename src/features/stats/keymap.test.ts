@@ -3,6 +3,7 @@ import { qwerty } from "@/content/layouts";
 import { FINGERS } from "@/content/types";
 import type { KeyStat } from "@/engine/adaptive";
 import {
+  anyMissed,
   describeFingers,
   fingerName,
   fingerStats,
@@ -59,6 +60,15 @@ describe("statsByCode", () => {
   });
 });
 
+describe("anyMissed", () => {
+  it("knows of a mistake on a key with too few presses to be ranked", () => {
+    const keys = { a: stat(30, 300, 0), q: stat(2, null, 0.5) };
+    expect(leastAccurateKeys(keys)).toEqual([]);
+    expect(anyMissed(keys)).toBe(true);
+    expect(anyMissed({ a: stat(30, 300, 0) })).toBe(false);
+  });
+});
+
 describe("toneFor", () => {
   // At a target of 30 wpm a key should take 60000 / (30 × 5) = 400 ms.
   it("grades speed against the target", () => {
@@ -67,6 +77,7 @@ describe("toneFor", () => {
     expect(toneFor(stat(20, 800), "speed", 30)).toBe("weak"); // 0.5
     expect(toneFor(stat(20, 400, 0.4), "speed", 30)).toBe("weak"); // 1 × 0.6 accuracy
     expect(toneFor(stat(20, null, 1), "speed", 30)).toBe("weak"); // never right
+    expect(toneFor(stat(20, null, 0.4), "speed", 30)).toBe("weak"); // 0.6 accuracy: weak at any speed
   });
 
   it("grades mistakes on their own", () => {
@@ -78,6 +89,12 @@ describe("toneFor", () => {
   it("gives no grade before five attempts", () => {
     expect(toneFor(stat(4, 200), "speed", 30)).toBe("none");
     expect(toneFor(undefined, "errors", 30)).toBe("none");
+  });
+
+  it("does not call a key slow that has never been timed", () => {
+    // Capitals mostly begin words, and the first letter of a word is not timed.
+    expect(toneFor(stat(20, null, 0.02), "speed", 30)).toBe("none");
+    expect(toneFor(stat(20, null, 0.02), "errors", 30)).toBe("good");
   });
 });
 

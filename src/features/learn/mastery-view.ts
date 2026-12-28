@@ -84,16 +84,27 @@ export function charName(ch: string): string {
   return ch;
 }
 
-/**
- * The characters whose lights a key shows in a view: its plain character, its
- * shifted one, or both. Keys that print nothing (Shift, Space) show none.
- */
-export function charsOfKey(layout: Layout, key: KeyDef, view: MapView): string[] {
+/** What a key prints in a view: its plain character, its shifted one, or both. */
+function printsIn(layout: Layout, key: KeyDef, view: MapView): string[] {
   const pair = key.kind === "char" ? layout.chars[key.code] : undefined;
   if (!pair) return [];
   if (view === "lower") return [pair[0]];
   if (view === "upper") return [pair[1]];
   return [pair[0], pair[1]];
+}
+
+/**
+ * The characters whose lights a key shows in a view. Keys that print nothing
+ * (Shift, Space) show none, and neither do the marks of a UK keyboard that are
+ * not in the course.
+ */
+export function charsOfKey(layout: Layout, key: KeyDef, view: MapView): string[] {
+  return printsIn(layout, key, view).filter(isCharacter);
+}
+
+/** The character a key prints in a view when the course does not teach it: the pound sign of a UK keyboard. */
+export function extraCharOf(layout: Layout, key: KeyDef, view: MapView): string | null {
+  return printsIn(layout, key, view).find((ch) => !isCharacter(ch)) ?? null;
 }
 
 /** The view a character belongs to: lower for unshifted, upper for shifted. Null when it is not on the map. */

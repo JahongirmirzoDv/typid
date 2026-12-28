@@ -8,6 +8,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { buildUnit } from "@/content/curriculum/build";
 import type { Step } from "@/content/curriculum/types";
 import { qwerty } from "@/content/layouts";
+import type { Layout } from "@/content/types";
 import type { KeyKnowledge } from "@/engine/mastery";
 import type { KnowledgeEvent, KnowledgeRecorder } from "../knowledge";
 import type { StepContext } from "./shared";
@@ -52,14 +53,14 @@ export interface Learner {
   reviews: { key: string; correct: boolean }[];
 }
 
-/** A learner on a QWERTY keyboard doing one unit, with nothing saved unless `knowledge` says so. */
-export function learner(unitId: string, knowledge: Record<string, KeyKnowledge> = {}): Learner {
+/** A learner doing one unit, on a US QWERTY keyboard and with nothing saved unless told otherwise. */
+export function learner(unitId: string, knowledge: Record<string, KeyKnowledge> = {}, layout: Layout = qwerty): Learner {
   const events: KnowledgeEvent[] = [];
   const reviews: Learner["reviews"] = [];
   const recorder = { add: (event: KnowledgeEvent) => void events.push(event), pending: 0, flush: async () => [] };
   const ctx: StepContext = {
-    unit: buildUnit(unitId),
-    layout: qwerty,
+    unit: buildUnit(unitId, layout),
+    layout,
     shape: "ansi",
     legends: "pc",
     sixFinger: "right",

@@ -113,9 +113,10 @@ export interface TrendLayout {
   /** Baseline of the date labels. */
   axisY: number;
   wpmDots: Point[];
-  accDots: Point[];
+  /** `null` for a test that has no accuracy. */
+  accDots: (Point | null)[];
   avgWpmPoints: Point[];
-  avgAccPoints: Point[];
+  avgAccPoints: (Point | null)[];
   avgWpmPath: string;
   avgAccPath: string;
   /** Radius of a test's dot: smaller when there are many. */
@@ -145,9 +146,9 @@ function dotRadiusFor(count: number): number {
 export function layoutTrend(points: readonly TrendPoint[], width: number): TrendLayout {
   const n = points.length;
   const speeds = points.flatMap((p) => [p.wpm, p.avgWpm]);
-  const accuracies = points.flatMap((p) => [p.accuracy, p.avgAccuracy]);
+  const accuracies = points.flatMap((p) => [p.accuracy, p.avgAccuracy]).filter((a) => a !== null);
   const speedRange = niceRange(n ? Math.min(...speeds) : 0, n ? Math.max(...speeds) : 0, { minStep: 5 });
-  const accuracyRange = niceRange(n ? Math.min(...accuracies) : 95, n ? Math.max(...accuracies) : 100, {
+  const accuracyRange = niceRange(accuracies.length ? Math.min(...accuracies) : 95, accuracies.length ? Math.max(...accuracies) : 100, {
     intervals: 2,
     minStep: 1,
     max: 100,
@@ -171,7 +172,8 @@ export function layoutTrend(points: readonly TrendPoint[], width: number): Trend
   const accuracyY = yIn(accuracy, accuracyRange);
 
   const avgWpmPoints = points.map((p, i) => ({ x: xs[i], y: speedY(p.avgWpm) }));
-  const avgAccPoints = points.map((p, i) => ({ x: xs[i], y: accuracyY(p.avgAccuracy) }));
+  const accuracyAt = (value: number | null, i: number) => (value === null ? null : { x: xs[i], y: accuracyY(value) });
+  const avgAccPoints = points.map((p, i) => accuracyAt(p.avgAccuracy, i));
 
   return {
     width: Math.max(width, left + plotWidth + MARGIN.right),
@@ -187,11 +189,11 @@ export function layoutTrend(points: readonly TrendPoint[], width: number): Trend
     xTicks: tickIndexes(n, Math.max(2, plotWidth / X_LABEL_ROOM)).map((index) => ({ index, x: xs[index] })),
     axisY: bottom + 17,
     wpmDots: points.map((p, i) => ({ x: xs[i], y: speedY(p.wpm) })),
-    accDots: points.map((p, i) => ({ x: xs[i], y: accuracyY(p.accuracy) })),
+    accDots: points.map((p, i) => accuracyAt(p.accuracy, i)),
     avgWpmPoints,
     avgAccPoints,
     avgWpmPath: linePath(avgWpmPoints),
-    avgAccPath: linePath(avgAccPoints),
+    avgAccPath: linePath(avgAccPoints.filter((p) => p !== null)),
     dotRadius: dotRadiusFor(n),
   };
 }

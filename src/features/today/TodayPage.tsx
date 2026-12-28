@@ -1,6 +1,7 @@
 "use client";
 
 import { ArrowRight, Check } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { getLayout } from "@/content/layouts";
@@ -8,7 +9,7 @@ import { WORDS_200, loadWords } from "@/content/words";
 import type { KeyKnowledge } from "@/engine/mastery";
 import { useKnowledge } from "@/features/learn/knowledge";
 import { CALM, useFocusSoon } from "@/features/learn/steps/shared";
-import { courseCounts, knownKeys, nextUnit as nextCourseUnit, useCourse, type CourseUnit } from "@/features/learn/useCourse";
+import { knownKeys, useCourse } from "@/features/learn/useCourse";
 import { useSyncStatus } from "@/features/sync/status";
 import type { FinishedRun } from "@/features/typing";
 import { useHydrated } from "@/lib/useHydrated";
@@ -16,29 +17,51 @@ import { db, endOfDay, localDay, updateValue } from "@/store/db";
 import { getProgress, useProgress, type Progress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink, Card, PageHeader } from "@/ui";
-import { NewKeysCard, ReviewResult, TypedResult } from "./Cards";
+import { LaterNote, NewKeysCard, ReviewResult, TypedResult } from "./Cards";
+import { NO_FACTS, courseInput, learnedBefore, readFacts, toPlanUnit, type DayFacts } from "./facts";
+import type { Drill } from "./fast";
 import { partDetail, partTitle, sessionLead } from "./labels";
+import { Waiting } from "./PartHead";
 import {
   allowedKeys,
   dayStateFrom,
   freshDay,
   markDone,
-  markUnitLearned,
-  pinUnit,
+  markLearned,
+  pinPlan,
   planSession,
+  skipUnits,
   stateKey,
   type DayState,
   type Part,
   type PartDone,
   type PartId,
   type Plan,
-  type PlanUnit,
   type ReviewProgress,
 } from "./plan";
 import { Recap } from "./RecapPart";
 import { reviewQueue, sessionDue } from "./review";
 import { ReviewPart } from "./ReviewPart";
 import { TextPart, WeakPart } from "./TypedParts";
+
+/** Shown in place of a drill when its file cannot be fetched (offline, and never loaded before). */
+function DrillMissing() {
+  return (
+    <p className="py-10 text-center text-text">
+      This drill could not be loaded just now. Load the page again to try it once more, or skip this part.
+    </p>
+  );
+}
+
+// Loaded as its own chunk: the drills bring along the texts of every kind of practice, and only someone who
+// types already gets them. A failed fetch must not reach the page: an error screen would take its place.
+const DrillPart = dynamic(
+  () =>
+    import("./DrillPart")
+      .then((m) => m.DrillPart)
+      .catch(() => DrillMissing),
+  { ssr: false, loading: () => <Waiting>Getting your text ready…</Waiting> },
+);
 
 /** Day records older than this many days are cleared away. */
 const KEEP_DAYS = 14;
@@ -53,7 +76,7 @@ type Screen =
   | { kind: "overview" }
   | { kind: "run" }
   | { kind: "result"; id: "review" }
-  | { kind: "result"; id: "weak" | "text"; run: FinishedRun };
+  | { kind: "result"; id: "weak" | "speed" | "steady" | "text"; run: Pick<FinishedRun, "stats">; notes?: string[] };
 
 /** The session as it is planned, and what it was planned for. */
 interface Planned {
@@ -66,28 +89,11 @@ interface Planned {
 }
 
 /** The parts done here from start to end, mostly by typing: nothing may change under the learner's hands. */
-const DONE_HERE: ReadonlySet<PartId> = new Set(["review", "weak", "text"]);
-
-function toPlanUnit(unit: CourseUnit | null): PlanUnit | null {
-  return unit ? { id: unit.id, title: unit.title, newKeys: [...unit.newKeys], minutes: unit.minutes } : null;
-}
+const DONE_HERE: ReadonlySet<PartId> = new Set(["review", "weak", "speed", "steady", "text"]);
 
 /** True for someone who has neither begun the course nor said how they type: the start page comes first. */
 function isNewcomer(plan: Plan, progress: Pick<Progress, "profile" | "onboardedAt">): boolean {
   return plan.start && progress.profile === null && progress.onboardedAt === null;
-}
-
-/** The session as saved progress alone describes it, before anything is due: enough to see which unit it offers. */
-function planFromProgress(progress: Progress, state: DayState): Plan {
-  return planSession({
-    due: [],
-    nextUnit: toPlanUnit(nextCourseUnit(progress.units, progress.profile)),
-    knownKeys: knownKeys(progress.units),
-    profile: progress.profile,
-    minutesGoal: 0,
-    doneToday: state,
-    started: courseCounts(progress.units).tried > 0,
-  });
 }
 
 type Change = (state: DayState) => DayState;
@@ -116,6 +122,9 @@ async function changeDay(day: string, change: Change): Promise<{ state: DayState
   }
 }
 
+/** How a part ended, at this moment. For event handlers. */
+const doneNow = (done: Omit<PartDone, "at">): PartDone => ({ at: Date.now(), ...done });
+
 /** The review marked as done once every key of its round has been gone through, wherever that was. */
 function closeReview(state: DayState, at: number): DayState {
   if (!state.review || state.done.review || reviewQueue(state.review).length > 0) return state;
@@ -137,21 +146,31 @@ function joinReview(stored: ReviewProgress | null, mine: ReviewProgress): Review
 }
 
 /**
- * Brings today's record up to date with the course: the unit the session
- * offers is fixed the first time the day's session is opened, and a unit
- * learned on its own page since then is marked as done.
+ * Another tab may run an older version of the site, which writes the record
+ * without the plan and without the parts it does not know. They are put back
+ * from what this page shows.
  */
-function upToDate(record: DayState): DayState {
-  let state = record;
-  const progress = getProgress();
+function withPlan(stored: DayState, shown: DayState): DayState {
+  if (stored.plan || !shown.plan) return stored;
+  return { ...stored, plan: shown.plan, unit: shown.unit, done: { ...shown.done, ...stored.done } };
+}
 
-  const plan = planFromProgress(progress, state);
-  const offered = plan.parts.find((p) => p.id === "new");
-  if (offered?.id === "new" && !isNewcomer(plan, progress)) state = pinUnit(state, offered.unit);
-
-  const learnedAt = state.unit ? (progress.units[state.unit.id]?.completedAt ?? null) : null;
-  state = markUnitLearned(state, learnedAt === null ? null : { at: learnedAt, day: localDay(learnedAt) });
-  return closeReview(state, Date.now());
+/**
+ * Brings today's record up to date with the course: the plan is fixed the
+ * first time the day's session is opened, and units learned on their own
+ * pages since then are marked as done.
+ */
+function upToDate(facts: DayFacts): Change {
+  return (record) => {
+    const progress = getProgress();
+    const input = { ...facts, ...courseInput(progress, record.day), minutesGoal: 0 };
+    const newcomer = isNewcomer(planSession({ ...input, doneToday: record }), progress);
+    const state = markLearned(newcomer ? record : pinPlan(record, input, Date.now()), (id) => {
+      const at = progress.units[id]?.completedAt ?? null;
+      return at === null ? null : { at, day: localDay(at) };
+    });
+    return closeReview(state, Date.now());
+  };
 }
 
 /** Clears day records that are too old to matter, so the saved data does not grow for ever. */
@@ -180,7 +199,7 @@ function PartList({ plan, state }: { plan: Plan; state: DayState }) {
           <li
             key={part.id}
             aria-current={current ? "step" : undefined}
-            className={`flex items-center gap-4 rounded-theme px-4 py-3 ${current ? "bg-surface" : ""}`}
+            className={`flex items-center gap-4 rounded-theme px-4 py-2 ${current ? "bg-surface" : ""}`}
           >
             <span aria-hidden className={`grid size-8 shrink-0 place-items-center rounded-full font-mono text-sm ${marker}`}>
               {part.done ? <Check className="size-4" /> : i + 1}
@@ -190,7 +209,7 @@ function PartList({ plan, state }: { plan: Plan; state: DayState }) {
                 {partTitle(part)}
                 <span className="sr-only">{part.done ? " (done)" : current ? " (next)" : ""}</span>
               </p>
-              <p className="truncate text-sm text-sub">{partDetail(part, state)}</p>
+              <p className="text-pretty text-sm text-sub">{partDetail(part, state)}</p>
             </div>
             {!part.done && part.minutes > 0 && (
               <span className="shrink-0 font-mono text-sm tabular-nums text-sub">{part.minutes} min</span>
@@ -240,8 +259,10 @@ function StartButton({ begun, onStart }: { begun: boolean; onStart(): void }) {
 
 /**
  * The daily session: reviews, new keys, a weak-key drill, real text and a
- * recap, in that order, with one button to follow. What is done is saved under
- * the day, so a reload carries on and a new day starts fresh.
+ * recap, in that order, with one button to follow. After a break it is
+ * shorter and without new keys; for someone who types already it is made of
+ * drills (`openDay` in plan.ts). What is done is saved under the day, so a
+ * reload carries on and a new day starts fresh.
  */
 export function TodayPage() {
   const hydrated = useHydrated();
@@ -259,6 +280,8 @@ export function TodayPage() {
   const [clock, setClock] = useState<{ now: number; day: string } | null>(null);
   const [state, setState] = useState<DayState | null>(null);
   const stateRef = useRef<DayState | null>(null);
+  /** What the plan is made from, as it was read when the day was opened. */
+  const facts = useRef<DayFacts>(NO_FACTS);
   const [pool, setPool] = useState<readonly string[]>(WORDS_200);
   const [screen, setScreen] = useState<Screen>({ kind: "overview" });
   /** Counts the new days that began with the page open: each one reads the day's record afresh. */
@@ -297,7 +320,7 @@ export function TodayPage() {
       unsaved.current = all;
       show(change(current));
       const turn = ++changes.current;
-      void changeDay(current.day, all).then(({ state: stored, saved }) => {
+      void changeDay(current.day, (stored) => all(withPlan(stored, current))).then(({ state: stored, saved }) => {
         if (!saved || turn !== changes.current) return;
         unsaved.current = null;
         if (!show(stored)) return;
@@ -314,14 +337,21 @@ export function TodayPage() {
     if (!live) return;
     let alive = true;
     const now = Date.now();
-    void changeDay(localDay(now), upToDate)
+    let change: Change = (record) => record;
+    void readFacts(getProgress(), useSettings.getState().layout, now)
+      .catch(() => NO_FACTS)
+      .then((read) => {
+        if (alive) facts.current = read;
+        change = upToDate(read);
+        return changeDay(localDay(now), change);
+      })
       // Whatever went wrong, a session with nothing done yet is still a session.
       .catch(() => ({ state: freshDay(localDay(now)), saved: true }))
       .then(({ state: loaded, saved }) => {
         if (!alive) return;
         // A change to the day before that is still being saved has no say in this one.
         changes.current++;
-        unsaved.current = saved ? null : upToDate;
+        unsaved.current = saved ? null : change;
         show(loaded);
         setClock({ now, day: loaded.day });
         // A new day opens on its list of parts, not on whatever yesterday left on screen.
@@ -354,7 +384,7 @@ export function TodayPage() {
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       check();
-      if (!busy.current) update(upToDate);
+      if (!busy.current) update(upToDate(facts.current));
     };
     window.addEventListener("keydown", onInput, true);
     window.addEventListener("pointerdown", onInput, true);
@@ -393,11 +423,15 @@ export function TodayPage() {
 
   // What the course has taught: the new keys of the units learned so far. Only these come up for review.
   const taught = useMemo(() => new Set(knownKeys(course.progress)), [course.progress]);
+  // The keys of a unit learned today are for another day: the session does not grow while it is being done.
   const due = useMemo(
-    () => (clock ? sessionDue(knowledge.list, endOfDay(clock.now), layout, taught) : []),
-    [knowledge.list, clock, layout, taught],
+    () =>
+      clock
+        ? sessionDue(knowledge.list, endOfDay(clock.now), layout, new Set(knownKeys(learnedBefore(course.progress, clock.day))))
+        : [],
+    [knowledge.list, clock, layout, course.progress],
   );
-  const nextUnit = useMemo(() => toPlanUnit(course.nextUnit), [course.nextUnit]);
+  const nextUnit = useMemo(() => (course.nextUnit ? toPlanUnit(course.nextUnit) : null), [course.nextUnit]);
 
   const latest = useMemo<Planned | null>(
     () =>
@@ -436,7 +470,7 @@ export function TodayPage() {
     if (underWay || shownDay === null || shownArrival.current === arrived) return;
     shownArrival.current = arrived;
     reloadKnowledge();
-    update(upToDate);
+    update(upToDate(facts.current));
   }, [underWay, shownDay, arrived, reloadKnowledge, update]);
 
   const newcomer = plan !== null && isNewcomer(plan, { profile, onboardedAt });
@@ -455,7 +489,7 @@ export function TodayPage() {
       <div className="flex flex-1 flex-col pb-16">
         <PageHeader
           title="Today's session"
-          lead="Reviews of the keys that are due, your next keys, a weak-key drill and some real text. About 10 to 15 minutes, and nothing to choose."
+          lead="Today's practice, one step after another. Most days it takes 10 to 15 minutes."
         />
         <p role="status" className="py-10 text-sub">
           Getting your session ready…
@@ -483,7 +517,7 @@ export function TodayPage() {
   }
 
   const finishPart = (id: PartId, done: Omit<PartDone, "at">) => {
-    const part: PartDone = { at: Date.now(), ...done };
+    const part = doneNow(done);
     // Skipping a part here does not undo that it was done on another device.
     update((s) => (part.skipped && s.done[id]?.skipped === false ? s : markDone(s, id, part)));
   };
@@ -492,9 +526,15 @@ export function TodayPage() {
     setScreen({ kind: "run" });
     window.scrollTo(0, 0);
   };
+  /** A finished piece of typing, and its result on screen. */
+  const typed = (id: "weak" | "speed" | "steady" | "text", run: Pick<FinishedRun, "stats">, notes?: string[]) => {
+    finishPart(id, { skipped: false, wpm: run.stats.wpm, accuracy: run.stats.accuracy });
+    setScreen({ kind: "result", id, run, notes });
+    window.scrollTo(0, 0);
+  };
   const carryOn = () => {
     // One more look at the record: the part that is next here may be done by now.
-    update(upToDate);
+    update(upToDate(facts.current));
     setScreen({ kind: "run" });
     window.scrollTo(0, 0);
   };
@@ -503,6 +543,19 @@ export function TodayPage() {
   const finished = current === undefined;
   const lastTimed = plan.current === "recap";
   const begun = plan.parts.some((p) => p.done) || state.review !== null;
+
+  const drillPart = ({ id, drill }: Extract<Part, { drill: Drill }>) => (
+    <DrillPart
+      key={id}
+      id={id}
+      drill={drill}
+      day={clock.day}
+      onEmpty={() => skip(id)}
+      onDone={(run, notes) => {
+        typed(id, run, notes);
+      }}
+    />
+  );
 
   /** The part that is due now, ready to do. */
   const body = (part: Part) => {
@@ -528,32 +581,32 @@ export function TodayPage() {
             }}
           />
         ) : null;
-      case "new":
-        return <NewKeysCard unit={part.unit} first={part.first} onSkip={() => skip("new")} />;
       case "weak":
         return (
           <WeakPart
             keys={part.keys}
+            missed={part.missed ?? []}
             pool={pool}
             day={clock.day}
             onDone={(run) => {
-              finishPart("weak", { skipped: false, wpm: run.stats.wpm, accuracy: run.stats.accuracy });
-              setScreen({ kind: "result", id: "weak", run });
-              window.scrollTo(0, 0);
+              typed("weak", run);
             }}
           />
         );
+      case "speed":
+      case "steady":
+        return drillPart(part);
       case "text":
-        return (
+        return part.source === "quote" ? (
+          drillPart(part)
+        ) : (
           <TextPart
             source={part.source}
             keys={part.keys}
             day={clock.day}
             onEmpty={() => skip("text")}
             onDone={(run) => {
-              finishPart("text", { skipped: false, wpm: run.stats.wpm, accuracy: run.stats.accuracy });
-              setScreen({ kind: "result", id: "text", run });
-              window.scrollTo(0, 0);
+              typed("text", run);
             }}
           />
         );
@@ -566,9 +619,24 @@ export function TodayPage() {
             list={knowledge.list}
             layout={layout}
             taught={taught}
+            knownKeys={planned.allowed}
             nextUnit={nextUnit}
             finished={false}
             onDone={() => finishPart("recap", { skipped: false })}
+          />
+        );
+      default:
+        return (
+          <NewKeysCard
+            key={part.id}
+            unit={part.unit}
+            first={part.first}
+            onSkip={() => {
+              // Each unit builds on the one before it, so the rest of today's are skipped with it.
+              update((s) => skipUnits(s, Date.now()));
+              setScreen({ kind: "run" });
+              window.scrollTo(0, 0);
+            }}
           />
         );
     }
@@ -578,19 +646,29 @@ export function TodayPage() {
   if (screen.kind === "overview" && current && current.id !== "recap") {
     return (
       <div className="flex flex-1 flex-col gap-8 pb-16">
-        <div>
-          <PageHeader title="Today's session" lead={sessionLead(plan, begun)} />
-          <div className="max-w-2xl">
-            <PartList plan={plan} state={state} />
-          </div>
-        </div>
-        {current.id === "new" ? (
-          body(current)
-        ) : (
+        {"unit" in current ? (
           <div>
-            <StartButton begun={begun} onStart={carryOn} />
+            <PageHeader title="Today's session" lead={sessionLead(plan, begun)} />
+            {/* Side by side where there is room: below a long list the unit's Start button would be off the screen. */}
+            <div className="grid items-start gap-8 lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+              <PartList plan={plan} state={state} />
+              {body(current)}
+            </div>
           </div>
+        ) : (
+          <>
+            <div>
+              <PageHeader title="Today's session" lead={sessionLead(plan, begun)} />
+              <div className="max-w-2xl">
+                <PartList plan={plan} state={state} />
+              </div>
+            </div>
+            <div>
+              <StartButton begun={begun} onStart={carryOn} />
+            </div>
+          </>
         )}
+        {plan.later && <LaterNote later={plan.later} />}
       </div>
     );
   }
@@ -599,7 +677,7 @@ export function TodayPage() {
   return (
     <div className="flex flex-1 flex-col gap-8 py-6">
       <header className="dim-while-typing flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <h1 className="text-base font-medium text-text">
             Today&apos;s session
             {shown && (
@@ -622,11 +700,18 @@ export function TodayPage() {
 
       <div className="flex-1">
         {screen.kind === "result" && screen.id === "review" ? (
-          <ReviewResult progress={state.review} layout={layout} last={lastTimed} onContinue={carryOn} />
+          <ReviewResult
+            progress={state.review}
+            layout={layout}
+            later={plan.later?.why === "forgot" ? plan.later : null}
+            last={lastTimed}
+            onContinue={carryOn}
+          />
         ) : screen.kind === "result" ? (
           <TypedResult
-            title={screen.id === "weak" ? "Weak keys" : "Real text"}
+            title={shown ? partTitle(shown) : "Real text"}
             run={screen.run}
+            notes={screen.notes}
             last={lastTimed}
             onContinue={carryOn}
           />
@@ -638,6 +723,7 @@ export function TodayPage() {
             list={knowledge.list}
             layout={layout}
             taught={taught}
+            knownKeys={planned.allowed}
             nextUnit={nextUnit}
             finished
             onDone={() => {}}
@@ -647,7 +733,7 @@ export function TodayPage() {
         )}
       </div>
 
-      {screen.kind !== "result" && current && current.id !== "recap" && current.id !== "new" && (
+      {screen.kind !== "result" && current && current.id !== "recap" && !("unit" in current) && (
         <footer className="dim-while-typing flex justify-end">
           <Button variant="ghost" onClick={() => skip(current.id)}>
             Skip this part

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { UNIT_LIST } from "@/content/curriculum/meta";
 import { VIM_SKILLS, lightsOf, vimSkill } from "./skills";
-import { VIM_STAGES, VIM_UNITS, skillsUpTo, unitOfSkill, vimUnitsOfStage } from "./units";
+import { VIM_STAGES, VIM_UNITS, skillsUpTo, unitOfSkill, unitsFor, vimUnit, vimUnitsOfStage } from "./units";
 
 describe("the outline of the Vim course", () => {
   it("has stages with units, and one check at the end of each", () => {
@@ -46,6 +46,36 @@ describe("the outline of the Vim course", () => {
     expect(VIM_UNITS.find((u) => u.id === "vim-open-lines")!.teaches).toEqual(["open-above"]);
     expect(VIM_UNITS.find((u) => u.id === "vim-delete-lines")!.teaches).toEqual(["count-operator", "delete-lines-move"]);
     expect(VIM_UNITS.find((u) => u.id === "vim-copy")!.teaches).toEqual(["copy-line", "copy-move", "paste-before"]);
+  });
+
+  it("has Vim at work where its commands are known, and moves no unit up to the editor one", () => {
+    const master = vimUnitsOfStage("master").map((u) => u.id);
+    expect(master).toEqual(["vim-files", "vim-windows", "vim-help", "vim-at-work", "vim-habits", "vim-real-text", "vim-real-code", "vim-exam"]);
+    expect(vimUnit("vim-at-work")).toMatchObject({ kind: "cards", teaches: [], added: true });
+    expect(skillsUpTo("vim-at-work")).toEqual(expect.arrayContaining(["settings", "save-quit", "jump-back", "clipboard", "files", "help", "block-insert"]));
+    // People know these numbers: the hub and a guide say them.
+    expect(vimUnit("vim-your-editor")!.number).toBe(43);
+    // 90 units and 838 minutes before it came, and it takes 8.
+    expect([VIM_UNITS.length, VIM_UNITS.reduce((sum, u) => sum + u.minutes, 0)]).toEqual([91, 846]);
+  });
+
+  describe("a unit that came when people had finished the course", () => {
+    const old = VIM_UNITS.filter((u) => u.id !== "vim-at-work").map((u) => u.id);
+    const counted = (...completed: string[]) => unitsFor(new Set(completed)).map((u) => u.id);
+
+    it("is not missing for somebody who is past it", () => {
+      expect(counted(...old)).toEqual(old);
+      expect(counted("vim-exam")).toEqual(old);
+      expect(counted("vim-modes", "vim-help", "vim-habits")).toEqual(old);
+    });
+    it("is a unit like any other for everybody who comes to it", () => {
+      const all = VIM_UNITS.map((u) => u.id);
+      expect(counted()).toEqual(all);
+      expect(counted("vim-modes", "vim-your-editor", "vim-help")).toEqual(all);
+    });
+    it("counts once it is learned, also after the exam", () => {
+      expect(counted(...old, "vim-at-work")).toHaveLength(91);
+    });
   });
 
   it("has lights that a learner can reach", () => {

@@ -45,6 +45,21 @@ describe("the end of a unit", () => {
     return host;
   };
 
+  it("never asks for all of them twice", () => {
+    const words = (right: number, total: number, stars: 1 | 2) => {
+      const host = document.createElement("div");
+      host.innerHTML = renderToStaticMarkup(
+        <UnitEnd unit={vimUnit("vim-record")!} stars={stars} passed right={right} total={total} xp={0} missed={[]} next={null} onShow={nothing} onCheck={nothing} onAgain={nothing} />,
+      );
+      return host.textContent;
+    };
+    // 85% of 6 is 5.1, so two stars would need all 6 as well.
+    expect(words(5, 6, 1)).toContain("All 6 right give you three stars.");
+    expect(words(5, 6, 1)).not.toContain("two stars");
+    expect(words(5, 7, 1)).toContain("6 right give you two stars, all 7 give you three.");
+    expect(words(6, 7, 2)).toContain("All 7 right give you the third star.");
+  });
+
   it("puts one full stop after a right answer", () => {
     expect(end("vim-record", false, [{ kind: "question", question }]).textContent).toContain("Press q once more. It happens to everybody.");
     const bare = { ...question, choices: ["Press q", "Press x"] };

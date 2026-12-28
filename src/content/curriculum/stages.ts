@@ -67,7 +67,7 @@ export const STAGES: readonly Stage[] = [
     id: "symbols",
     number: 8,
     title: "Symbols",
-    summary: "Learn every symbol on the keyboard, from @ to ~.",
+    summary: "Learn the symbols on the keyboard, from @ to ~.",
     core: false,
   },
   {

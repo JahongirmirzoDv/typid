@@ -1,16 +1,18 @@
 // @vitest-environment jsdom
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { themeById } from "@/content/themes";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
-import { RESTART_EVENT } from "./commands";
 import { Palette } from "./Palette";
+import { RESTART_EVENT } from "./restart";
+import { loadPlaces } from "./usePlaces";
 
 const push = vi.fn();
+let pathname = "/stats/";
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ push }),
-  usePathname: () => "/stats/",
+  usePathname: () => pathname,
 }));
 // The real module opens the browser database; the palette only needs to call it.
 const downloadBackup = vi.fn((_now: number) => Promise.resolve());
@@ -47,9 +49,13 @@ function mount(open = true) {
   act(() => root.render(<Palette open={open} onClose={onClose} />));
 }
 
+// The state before the long lists are here has a test file of its own.
+beforeAll(async () => void (await loadPlaces()));
+
 beforeEach(() => {
   useSettings.setState({ ...DEFAULT_SETTINGS });
   push.mockClear();
+  pathname = "/stats/";
   downloadBackup.mockClear();
   onClose = vi.fn<() => void>(() => mount(false));
   host = document.createElement("div");
@@ -81,8 +87,8 @@ describe("Palette", () => {
   });
 
   it("filters as you type, best match first", () => {
-    type("stats");
-    expect(titles()).toEqual(["Stats"]);
+    type("credits");
+    expect(titles()).toEqual(["Credits"]);
     type("sta");
     expect(titles()[0]).toBe("Stats");
     type("zzzz");
@@ -106,6 +112,26 @@ describe("Palette", () => {
     key("Enter");
     expect(push).toHaveBeenCalledWith("/learn/");
     expect(onClose).toHaveBeenCalled();
+  });
+
+  it("finds a single lesson, and the place of a setting on its page", () => {
+    type("caps lock");
+    key("Enter");
+    expect(push).toHaveBeenCalledWith("/learn/editing-caps-lock/");
+    mount();
+    type("sync");
+    key("Enter");
+    expect(push).toHaveBeenCalledWith("/settings/#setting-sync-label");
+  });
+
+  it("goes to a place on the page that is open without loading it again", () => {
+    pathname = "/settings/";
+    mount();
+    type("sync");
+    key("Enter");
+    expect(push).not.toHaveBeenCalled();
+    expect(window.location.hash).toBe("#setting-sync-label");
+    window.history.replaceState(null, "", "/");
   });
 
   it("runs a command on click", () => {
@@ -148,7 +174,7 @@ describe("Palette", () => {
   });
 
   it("flips an on/off setting", () => {
-    type("blind");
+    type("blind mode");
     key("Enter");
     expect(useSettings.getState().blind).toBe(true);
     expect(onClose).toHaveBeenCalled();

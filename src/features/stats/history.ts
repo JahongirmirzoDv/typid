@@ -3,6 +3,7 @@
  * Pure. The CSV format is the one the settings page exports, so a file reads
  * the same wherever it was downloaded.
  */
+import { isFreeWriting } from "@/features/practice/history";
 import { resultsToCsv, type CsvResult } from "@/features/settings/csv";
 import type { ResultRow, RunKind } from "@/store/db";
 import { modeLabel } from "./format";
@@ -32,8 +33,17 @@ const BY_TEXT = new Intl.Collator("en", { numeric: true });
 
 type HistoryRow = Pick<ResultRow, SortKey>;
 
+/**
+ * The accuracy of a result, or `null` for free writing, which has no text to
+ * check it against. Such a run is stored with 100 because the field needs a number.
+ */
+export function accuracyIn(row: Pick<ResultRow, "mode" | "accuracy">): number | null {
+  return isFreeWriting(row.mode) ? null : row.accuracy;
+}
+
 /** What a column sorts by. The mode sorts by the words the table shows for it, not by its stored id. */
 function sortValue(row: HistoryRow, key: SortKey): string | number | null {
+  if (key === "accuracy") return accuracyIn(row);
   return key === "mode" ? modeLabel(row.kind, row.mode) : row[key];
 }
 
@@ -54,7 +64,7 @@ export function ariaSort(sort: Sort, key: SortKey): "ascending" | "descending" |
 }
 
 /**
- * A sorted copy. Rows without a value (no consistency) go last in either
+ * A sorted copy. Rows without a value (no consistency, no accuracy) go last in either
  * direction, and equal rows put the newer one first.
  */
 export function sortResults<T extends HistoryRow>(rows: readonly T[], sort: Sort): T[] {

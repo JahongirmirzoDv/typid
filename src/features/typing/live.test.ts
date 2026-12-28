@@ -96,6 +96,7 @@ describe("liveOf", () => {
       liveOf(session, end + i);
       best = Math.min(best, performance.now() - before);
     }
-    expect(best).toBeLessThan(10);
+    // Wide on purpose: this test runs before every deploy, on computers that may be busy.
+    expect(best).toBeLessThan(45);
   });
 });

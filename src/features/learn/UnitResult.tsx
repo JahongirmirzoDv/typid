@@ -1,7 +1,7 @@
 "use client";
 
 import { ArrowRight, RotateCcw, Star } from "lucide-react";
-import { STAR_ACCURACY, type Unit } from "@/content/curriculum/types";
+import type { Unit } from "@/content/curriculum/types";
 import { FINGER_DAYS, FLUENCY_DAYS, PLACE_DAYS, type KeyKnowledge } from "@/engine/mastery";
 import { Button, ButtonLink, Stat } from "@/ui";
 import { encouragementFor, nextStarHint, type Stars } from "./scoring";
@@ -66,12 +66,11 @@ export interface UnitResultProps {
 }
 
 /**
- * The accuracy as a whole figure. A unit that fell short of the accuracy it
- * needs never shows that figure: 89.8% reads 89%, not the 90% that would have
- * passed. The key check does the same on its own screen.
+ * The accuracy as a whole figure, rounded down as on every page: 97.8% reads
+ * 97%, not the 98% that a third star needs.
  */
-function shownAccuracy(accuracy: number, passed: boolean): number {
-  return !passed && accuracy < STAR_ACCURACY.one ? Math.floor(accuracy) : Math.round(accuracy);
+function shownAccuracy(accuracy: number): number {
+  return Math.floor(accuracy);
 }
 
 function StarRow({ stars }: { stars: Stars }) {
@@ -159,29 +158,13 @@ export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, 
 
       {(accuracy !== null || xp > 0) && (
         <div className="flex flex-wrap items-end justify-center gap-10">
-          {accuracy !== null && <Stat label="accuracy" value={`${shownAccuracy(accuracy, passed)}%`} accent size="lg" />}
+          {accuracy !== null && <Stat label="accuracy" value={`${shownAccuracy(accuracy)}%`} accent size="lg" />}
           {accuracy !== null && wpm !== null && <Stat label="wpm" value={Math.round(wpm)} size="lg" />}
           {xp > 0 && <Stat label="xp earned" value={`+${xp}`} />}
         </div>
       )}
 
-      {unit.newKeys.length > 0 && (
-        <div className="flex flex-col items-center gap-3">
-          <h3 className="text-sm text-sub">{unit.newKeys.length === 1 ? "Your new key" : "Your new keys"}</h3>
-          <ul className="flex flex-wrap justify-center gap-3">
-            {unit.newKeys.map((key) => (
-              <KeyLights key={key} name={key} k={knowledge[key]} />
-            ))}
-          </ul>
-          {!allLit && (
-            <p className="max-w-xl text-sm text-sub">
-              A light turns on when you get a key right on separate days: its place, its finger, then typing it
-              without hints. Come back tomorrow to light more.
-            </p>
-          )}
-        </div>
-      )}
-
+      {/* The way on stands above the keys: the more of them, the further down it would be. */}
       <div className="flex flex-wrap items-center justify-center gap-3">
         {main === "back" && back}
         {next && (
@@ -208,6 +191,23 @@ export function UnitResult({ unit, stars, passed, accuracy, wpm, xp, knowledge, 
         )}
       </div>
       {!next && passed && <p className="text-sub">That was the last unit left. You have finished the whole course.</p>}
+
+      {unit.newKeys.length > 0 && (
+        <div className="flex flex-col items-center gap-3">
+          <h3 className="text-sm text-sub">{unit.newKeys.length === 1 ? "Your new key" : "Your new keys"}</h3>
+          <ul className="flex flex-wrap justify-center gap-3">
+            {unit.newKeys.map((key) => (
+              <KeyLights key={key} name={key} k={knowledge[key]} />
+            ))}
+          </ul>
+          {!allLit && (
+            <p className="max-w-xl text-sm text-sub">
+              A light turns on when you get a key right on separate days: its place, its finger, then typing it
+              without hints. Come back tomorrow to light more.
+            </p>
+          )}
+        </div>
+      )}
     </section>
   );
 }

@@ -6,10 +6,7 @@
  */
 import { readAssignment, type Assignment } from "./assignment";
 
-/** Where the teacher's last assignments are kept (`getValue` and `setValue` in src/store/db.ts). */
-export const TEACHER_KEY = "teacher-assignments";
-/** Where the assignment a pupil opened last is kept. */
-export const PUPIL_KEY = "assignment";
+export { PUPIL_KEY, TEACHER_KEY } from "./keys";
 
 /** How many of a teacher's assignments are kept. */
 export const SAVED_MAX = 8;

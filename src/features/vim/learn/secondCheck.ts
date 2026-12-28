@@ -9,7 +9,7 @@ import type { CheckParts } from "./steps";
 
 /** The stages whose pools have tasks for this check. The exam and the big reviews ask for commands from all over the course. */
 export function stagesOf(check: CheckParts, own: VimStageId): VimStageId[] {
-  const skills = [...check.tasks.map((t) => t.skills[0]), ...(check.questions ?? []).flatMap((q) => q.skills)];
+  const skills = [...check.tasks.map((t) => t.skills[0]), ...(check.questions ?? []).flatMap((q) => (q.about ? [] : q.skills))];
   return [...new Set([own, ...skills.flatMap((id) => unitOfSkill(id)?.stage ?? [])])];
 }
 
@@ -65,10 +65,12 @@ export function nextCheck({ tasks, questions = [] }: CheckParts, { pools, allowe
   ]);
 
   const poolQuestions = rng.shuffle(pools.flatMap((p) => p.questions).filter(known));
+  /** What only the cards of one unit answer is asked there and nowhere else. */
+  const here = (old: VimQuestion, c: VimQuestion) => old.about === c.about;
   const newQuestions = replace<VimQuestion>(questions, poolQuestions, used, [
-    (old, c) => c.skills[0] === old.skills[0],
-    (old, c) => c.skills.some((id) => old.skills.includes(id)),
-    (_, c) => c.skills.some((id) => asked.has(id)),
+    (old, c) => here(old, c) && c.skills[0] === old.skills[0],
+    (old, c) => here(old, c) && c.skills.some((id) => old.skills.includes(id)),
+    (old, c) => here(old, c) && (old.about !== undefined || c.skills.some((id) => asked.has(id))),
   ]);
   return { tasks: rng.shuffle(newTasks), questions: rng.shuffle(newQuestions) };
 }

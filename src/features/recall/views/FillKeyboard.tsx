@@ -6,7 +6,7 @@ import type { KeyTone } from "@/features/learn/visual.types";
 import { ProgressBar } from "@/ui";
 import { fillAnswer, fillClock, fillCurrent, fillDone, fillSeconds, fillSummary, startFill, type Fill } from "../fill";
 import { codeOf, keyLabel, rowsFor } from "../keyset";
-import { BigKey, Prompt } from "../parts";
+import { BigKey, Prompt, TurnPhone } from "../parts";
 import type { ViewProps } from "../useQuestions";
 import { KeyboardVisual } from "../visuals";
 import { Reveal } from "./PlaceLetter";
@@ -111,6 +111,7 @@ export function FillKeyboard(p: ViewProps) {
           <span className="sr-only">{name}</span>
         </Prompt>
         <BigKey name={name} />
+        <TurnPhone />
         <KeyboardVisual
           layout={layout}
           blank

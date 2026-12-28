@@ -87,6 +87,11 @@ export interface LinkEntry extends ModeBase {
   resultMode?: string;
 }
 
+/** A mode where the learner writes, so there is no text to build and nothing to compare. It has a page of its own. */
+export interface WriteEntry extends ModeBase {
+  writes: true;
+}
+
 /** A mode the player can run: everything but its builder. */
 export interface ModeInfo extends ModeBase {
   options: readonly OptionDef[];
@@ -94,7 +99,7 @@ export interface ModeInfo extends ModeBase {
   play: Play;
 }
 
-export type CatalogEntry = LinkEntry | ModeInfo;
+export type CatalogEntry = LinkEntry | WriteEntry | ModeInfo;
 
 /** Everything a builder may use. Builders are pure: time and randomness come from here. */
 export interface PracticeContext {

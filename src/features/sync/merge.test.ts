@@ -293,6 +293,59 @@ describe("mergeTables: texts, bookmarks and small notes", () => {
     }
   });
 
+  describe("the plan of a day's session", () => {
+    const key = "today.2026-12-26";
+    const part = (at: number, skipped = false) => ({ at, skipped });
+    const unit = (id: string) => ({ id, title: id, newKeys: [], minutes: 4 });
+    const plan = (at: number, ...units: string[]) => ({ at, kind: "usual", away: null, units: units.map(unit), weak: false, text: null, drills: null });
+    const record = (over: Record<string, unknown>) => ({ day: "2026-12-26", review: null, unit: null, done: {}, ...over });
+    /** Merged both ways round: both devices must come to the same. */
+    const both = (base: unknown, m: unknown, t: unknown) => {
+      const past = base === null ? null : { kv: [kv(key, base, NOON)] };
+      // A device that changed nothing still has the very row the two had in common.
+      const [mine, theirs] = [kv(key, m, m === base ? NOON : NOON + 5), kv(key, t, NOON + 9)];
+      const one = mergeTables(past, { kv: [mine] }, { kv: [theirs] }).kv as { value: Record<string, unknown> }[];
+      expect(mergeTables(past, { kv: [theirs] }, { kv: [mine] }).kv).toEqual(one);
+      return one[0].value;
+    };
+
+    it("is the one of the device that opened the day first, with its unit", () => {
+      const early = record({ unit: unit("tour"), plan: plan(1, "tour", "home"), done: { new: part(3), "unit:home": part(4) } });
+      const late = record({ unit: unit("home"), plan: plan(2, "home", "fingers"), done: { new: part(5), "unit:fingers": part(6), weak: part(7) } });
+      expect(both(null, early, late)).toEqual({
+        ...early,
+        // "new" on the other device was another unit. What it did besides still counts.
+        done: { new: part(3), "unit:home": part(4), "unit:fingers": part(6), weak: part(7) },
+      });
+      // Nor does it stand for the first unit when that one is still to be done.
+      expect(both(null, { ...early, done: {} }, late).done).toEqual({ "unit:fingers": part(6), weak: part(7) });
+      // Opened in the same moment: any of the two, but the same one on both.
+      expect(["tour", "home"]).toContain((both(null, { ...early, plan: plan(2, "tour", "home") }, late).unit as { id: string }).id);
+    });
+
+    it("outlives a device with last week's version, which drops what it does not know", () => {
+      const start = record({ unit: unit("tour"), plan: plan(1, "tour", "home"), done: { new: part(3), "unit:home": part(4) } });
+      // It read the record, did a part, and wrote back only the fields it has.
+      const old = record({ unit: unit("tour"), done: { new: part(3), weak: part(8) } });
+      const whole = { ...start, done: { ...start.done, weak: part(8) } };
+      // Nothing changed here since the two last met, and still the plan stays.
+      expect(both(start, start, old)).toEqual(whole);
+      expect(both(start, { ...start, done: { ...start.done, text: part(9) } }, old)).toEqual({ ...whole, done: { ...whole.done, text: part(9) } });
+      expect(both(null, start, old)).toEqual(whole);
+      // And it has nothing against a day that only the old version knows.
+      expect(both(old, old, { ...old, done: { ...old.done, text: part(9) } })).toEqual({ ...old, done: { ...old.done, text: part(9) } });
+    });
+
+    it("goes before a unit that last week's version picked on its own", () => {
+      const back = record({ unit: unit("dk"), plan: { ...plan(5, "dk"), kind: "back", away: 10 } });
+      const old = record({ unit: unit("sl"), done: { new: part(2, true) } });
+      expect(both(null, back, old)).toEqual(back);
+      // A day of drills has no unit, and takes none.
+      const fast = record({ plan: { ...plan(5), kind: "fast" }, done: { speed: part(7) } });
+      expect(both(null, fast, record({ done: { weak: part(2) } }))).toEqual({ ...fast, done: { speed: part(7), weak: part(2) } });
+    });
+  });
+
   it("keeps the assignments a teacher made on either device, the newest first", () => {
     const made = (...at: number[]) => at.map((n) => ({ code: `1.c${n}`, at: n }));
     const list = (rows: unknown, at: number) => kv("teacher-assignments", rows, at);

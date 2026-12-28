@@ -3,13 +3,14 @@
  * exercise (per keyboard layout) and the "All keys" choice. Both live in the
  * key-value table of the browser database, so they travel with a backup.
  */
+import { storeOf } from "@/content/layouts";
 import { getValue, setValue, updateValue } from "@/store/db";
 import { EXERCISE_IDS, type ExerciseId } from "./exercises";
 import { isBetter, type BestScore } from "./score";
 
 /** Where the best score of an exercise is stored. */
 export function bestKey(layout: string, id: ExerciseId): string {
-  return `recall.best.${layout}.${id}`;
+  return `recall.best.${storeOf(layout)}.${id}`;
 }
 
 const ALL_KEYS = "recall.allKeys";

@@ -31,7 +31,7 @@ describe("the Vim certificate", () => {
     page.show(<VimCertificate />);
     expect(paper()).toBeNull();
     expect(page.text).toContain("It opens when you pass the Vim exam");
-    expect(page.text).toContain("1 of 90 units");
+    expect(page.text).toContain("1 of 91 units");
     act(() => useProgress.setState({ units: { "vim-exam": { ...passed, checkPassed: false } } }));
     expect(paper()).toBeNull();
     act(() => useProgress.setState({ units: { "vim-exam": passed } }));
@@ -44,7 +44,7 @@ describe("the Vim certificate", () => {
     act(() => useProgress.getState().patch({ certificateName: "Noor" }));
     const says = paper()!.getAttribute("aria-label")!;
     expect(says).toContain("Noor");
-    expect(says).toContain("Typid Vim course: 90 units, 135 commands");
+    expect(says).toContain("Typid Vim course: 91 units, 135 commands");
     expect(says).not.toMatch(/wpm|words per minute|accredited/i);
   });
 });

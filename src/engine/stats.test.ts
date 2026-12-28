@@ -77,6 +77,54 @@ describe("accuracy", () => {
   });
 });
 
+describe("slips", () => {
+  const text = "welcome to the garden. the morning was quiet and warm.";
+  // The w of welcome and the o of morning are missing.
+  const typed = "elcome to the garden. the mrning was quiet and warm.";
+
+  it("counts a letter left out as one mistake, while accuracy goes on place by place", () => {
+    const s = session(text);
+    type(s, typed);
+    const st = computeStats(s.record());
+    expect(st.slips).toBe(2);
+    // "elcome" against "welcome": only the e at the end of "welcome" could match, and it does not
+    // (e/w l/e c/l o/c m/o e/m): 6 wrong. "mrning" against "morning": m right, r/o n/r i/n n/i g/n: 5 wrong.
+    // Both words are sent a letter short, so their Spaces count as wrong too: 6 + 5 + 2 = 13.
+    expect(st.keystrokes).toEqual({ correct: typed.length - 13, incorrect: 13 });
+    // 39 of 52 presses.
+    expect(st.accuracy).toBe(75);
+    // Counted by slips, all 52 presses are right and two letters are missing.
+    expect(st.rightPresses).toBe(52);
+  });
+
+  it("puts each slip in the second it was made, so the seconds add up to the count", () => {
+    const s = session(text);
+    // Ten keys a second. The slip in "welcome" shows at the first key, @0. "mrning" starts at
+    // key 26, so its r is key 27: second 2.
+    type(s, typed);
+    const st = computeStats(s.record());
+    expect(st.perSecond.map((p) => p.errors)).toEqual([1, 0, 1, 0, 0]);
+  });
+
+  it("counts a run of refused keys as the one slip it was", () => {
+    const s = session("the cat sat", { onError: "stopLetter" });
+    type(s, "te cathe cat sat");
+    const st = computeStats(s.record());
+    expect(st.slips).toBe(1);
+    expect(st.rightPresses).toBe(11);
+    expect(st.keystrokes).toEqual({ correct: 11, incorrect: 5 });
+  });
+
+  it("is not worked out for a run without a clock, which the live numbers ask for many times", () => {
+    const s = session("abcd");
+    type(s, "axcd");
+    const st = computeStats({ ...s.record(), startedAt: null });
+    expect(st.accuracy).toBe(75);
+    expect(st).not.toHaveProperty("slips");
+    expect(st).not.toHaveProperty("rightPresses");
+  });
+});
+
 describe("character counts", () => {
   it("counts extra and missed characters separately", () => {
     const s = session("ab abcd ab ab", { end: { kind: "time", seconds: 10 } });

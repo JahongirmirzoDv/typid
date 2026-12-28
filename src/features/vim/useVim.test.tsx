@@ -146,6 +146,18 @@ describe("useVimProgress", () => {
     expect(progress.at(-1)!.completed.size).toBe(VIM_UNITS.length);
   });
 
+  it("tells nobody who had finished the course that a unit is missing", async () => {
+    const old = VIM_UNITS.filter((u) => u.id !== "vim-at-work").map((u) => u.id);
+    useProgress.setState({ units: units(...old) });
+    await show();
+    // 90 of 90, as before the unit came.
+    expect(progress.at(-1)).toMatchObject({ total: 90, examPassed: true });
+    expect(progress.at(-1)!.completed.size).toBe(90);
+    expect(progress.at(-1)!.aside.map((u) => u.id)).toEqual(["vim-at-work"]);
+    act(() => useProgress.setState({ units: units(...old, "vim-at-work") }));
+    expect(progress.at(-1)).toMatchObject({ total: 91, aside: [] });
+  });
+
   it("shows a newcomer until saved progress has loaded", async () => {
     useProgress.setState({ hydrated: false, units: units("vim-modes") });
     await show();

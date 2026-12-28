@@ -81,3 +81,28 @@ describe("CourseMap: the card at the top", () => {
     expect(hrefs()).toEqual(["/today/", "/practice/"]);
   });
 });
+
+describe("CourseMap: on a phone with no keyboard", () => {
+  const NEEDS = "The lessons need a real keyboard. Open them on a computer.";
+  const phone = (query: string) => ({ matches: query.includes("coarse"), addEventListener() {}, removeEventListener() {} });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+
+  it("says once, above everything else, what the lessons need", () => {
+    vi.stubGlobal("matchMedia", phone);
+    show({});
+    const text = host.textContent ?? "";
+    expect(text.split(NEEDS)).toHaveLength(2);
+    expect(text.indexOf(NEEDS)).toBeLessThan(text.indexOf("Start here"));
+    // Reading and tapping work without a keyboard, so the way in stays.
+    expect(hrefs()).toEqual([`/learn/${UNIT_LIST[0].id}/`]);
+  });
+
+  it("says nothing of it on a computer", () => {
+    show({});
+    expect(host.textContent).not.toContain(NEEDS);
+  });
+});

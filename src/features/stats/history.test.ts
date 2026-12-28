@@ -39,6 +39,16 @@ describe("sortResults", () => {
     expect(ids(sortResults(rows, { key: "wpm", dir: "asc" }))).toEqual(["c", "a", "b"]);
   });
 
+  it("puts free writing last by accuracy, which it does not have", () => {
+    const mixed = [
+      row("zen", { mode: "zen", accuracy: 100 }),
+      row("low", { accuracy: 90 }),
+      row("high", { accuracy: 99 }),
+    ];
+    expect(ids(sortResults(mixed, { key: "accuracy", dir: "desc" }))).toEqual(["high", "low", "zen"]);
+    expect(ids(sortResults(mixed, { key: "accuracy", dir: "asc" }))).toEqual(["low", "high", "zen"]);
+  });
+
   it("sorts text from A to Z", () => {
     expect(ids(sortResults(rows, { key: "mode", dir: "asc" }))).toEqual(["b", "c", "a"]);
     expect(ids(sortResults(rows, { key: "kind", dir: "asc" }))).toEqual(["b", "c", "a"]);

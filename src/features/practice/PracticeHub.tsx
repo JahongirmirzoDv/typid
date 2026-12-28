@@ -17,6 +17,7 @@ import {
   EyeOff,
   FileText,
   Flag,
+  Footprints,
   Gauge,
   GraduationCap,
   Hand,
@@ -26,6 +27,7 @@ import {
   Lightbulb,
   Link2,
   ListX,
+  PenLine,
   Pilcrow,
   Quote,
   Rows3,
@@ -49,8 +51,8 @@ import { db } from "@/store/db";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { PageHeader, Switch } from "@/ui";
-import { GROUPS, entriesOfGroup, isLink, resultModeOf } from "./catalog";
-import { STARTER_ENTRIES, bestByMode, showsEverything } from "./hub";
+import { GROUPS, entriesOfGroup, hrefOf, isWriting, resultModeOf } from "./catalog";
+import { bestByMode, showsEverything, starterCards } from "./hub";
 import type { CatalogEntry } from "./types";
 
 const ICON: Readonly<Record<string, LucideIcon>> = {
@@ -81,26 +83,47 @@ const ICON: Readonly<Record<string, LucideIcon>> = {
   quotes: Quote,
   books: BookOpen,
   "own-text": FileText,
+  "your-words": PenLine,
   code: Code,
   dictation: Ear,
   "read-ahead": Eye,
   memory: Lightbulb,
   daily: CalendarDays,
-  // The four things a beginner sees.
+  // The other things a beginner sees.
+  lesson: Footprints,
   recall: Brain,
   test: Keyboard,
 };
 
-const CARD = "group flex h-full flex-col gap-3 rounded-theme bg-surface p-5 hover:bg-surface-2";
+const CARD = "group flex h-full flex-col gap-3 rounded-theme bg-surface p-5";
 
-function Card({ id, title, about, href, foot }: { id: string; title: string; about: string; href: string; foot?: React.ReactNode }) {
+function Card({
+  id,
+  title,
+  about,
+  href,
+  foot,
+}: {
+  id: string;
+  title: string;
+  about: string;
+  /** Null when there is nothing behind the card yet; `about` then says when there is. */
+  href: string | null;
+  foot?: React.ReactNode;
+}) {
   const Icon = ICON[id] ?? Flag;
-  return (
-    <Link href={href} className={CARD}>
-      <Icon aria-hidden size={22} className="text-main" />
-      <span className="text-lg font-medium text-text">{title}</span>
+  const inside = (
+    <>
+      <Icon aria-hidden size={22} className={href === null ? "text-sub" : "text-main"} />
+      <span className={`text-lg font-medium ${href === null ? "text-sub" : "text-text"}`}>{title}</span>
       <span className="flex-1 text-sm text-sub">{about}</span>
       {foot}
+    </>
+  );
+  if (href === null) return <div className={CARD}>{inside}</div>;
+  return (
+    <Link href={href} className={`${CARD} hover:bg-surface-2`}>
+      {inside}
     </Link>
   );
 }
@@ -111,7 +134,7 @@ function ModeCard({ entry, best }: { entry: CatalogEntry; best: number | undefin
       id={entry.id}
       title={entry.title}
       about={entry.about}
-      href={isLink(entry) ? entry.href : `/practice/${entry.id}/`}
+      href={hrefOf(entry)}
       foot={
         <span className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 text-xs text-sub">
           <span>{entry.trains}</span>
@@ -197,8 +220,8 @@ export function PracticeHub() {
         title="Practice"
         lead={
           everything
-            ? "Pick what you want to work on. Every mode is a short run, and each one saves your best."
-            : "A few good ways to practise the keys you know so far."
+            ? "Pick what you want to work on. Every mode is a short run."
+            : "A few good ways to practise while you learn the keys."
         }
       >
         {everything && canChoose && showEverything("w-full max-w-xs")}
@@ -207,7 +230,7 @@ export function PracticeHub() {
       {!everything && (
         <>
           <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-            {STARTER_ENTRIES.map((entry) => (
+            {starterCards({ knownKeys: course.knownKeys, next: course.nextUnit }).map((entry) => (
               <li key={entry.id}>
                 <Card id={entry.id} title={entry.title} about={entry.about} href={entry.href} />
               </li>
@@ -232,14 +255,14 @@ export function PracticeHub() {
               <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 {entries.map((entry) => (
                   <li key={entry.id}>
-                    <ModeCard entry={entry} best={bests[resultModeOf(entry)]} />
+                    {/* Writing has no best: two words typed fast would beat every real answer. */}
+                    <ModeCard entry={entry} best={isWriting(entry) ? undefined : bests[resultModeOf(entry)]} />
                   </li>
                 ))}
               </ul>
             </section>
           );
         })}
-
     </div>
   );
 }

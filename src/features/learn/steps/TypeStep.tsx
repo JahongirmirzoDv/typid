@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { HintMode, TypeStep as TypeStepDef } from "@/content/curriculum/types";
 import { TypingSession } from "@/engine/session";
 import type { OnError, Token } from "@/engine/types";
@@ -8,20 +8,23 @@ import { TypingArea, useRun, type FinishedRun, type Keystroke, type Live } from 
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { Stat } from "@/ui";
 import { isHinted, resolveHint } from "../knowledge";
-import { accuracyOf, lastAttempt, typedScore } from "../scoring";
+import css from "../lesson.module.css";
+import { accuracyOf, accuracySoFar, lastAttempt, typedScore } from "../scoring";
 import {
   HandsPicture,
   KeyPicture,
   Notice,
+  Scene,
   codesOf,
   createStore,
   fingersFor,
   isCapital,
   shiftReminder,
-  shiftSideOfTarget,
+  shiftSideOfPress,
   shiftSlipWords,
   storedAs,
   targetOf,
+  useLowWindow,
   useStore,
   type PressFlash,
   type ShiftSlips,
@@ -63,31 +66,54 @@ function LiveLine({
   return (
     <div className="flex h-6 items-center justify-between font-mono text-sm tabular-nums text-sub" aria-hidden>
       <span>{left !== null ? clock(left) : ""}</span>
-      <span>{showAccuracy && live && live.elapsedMs > 0 ? `${Math.round(live.accuracy)}%` : ""}</span>
+      <span>{showAccuracy && live && live.elapsedMs > 0 ? `${Math.floor(live.accuracy)}%` : ""}</span>
     </div>
   );
 }
 
-/** The keyboard and hands under the text, drawn as far as the hint mode allows. */
-function HintPictures({ ctx, store, mode }: { ctx: StepContext; store: Store<HintState>; mode: ShownHint }) {
+/**
+ * The keyboard and hands under the text, drawn as far as the hint mode allows.
+ * `rows` is how many rows of text stand above them, and `note` what is said
+ * about the last key: it stands with the pictures.
+ */
+function HintPictures({
+  ctx,
+  store,
+  mode,
+  rows,
+  note,
+}: {
+  ctx: StepContext;
+  store: Store<HintState>;
+  mode: ShownHint;
+  rows: number;
+  note: ReactNode;
+}) {
   const showHands = useSettings((s) => s.showHands);
   const { next, pressed, rescued } = useStore(store);
   const shown: ShownHint = rescued ? "full" : mode;
-  if (shown === "hidden") return null;
+  if (shown === "hidden") return note;
 
   const board = ctx.unit.stage === "numpad" ? "numpad" : "main";
-  if (shown === "blank") return <KeyPicture ctx={ctx} board={board} blank label="Keyboard with no letters" />;
-
   const found = next === null ? null : targetOf(ctx, next);
   // Space and Enter are not on the number pad picture, so nothing is lit for them there.
   const target = found && found.board === board ? found : null;
+  const size: CSSProperties & Record<"--rows", number> = { "--rows": rows };
   return (
-    <div className="flex flex-col items-center gap-6">
-      {shown === "full" && (
-        <KeyPicture ctx={ctx} board={board} next={codesOf(target)} pressed={pressed} shifted={target?.shiftCode != null} />
-      )}
-      {(shown === "finger" || showHands) && <HandsPicture active={fingersFor(found)} />}
-    </div>
+    <Scene
+      className={`${css.typing} ${note ? css.noted : ""}`}
+      style={size}
+      keys={
+        shown === "blank" ? (
+          <KeyPicture ctx={ctx} board={board} blank label="Keyboard with no letters" />
+        ) : shown === "full" ? (
+          <KeyPicture ctx={ctx} board={board} next={codesOf(target)} pressed={pressed} shifted={target?.shiftCode != null} />
+        ) : null
+      }
+      hands={(shown === "finger" || (shown === "full" && showHands)) && <HandsPicture active={fingersFor(found)} />}
+    >
+      {note}
+    </Scene>
   );
 }
 
@@ -173,7 +199,7 @@ export function TypingRun({
     const target = targetOf(ctx, k.expected);
     if (shiftCheck) {
       // Asked of the key as this unit types it: on the number pad + and * need no Shift.
-      const wanted = shiftSideOfTarget(target);
+      const wanted = shiftSideOfPress(ctx, target, k.meta.code);
       if (wanted !== null) {
         // No Shift at all (Caps Lock made the capital) is as wrong as the Shift of the same hand.
         const wrong = k.meta.shift !== wanted;
@@ -189,24 +215,32 @@ export function TypingRun({
   };
 
   const reminder = shiftNote || (padNote ? "Use the number pad for this one, not the number row." : "");
+  // Three rows of text and a keyboard do not fit in a low window. Two rows show the line being typed all the same.
+  const low = useLowWindow();
+  const rows = low && (mode !== "hidden" || rescue) ? Math.min(lines, 2) : lines;
 
   return (
-    <div className="mx-auto flex w-full max-w-4xl flex-col gap-6">
-      <div>
+    <div className={css.typed}>
+      <div className="mx-auto w-full max-w-4xl">
         <LiveLine store={live} showAccuracy={showAccuracy} seconds={seconds} />
         <TypingArea
           session={session}
-          lines={lines}
+          lines={rows}
           label={label}
           onKeystroke={onKeystroke}
           // Backspace took a character away: the pictures go back to the key the text wants now.
           onErase={(next) => hint.set({ ...hint.get(), next })}
-          onLive={live.set}
+          onLive={(now) => live.set({ ...now, accuracy: accuracySoFar(session, slips.current.wrongShift) })}
           onFinish={(run) => onFinish(run, { ...slips.current })}
         />
       </div>
-      {(shiftCheck || onPad) && <Notice tone="main">{reminder}</Notice>}
-      <HintPictures ctx={ctx} store={hint} mode={mode} />
+      <HintPictures
+        ctx={ctx}
+        store={hint}
+        mode={mode}
+        rows={rows}
+        note={(shiftCheck || onPad) && <Notice tone="main">{reminder}</Notice>}
+      />
     </div>
   );
 }
@@ -220,12 +254,12 @@ function verdict(accuracy: number): string {
 }
 
 /**
- * The accuracy of a piece of typing as its score counts it: a character made
- * with the wrong Shift key printed right, but is a slip all the same.
+ * The accuracy of a piece of typing as its score counts it: each slip once, and
+ * a character made with the wrong Shift key printed right, but is a slip all
+ * the same.
  */
 export function slipAccuracy(run: FinishedRun, wrongShift: number): number {
-  if (wrongShift <= 0) return run.stats.accuracy;
-  const score = typedScore(run.stats.keystrokes, wrongShift);
+  const score = typedScore(run.stats, wrongShift);
   return accuracyOf(score.correct, score.total) ?? run.stats.accuracy;
 }
 
@@ -250,7 +284,7 @@ export function RunSummary({
   return (
     <div className="flex flex-col items-center gap-6 text-center" role="status">
       <div className="flex flex-wrap items-end justify-center gap-10">
-        <Stat label="accuracy" value={`${Math.round(accuracy)}%`} accent size="lg" />
+        <Stat label="accuracy" value={`${Math.floor(accuracy)}%`} accent size="lg" />
         {speed && <Stat label="wpm" value={Math.round(run.stats.wpm)} size="lg" />}
       </div>
       <p className="max-w-xl text-lg text-text">{verdict(accuracy)}</p>
@@ -318,7 +352,7 @@ export function TypeStep({ step, ctx, onDone }: StepProps<TypeStepDef>) {
       label={`${step.title}. Type the text shown.`}
       onFinish={(run, slips) => {
         setDone({ run, slips });
-        const score = typedScore(run.stats.keystrokes, slips.wrongShift);
+        const score = typedScore(run.stats, slips.wrongShift);
         onDone({
           result: {
             id: step.id,

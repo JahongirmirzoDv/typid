@@ -1,17 +1,20 @@
 "use client";
 
-import { Lightbulb } from "lucide-react";
+import { ArrowRight, Lightbulb } from "lucide-react";
+import Link from "next/link";
 import type { Block } from "@/content/curriculum/types";
 import { ROW_ORDER } from "@/content/keys";
 import { getLayout } from "@/content/layouts";
-import type { VimStep } from "@/content/vim/types";
+import type { VimBlock, VimStep } from "@/content/vim/types";
 import { devicePlatform } from "@/features/editor-sim/dom";
 import { resolveIsMac } from "@/features/editor-sim/keys";
 import { inFunctionRow } from "@/features/learn/steps/shared";
 import { Hands, KeyboardVisual } from "@/features/learn/visuals";
 import { useHydrated } from "@/lib/useHydrated";
 import { useSettings } from "@/store/settings";
+import { Elsewhere } from "../Elsewhere";
 import { Ticked } from "../Ticked";
+import { CopyLines } from "./CopyLines";
 
 /** The learner's own keyboard, for a picture of it. */
 export function useKeyboard() {
@@ -49,7 +52,7 @@ function KeyboardBlock({ block }: { block: Extract<Block, { type: "keyboard" }> 
   );
 }
 
-function BlockView({ block }: { block: Block }) {
+function BlockView({ block }: { block: VimBlock }) {
   switch (block.type) {
     case "p":
       return (
@@ -96,6 +99,19 @@ function BlockView({ block }: { block: Block }) {
           ))}
         </div>
       );
+    case "copy":
+      return <CopyLines label={block.label} lines={block.lines} />;
+    case "link":
+      return (
+        <p>
+          <Link href={block.href} prefetch={false} className="font-medium text-main underline-offset-4 hover:underline">
+            {block.text}
+            <ArrowRight aria-hidden className="ml-1.5 inline size-4" />
+          </Link>
+        </p>
+      );
+    case "elsewhere":
+      return <Elsewhere skill={block.skill} />;
   }
 }
 

@@ -52,7 +52,8 @@ step 7. `vim-modes` begins with a guided task before the read card: type hello i
 `review`: read (short), then prompted and unaided tasks that mix what was learned, questions, check. `vim-real-text` and `vim-real-code`
 have `job` steps. `checkpoint`: one read card (what is asked), then a check of 8 to 10 tasks and 2 to 4 questions over the stage; from stage
 `search` on, the read card ends with one thing to do at work this week. `cards`: read, watch (when the box can), ask, a small job for the
-learner's own editor as a read card; its check has questions only. `exam`: one read card and a check of 12 tasks.
+learner's own editor as a read card; its check has questions only. Questions that only the cards of one unit can answer carry its id
+(`about: "vim-at-work"`): the second check of that unit asks them, and practice, the second check of a stage and all others never do. `exam`: one read card and a check of 12 tasks.
 
 **A task is good when**
 - it reads like something a person would want: a name spelled wrong, a price that changed, a debug line to remove. Plain text in the
@@ -77,6 +78,11 @@ learner's own editor as a read card; its check has questions only. `exam`: one r
 **Never asked for in a task:** Ctrl-W, Ctrl-N, Ctrl-T (browsers keep them), and commands marked `cards`. In `vim-while-typing` the box takes
 Ctrl-Backspace (Option-Backspace on a Mac) as Ctrl-w.
 
+**A unit that comes later** (`added: true` in `units.ts`; so far `vim-at-work`) must not make a finished course look unfinished. `unitsFor(completed)` leaves it out for
+somebody who has finished a unit that stands behind it, until they learn it: it is not in "n of n units", "Continue" does not open it, and the hub names it in one line, "To read when you
+like". Its commands are ones the course teaches already, so the exam, the lights and the certificate stay as they are. A step id is the place in the unit, and what is stored goes by it: steps of a
+published unit keep their number and order, and only their texts change.
+
 ## Which Vim
 
 Vim 9.1 with its own `defaults.vim`, plus autoindent, expandtab, shiftwidth=2, softtabstop=2, nojoinspaces, hlsearch. The box alone also has
@@ -88,15 +94,21 @@ What `vim-your-editor` gives to copy into `~/.vimrc` (a file of one's own switch
     source $VIMRUNTIME/defaults.vim
     set autoindent expandtab shiftwidth=2 softtabstop=2 nojoinspaces hlsearch number
 
-For Neovim only the third line. The course says where Neovim, VS Code and JetBrains differ (`Y`, the dot after a selection, the cursor column
-after `dd`), and in `vim-screen` that H and L stop five lines from the edge in one's own Vim.
+For Neovim only the third line. The three stand as a block of `type: "copy"` with a button, and what explains them stands outside it. To prove them again: `vim ~/.vimrc` with
+`HOME` set to an empty folder, `i`, paste, Esc, `:wq`; then `vim` starts without a message, and `:set ai? et? sw? sts? js? hls? nu?` says what the card promises.
+
+The course says where Neovim, VS Code and JetBrains differ (`Y`, the dot after a selection, the cursor column after `dd`), and in `vim-screen` that H and L stop five lines from the edge in one's own Vim.
+**A command that is missing or does something else in VS Code or JetBrains stands in `elsewhere.ts`**, once for all places: the lesson (a block `elsewhere`), `/vim/commands/`
+and the printed sheet. The learner reads "as of" with the month; the comment on top has the day, the versions and the files that were read. To check again, read those files at the newest version
+(VSCodeVim: `src/vimscript/exCommandParser.ts`, `src/cmd_line/commands/`, `src/configuration/configuration.ts`; IdeaVim: `engine_ex_commands.json`, `ReadMe.md`; Neovim: `runtime/doc/vim_diff.txt`), then change
+the notes, the comment and `ELSEWHERE_AS_OF` together. Two cards say something with a date in their own words: "What is different there" (`vim-your-editor`) and "Keys that editors add" (`vim-at-work`).
 
 **Real Vim is the judge.** `node scripts/vim-judge.mjs 'one ▮two' 'dw'` runs `/usr/bin/vim` and answers. The engine is right when it agrees, and only
 then. `src/engine/vim/golden/*.json` keeps Vim's answers (made by `scripts/build-vim-golden.mjs`), so tests need no Vim. `scripts/vim-fuzz.mjs` compares the two on
 random texts and keys. `scripts/vim-content.mjs [stage…]` runs every model answer, demonstration and question of the course through Vim.
 
 **A key the box does not know is refused aloud** (`unknown: true`), never done halfway: "This practice box does not know that command yet", or the
-title of the unit that explains it (`refused` in `skills.ts`; `q:`, `q/` and Ctrl-z belong to `vim-rescue`). Besides the commands with a `match` it knows
+title of the unit that explains it (`refused` in `skills.ts`; in `box/words.ts` `q:`, `q/` and Ctrl-z belong to `vim-rescue`, and `gc`, `gcc`, `gd` and `gD` to `vim-at-work`). Besides the commands with a `match` it knows
 `<Space> <BS> <CR> + - _ | g_ gE ( ) g* g# gN gJ gI gp gP ]p X S Y U & g& [( ]) [{ ]} Ctrl-e Ctrl-y Ctrl-g gj gk`, the arrows, Home, End and Del in every
 mode; in Insert mode Ctrl-h, Ctrl-t, Ctrl-d, Ctrl-o, Ctrl-c; on the `:` line `:& :j :> :< :y :pu :u :red :co :x :up :marks :set` (ic, noic, scs,
 noscs, hls, nohls, sw) `:qa :qa!`.
@@ -178,7 +190,9 @@ When a new day begins while a page is open, the reviews and the edit of that day
 `/vim/` the hub: Continue, today's reviews, the habit to drop, the map of stages, how long the course is and from where on it can be used at work. `/vim/[unit]/`
 a unit; its first step names what its tasks use from earlier units and the learner has not met, with links. `/vim/practice/` and `/vim/practice/[mode]/`.
 `/vim/commands/` every command with its lights, fingers and a box to try it in; it prints as a cheat sheet. `/vim/certificate/` prints the Vim certificate once the exam is
-passed (`progress.units["vim-exam"].checkPassed`); it says nothing about typing speed. The typing course, its counts, badges, certificates and "Continue" never count Vim units;
+passed (`progress.units["vim-exam"].checkPassed`); it says nothing about typing speed. `/vim/exit/` is for somebody who is stuck in Vim right now and never chose it: the keys that leave stand on the first
+screen, at 375 x 667 too, then git, the messages of Vim, another editor for git, and three tasks to try it (`exit.ts`). It writes nothing down: whoever is there is no learner. Every line on it was tried in
+Vim 9.1 and git 2.54, in a folder and a `HOME` made for that. The typing course, its counts, badges, certificates and "Continue" never count Vim units;
 time, XP, days and the streak do.
 
 **Continue** opens the first unit in course order that is not finished, without the stages whose check is passed or that the placement ("I know some Vim", on the hub) found
@@ -260,12 +274,14 @@ never saved twice, and a Web Lock for as long as its page is open, so that no ot
       lessons/<stage>.ts         export const lessons: VimLessons
       pool/<stage>.ts            export const pool: VimPool        pool/index.ts  loadPool(stage), one chunk for each stage
       jobs.ts                    export const jobs: readonly VimJob[]
+      exit.ts                    EXIT_TASKS, for /vim/exit/
+      elsewhere.ts               ELSEWHERE · elsewhereOf(skill): what is different in VS Code and JetBrains, and when that was checked
       index.ts                   vimUnitSteps(id): VimUnit — imported by app/vim/[unit]/page.tsx only
       match.ts                   skillsUsed(events)
     src/features/vim/
       types.ts                   what the box takes and gives
-      box/ learn/ practice/ hub/ commands/ certificate/
+      box/ learn/ practice/ hub/ commands/ certificate/ exit/
       store.ts                   reading and writing the notes above
 
-Files in `lessons/`, `pool/` and `jobs.ts` import types only (`import type`), because plain Node reads them too. `shortestEdit` runs in scripts and, when the learner asks, in the Free box;
+Files in `lessons/`, `pool/`, `jobs.ts` and `exit.ts` import types only (`import type`), because plain Node reads them too. `shortestEdit` runs in scripts and, when the learner asks, in the Free box;
 everywhere else the short way is the task's `best`.

@@ -207,9 +207,9 @@ export const ROWS: readonly SettingRow[] = [
     "layout",
     "keyboard",
     "Layout",
-    "The layout you want to learn and type in.",
+    "The layout you want to learn and type in. On an Apple UK keyboard, choose QWERTY.",
     LAYOUT_IDS.map((id) => ({ value: id, label: LAYOUTS[id].name })),
-    { command: "Keyboard layout" },
+    { keywords: "british english united kingdom gb", command: "Keyboard layout" },
   ),
   toggle(
     "emulateLayout",
@@ -286,6 +286,15 @@ export function rowById(id: string): SettingRow {
   const row = BY_ID.get(id);
   if (!row) throw new Error(`Unknown settings row "${id}"`);
   return row;
+}
+
+/**
+ * Whether a row says something about a learner with these settings. The UK
+ * layout is typed by the computer itself and belongs to a keyboard of one
+ * shape, so there are no letters to swap for it and no shape to choose.
+ */
+export function rowApplies(id: string, { layout }: Pick<Settings, "layout">): boolean {
+  return layout !== "qwerty-uk" || (id !== "emulateLayout" && id !== "shape");
 }
 
 /** The rows of a section, in page order. */

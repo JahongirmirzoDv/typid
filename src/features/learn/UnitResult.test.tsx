@@ -163,13 +163,22 @@ describe("UnitResult: the accuracy shown", () => {
     expect(percentages()).toEqual(["89%"]);
   });
 
-  it("rounds to the nearest figure for a unit that was learned", () => {
-    show({ passed: true, stars: 2, accuracy: 97.6 });
+  it("never shows the figure of a star that was not reached", () => {
+    // 181 of 185 keys are 97.84%: two stars, and "Three stars need 98% accuracy." stands above the number.
+    show({ passed: true, stars: 2, accuracy: 97.84 });
+    expect(percentages()).toEqual(["97%"]);
+    show({ passed: true, stars: 3, accuracy: 98 });
     expect(percentages()).toEqual(["98%"]);
   });
 
-  it("rounds as usual when a unit is not learned for another reason", () => {
+  it("rounds down as well when a unit is not learned for another reason", () => {
     show({ passed: false, stars: 0, accuracy: 93.6 });
-    expect(percentages()).toEqual(["94%"]);
+    expect(percentages()).toEqual(["93%"]);
+  });
+
+  it("puts the way on above the new keys, where a small window still shows it", () => {
+    show({ passed: true, stars: 2, accuracy: 97 });
+    const order = [...host.querySelectorAll("a, button, h3")].map((el) => el.textContent ?? "");
+    expect(order.findIndex((s) => s.includes("Practise again"))).toBeLessThan(order.findIndex((s) => s.includes("Your new key")));
   });
 });

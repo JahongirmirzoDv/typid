@@ -39,6 +39,23 @@ describe("nextUnitFor", () => {
   });
 });
 
+describe("a unit that came later", () => {
+  const old = VIM_UNITS.filter((u) => !u.added).map((u) => u.id);
+
+  it("does not call back somebody who is past it", () => {
+    expect(nextUnitFor(new Set(old), NONE)).toBeNull();
+    expect(nextUnitFor(new Set(old.filter((id) => id !== "vim-exam")), NONE)?.id).toBe("vim-exam");
+    expect(unitAfter("vim-exam", new Set(old), NONE)).toBeNull();
+    expect(unitAfter("vim-habits", new Set(["vim-habits"]), NONE)?.id).toBe("vim-real-text");
+  });
+
+  it("comes in its turn for everybody else", () => {
+    const upToHelp = VIM_UNITS.slice(0, VIM_UNITS.findIndex((u) => u.id === "vim-help") + 1).map((u) => u.id);
+    expect(nextUnitFor(new Set(upToHelp), NONE)?.id).toBe("vim-at-work");
+    expect(unitAfter("vim-help", new Set(upToHelp), NONE)?.id).toBe("vim-at-work");
+  });
+});
+
 describe("unitAfter: where a finished unit leads", () => {
   const after = (id: string, completed: Iterable<string>, known = NONE) => unitAfter(id, new Set(completed), known)?.id ?? null;
 

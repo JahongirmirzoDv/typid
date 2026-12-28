@@ -4,6 +4,7 @@
  * in a unit. Pure functions only, so every rule here is tested without a browser.
  */
 import { STAR_ACCURACY, type StageId, type Step } from "@/content/curriculum/types";
+import { readLog } from "@/engine/align";
 import { DEFAULT_OPTIONS, type LogEvent, type SessionRecord, type Stats } from "@/engine/types";
 
 export type Stars = 0 | 1 | 2 | 3;
@@ -98,22 +99,40 @@ export interface StepResult {
 }
 
 /**
- * The keystrokes of a typed step as its score counts them. A capital made with
- * the wrong Shift key printed the right character, but which hand holds Shift
- * is what is being taught, so each one counts as a slip.
+ * The keystrokes of a typed step as its score counts them: the right ones, and
+ * one more for every slip (see `Stats.slips`), so that keys refused because one
+ * letter was left out do not each count against the learner. A capital made
+ * with the wrong Shift key printed the right character, but which hand holds
+ * Shift is what is being taught, so each one counts as a slip.
+ *
+ * A run saved by an older version of the site has no count of slips. It goes by
+ * its key presses, as it did when it was typed.
  */
 export function typedScore(
-  keystrokes: { correct: number; incorrect: number },
+  { keystrokes, slips, rightPresses }: Pick<Stats, "keystrokes" | "slips" | "rightPresses">,
   wrongShift = 0,
 ): { correct: number; total: number } {
-  const slips = Math.min(keystrokes.correct, Math.max(0, wrongShift));
-  return { correct: keystrokes.correct - slips, total: keystrokes.correct + keystrokes.incorrect };
+  const [right, wrong] =
+    slips === undefined || rightPresses === undefined ? [keystrokes.correct, keystrokes.incorrect] : [rightPresses, slips];
+  const wrongHand = Math.min(right, Math.max(0, wrongShift));
+  return { correct: right - wrongHand, total: right + wrong };
 }
 
 /** Right answers as a percentage with two decimals; null when nothing was measured. */
 export function accuracyOf(correct: number, total: number): number | null {
   if (total <= 0) return null;
   return Math.round((correct / total) * 10000 + Number.EPSILON) / 100;
+}
+
+/**
+ * The accuracy of typing that is still going on, counted as its score will be,
+ * so that the number beside the text and the one at the end agree. It reads the
+ * whole log: ask a few times a second, not at every key.
+ */
+export function accuracySoFar(session: Pick<SessionRecord, "log" | "words">, wrongShift = 0): number {
+  const { right, slips } = readLog(session.log, session.words);
+  const score = typedScore({ keystrokes: { correct: right, incorrect: slips.length } }, wrongShift);
+  return accuracyOf(score.correct, score.total) ?? 100;
 }
 
 export interface UnitSummary {

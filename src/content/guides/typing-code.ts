@@ -67,7 +67,7 @@ export const typingCode: Guide = {
       heading: "Lines and indentation",
       blocks: [
         p(
-          "Code is laid out in lines, and the spaces at the start of a line matter. In Typid's code practice you press Enter at the end of each line and the indentation is added for you, as it is in most code editors. Everything else, every bracket included, you type yourself.",
+          "Code is laid out in lines, and the spaces at the start of a line matter. In Typid's [code practice](/practice/code/) you press Enter at the end of each line and the indentation is added for you, as it is in most code editors. Everything else, every bracket included, you type yourself.",
         ),
         p(
           "Editing keys are half of writing code. Moving by a word, selecting text, copying, pasting and undoing all save more time than raw typing speed. The Editing keys stage teaches them in a small practice editor.",
@@ -79,7 +79,7 @@ export const typingCode: Guide = {
       blocks: [
         list(
           "Finish the letters, capitals and symbols first. Code practice is frustrating if you are still hunting for keys.",
-          "Pick the language you use. Typid has snippets in JavaScript, TypeScript, Python, HTML, CSS, SQL, Go, Rust, C and Bash.",
+          "Pick the language you use. [Code practice](/practice/code/) has snippets in JavaScript, TypeScript, Python, HTML, CSS, SQL, Go, Rust, C and Bash.",
           "Go for no mistakes at all. In code, nearly right is wrong.",
           "Do not compare your code speed with your speed on plain words. It will be lower, and that is normal.",
         ),

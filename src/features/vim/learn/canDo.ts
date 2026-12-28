@@ -76,6 +76,7 @@ const AFTER: Readonly<Record<string, string>> = {
   "vim-files": "You can open several files, go from one to the other, and save them all.",
   "vim-windows": "You can put two files side by side and move between them.",
   "vim-help": "You can look up any command in Vim itself, and let it finish long words.",
+  "vim-at-work": "You can use Vim on another computer, and you know what to do when it says no or the text looks broken.",
   "vim-habits": "You know the slow ways that everybody has, and a short way for each of them.",
   "vim-real-text": "You can go through a letter or a story and put right what an editor asks for.",
   "vim-real-code": "You can work through the review notes for a real program.",

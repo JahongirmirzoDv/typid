@@ -103,6 +103,27 @@ describe("trend", () => {
     expect(month.map((p) => p.id)).toEqual(["b", "c", "d"]);
   });
 
+  it("gives free writing a speed and no accuracy, and averages the accuracy of the others", () => {
+    const mixed = [
+      row({ id: "z", at: NOW - 5 * DAY, mode: "zen", wpm: 20, accuracy: 100 }),
+      row({ id: "a", at: NOW - 4 * DAY, wpm: 30, accuracy: 90 }),
+      row({ id: "y", at: NOW - 3 * DAY, mode: "zen", wpm: 40, accuracy: 100 }),
+      row({ id: "b", at: NOW - 2 * DAY, wpm: 50, accuracy: 94 }),
+    ];
+    const points = trend(mixed, { mode: "all", range: "all", now: NOW });
+    expect(points.map((p) => p.accuracy)).toEqual([null, 90, null, 94]);
+    // Nothing yet; 90; still 90; (90 + 94) / 2 = 92.
+    expect(points.map((p) => p.avgAccuracy)).toEqual([null, 90, 90, 92]);
+    // Speeds count all the same: 20; 25; 30; 35.
+    expect(points.map((p) => p.avgWpm)).toEqual([20, 25, 30, 35]);
+  });
+
+  it("looks back over the same tests for accuracy as for speed", () => {
+    // With a window of two, the first test has left the average at the third.
+    const three = [80, 90, 100].map((accuracy, i) => row({ at: NOW - (3 - i) * DAY, accuracy }));
+    expect(trend(three, { mode: "all", range: "all", now: NOW, window: 2 }).map((p) => p.avgAccuracy)).toEqual([80, 85, 95]);
+  });
+
   it("is empty when there are no tests", () => {
     expect(trend([row({ kind: "practice" })], { mode: "all", range: "all", now: NOW })).toEqual([]);
   });
@@ -125,6 +146,14 @@ describe("describeTrend", () => {
     expect(describeTrend(points, "UTC")).toBe(
       "2 tests from 2 Dec 2026 to 20 Dec 2026. Your average is now 40 wpm at 93% accuracy. It was 30 wpm at the start. Your fastest test was 50 wpm.",
     );
+  });
+
+  it("says nothing about the accuracy of free writing", () => {
+    const zen = [1, 2].map((d) => row({ at: Date.UTC(2026, 11, d), mode: "zen", wpm: 30, accuracy: 100 }));
+    const one = trend(zen.slice(0, 1), { mode: "all", range: "all", now: NOW });
+    expect(describeTrend(one, "UTC")).toBe("1 test on 1 Dec 2026: 30 wpm.");
+    const two = trend(zen, { mode: "all", range: "all", now: NOW });
+    expect(describeTrend(two, "UTC")).toContain("Your average is now 30 wpm. It was 30 wpm at the start.");
   });
 
   it("handles a single test", () => {
@@ -182,6 +211,15 @@ describe("overview", () => {
     const rows = [row({ accuracy: 90 }), row({ accuracy: 100 })];
     const o = overview({ results: rows, days: [], streak, today: "2026-12-26", xp: 0 });
     expect(o.avgAccuracy).toBe(95);
+  });
+
+  it("leaves free writing out of the average accuracy, because it has none", () => {
+    // The zen row is stored with 100, which stands for nothing. Of the others: (90 + 94) / 2 = 92.
+    const rows = [row({ accuracy: 90 }), row({ mode: "zen", accuracy: 100 }), row({ accuracy: 94 })];
+    const about = { days: [], streak, today: "2026-12-26", xp: 0 };
+    expect(overview({ results: rows, ...about }).avgAccuracy).toBe(92);
+    expect(overview({ results: rows, ...about }).tests).toBe(3);
+    expect(overview({ results: [rows[1]], ...about }).avgAccuracy).toBeNull();
   });
 
   it("shows a lost streak as zero and a fresh start as empty", () => {

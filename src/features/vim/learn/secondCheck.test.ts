@@ -57,6 +57,25 @@ describe("the check after one that was not passed", () => {
   });
 });
 
+describe("questions that only make sense in one unit", () => {
+  const about = (ask: string, unit: string, ...skills: string[]): VimQuestion => ({ ...question(ask, ...skills), about: unit });
+  const own = { tasks: [], questions: [about("ssh1", "vim-at-work", "save-quit"), about("ssh2", "vim-at-work", "clipboard")] };
+  const from: VimPool = { tasks: [], questions: [question("plain", "save-quit"), about("ssh3", "vim-at-work", "help"), about("ssh4", "vim-at-work", "save-quit"), about("other", "vim-files", "save-quit")] };
+  const next = (check: typeof own, used: readonly string[] = []) =>
+    nextCheck(check, { pools: [from], allowed: new Set(["save-quit", "clipboard", "help"]), used: new Set(used), rng: createRng("a") }).questions.map((q) => q.ask).toSorted();
+
+  it("come back for that unit alone", () => {
+    expect(next(own)).toEqual(["ssh3", "ssh4"]);
+    expect(next({ tasks: [], questions: [question("q", "save-quit")] })).toEqual(["plain"]);
+    // All were asked: the same ones once more, and not a plain one about :q.
+    expect(next(own, ["ssh1\n", "ssh2\n", "ssh3\n", "ssh4\n"])).toEqual(["ssh3", "ssh4"]);
+  });
+
+  it("are found with the unit's own stage", () => {
+    expect(stagesOf(own, "master")).toEqual(["master"]);
+  });
+});
+
 describe("the check after some that were done", () => {
   const after = (done: number) => checkAfter(first, done, { pools: [pool], allowed, seed: "vim-words" });
 

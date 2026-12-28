@@ -32,11 +32,21 @@ describe("buildCommands", () => {
   });
 
   it("goes to every page in the menu, and to the pages the menu does not list", () => {
-    const hrefs = all.filter((c) => c.action.type === "go" && !c.quiet).map((c) => (c.action as { href: string }).href);
+    const hrefs = all.filter((c) => c.action.type === "go").map((c) => (c.action as { href: string }).href);
     const extra = ["/guide/", "/chart/", "/challenge/", "/teacher/", "/assignment/", "/credits/"];
     expect(hrefs).toEqual([...NAV.map((n) => n.href), ...extra]);
     expect(EXTRA_PAGES.map((p) => p.href)).toEqual(extra);
     expect(byId(all, "go:/stats/").title).toBe("Stats");
+  });
+
+  it("keeps the menu on top for one or two letters", () => {
+    expect(filterByQuery(all, "s").slice(0, 2).map((c) => c.id)).toEqual(["go:/stats/", "go:/settings/"]);
+    expect(filterByQuery(all, "t")[0].id).toBe("go:/");
+    expect(byId(all, "go:/chart/").menu).toBeUndefined();
+  });
+
+  it("holds the menu and the settings only: the long lists come when the palette opens", () => {
+    expect(all.some((c) => c.quiet)).toBe(false);
   });
 
   it("answers \"today\" with the daily session, and the words on that page find it too", () => {
@@ -45,24 +55,6 @@ describe("buildCommands", () => {
       expect(best?.action, query).toEqual({ type: "go", href: "/today/" });
     }
     expect(byId(all, "go:/today/").title).toBe("Today");
-  });
-
-  it("finds every page of the Vim course by its name, and lists none of them before something is typed", () => {
-    const quiet = all.filter((c) => c.quiet);
-    // Practice, commands and certificate, 14 modes and 90 units.
-    expect(quiet).toHaveLength(3 + 14 + 90);
-    expect(filterByQuery(all, "").some((c) => c.quiet)).toBe(false);
-    const best = (query: string) => (filterByQuery(all, query)[0]?.action as { href?: string }).href;
-    expect(best("vim")).toBe("/vim/");
-    expect(best("vim commands")).toBe("/vim/commands/");
-    expect(best("cheat sheet")).toBe("/vim/commands/");
-    expect(best("vim practice")).toBe("/vim/practice/");
-    expect(best("vim certificate")).toBe("/vim/certificate/");
-    expect(best("your first win")).toBe("/vim/vim-first-win/");
-    expect(best("vim unit 35")).toBe("/vim/vim-word-object/");
-    expect(best("ciw")).toBe("/vim/vim-first-win/");
-    expect(best("target hop")).toBe("/vim/practice/hop/");
-    expect(best("fewest keys")).toBe("/vim/practice/golf/");
   });
 
   it("finds the page for teachers and the page for their pupils by the words each would use", () => {
@@ -125,9 +117,9 @@ describe("buildCommands", () => {
     }
   });
 
-  it("lists the five layouts under the layout choice", () => {
+  it("lists the six layouts under the layout choice", () => {
     const items = stepOf(byId(all, "choice:layout"));
-    expect(items.map((i) => (i.action as { value: string }).value)).toEqual(["qwerty", "dvorak", "colemak", "colemak-dh", "workman"]);
+    expect(items.map((i) => (i.action as { value: string }).value)).toEqual(["qwerty", "qwerty-uk", "dvorak", "colemak", "colemak-dh", "workman"]);
   });
 
   it("can be found by the name of a choice inside a step", () => {
@@ -178,6 +170,7 @@ describe("buildCommands", () => {
 
   it("finds pages before anything else by their plain name", () => {
     expect(filterByQuery(all, "test")[0].id).toBe("go:/");
+    expect(filterByQuery(all, "layout")[0].id).toBe("choice:layout");
     expect(filterByQuery(all, "settings")[0].id).toBe("go:/settings/");
     expect(filterByQuery(all, "ocean")[0].id).toBe("theme:ocean");
   });

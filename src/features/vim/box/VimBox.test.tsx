@@ -590,6 +590,24 @@ describe("help", () => {
     drawn();
     expect(help().join(" ")).not.toContain("Hold the right Shift");
   });
+
+  it("shows the keys of a UK keyboard, and forgets what did not fit the layout before", () => {
+    box({ hint: "guided", task: task({ start: "a re▮d car", goal: "a re▮ car", best: '"ax' }) });
+    expect(help().join(" ")).toContain("Hold the left Shift, then press '");
+    press('"', { code: "Digit2", shiftKey: true });
+    press("<Esc>");
+    drawn();
+    expect(help().join(" ")).not.toContain("Shift, then press");
+
+    act(() => useSettings.setState({ layout: "qwerty-uk" }));
+    expect(help().join(" ")).toContain("Hold the right Shift, then press 2 with your left ring finger.");
+    expect($('[data-code="IntlBackslash"]')).not.toBeNull();
+    // On this keyboard " is where the picture has it, so the picture stays.
+    press('"', { code: "Digit2", shiftKey: true });
+    press("<Esc>");
+    drawn();
+    expect(help().join(" ")).toContain("Hold the right Shift, then press 2");
+  });
 });
 
 describe("starting again and leaving", () => {

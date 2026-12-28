@@ -362,6 +362,28 @@ describe("key knowledge", () => {
   });
 });
 
+describe("what is known on the two QWERTYs", () => {
+  it("is one store, under the name every version of the site knows", async () => {
+    const { learnFluencyFromRun } = await import("./db");
+    const run = finishedRun("cat", "cat");
+    await learnFromRun(run.record, run.stats, "qwerty", NOON);
+    await learnFromRun(run.record, run.stats, "qwerty-uk", NOON + 5000);
+    await updateKnowledge("qwerty-uk", "a", NOON, (k) => recordFinger(k, true, "2026-12-26"));
+    await updateKnowledge("qwerty", "a", NOON, (k) => recordFinger(k, true, "2026-12-27"));
+    await learnFluencyFromRun(run.record, "qwerty-uk", NOON);
+
+    // Two runs of "cat", so two presses of a; two right answers, one from each; one press without hints.
+    for (const layout of ["qwerty", "qwerty-uk"]) {
+      expect((await getKeyStats(layout)).a.n, layout).toBe(2);
+      expect((await getPairStats(layout)).ca.n, layout).toBe(2);
+      const [a] = await getKnowledge(layout);
+      expect([a.finger.streak, a.fluency.recent], layout).toEqual([2, [true]]);
+    }
+    const tables = [await db().keyStats.toArray(), await db().pairStats.toArray(), await db().knowledge.toArray()];
+    expect(new Set(tables.flat().map((row) => row.layout))).toEqual(new Set(["qwerty"]));
+  });
+});
+
 describe("game scores", () => {
   it("returns the highest scores for a game first", async () => {
     await saveScore("word-rain", 120, NOON);

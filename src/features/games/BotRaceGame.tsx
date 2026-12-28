@@ -379,7 +379,7 @@ export function BotRaceGame() {
           best={result.saving ? undefined : known}
           isBest={recorded?.isBest === true}
           facts={[
-            { label: "Accuracy", value: `${Math.round(run.stats.accuracy)}%` },
+            { label: "Accuracy", value: `${Math.floor(run.stats.accuracy)}%` },
             { label: "Place", value: `${PLACE_SHORT[place - 1] ?? "4th"} of 4` },
           ]}
           top={recorded?.top ?? board}

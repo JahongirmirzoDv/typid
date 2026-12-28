@@ -7,7 +7,7 @@ import { accuracyScore, keyWpm } from "@/engine/adaptive";
 import { KeyboardVisual, toneLook, type KeyTone } from "@/features/learn/visuals";
 import { Kbd, Segmented } from "@/ui";
 import { keyLabel, percent, plural } from "./format";
-import { MIN_KEY_ATTEMPTS, heatTones, leastAccurateKeys, slowestKeys, statsByCode, type HeatMode, type KeyRank } from "./keymap";
+import { MIN_KEY_ATTEMPTS, anyMissed, heatTones, leastAccurateKeys, slowestKeys, statsByCode, type HeatMode, type KeyRank } from "./keymap";
 import { LINKS } from "./links";
 import { CardLink, ControlFrame, Empty, Section } from "./Section";
 import type { StatsData } from "./useStatsData";
@@ -20,7 +20,7 @@ const MODES: readonly { value: HeatMode; label: string; title: string }[] = [
 const TONES: readonly KeyTone[] = ["good", "ok", "weak", "none"];
 
 const TONE_WORDS: Readonly<Record<HeatMode, Readonly<Record<KeyTone, string>>>> = {
-  speed: { good: "at your target", ok: "getting there", weak: "slow", none: "not typed enough yet" },
+  speed: { good: "at your target", ok: "getting there", weak: "slow", none: "not timed enough yet" },
   errors: { good: "accurate", ok: "a few mistakes", weak: "many mistakes", none: "not typed enough yet" },
 };
 
@@ -158,7 +158,7 @@ export function HeatmapSection({ data }: { data: StatsData }) {
               title="Least accurate keys"
               keys={sloppy}
               value={(k) => percent(k.accuracy)}
-              empty="No mistakes on any key yet. Well done."
+              empty={anyMissed(keyStats) ? "Keys appear here after five presses each." : "No mistakes on any key yet. Well done."}
             />
             {(slow.length > 0 || sloppy.length > 0) && (
               <div className="sm:self-end lg:self-start">

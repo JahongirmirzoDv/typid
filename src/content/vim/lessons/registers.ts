@@ -823,6 +823,7 @@ export const lessons: VimLessons = {
         { type: "list", items: ["`\"+yy`: copy this line for other programs.", "`\"+p`: paste what you copied in another program."] },
         { type: "p", text: "Here the + slot is only a picture of your clipboard. This page never reads or changes the real one." },
         { type: "tip", text: "Ask your own Vim once: `:echo has('clipboard')`. 1 means this Vim was built with it. 0 means it was built without it. Then install a fuller one: on Ubuntu it is called vim-gtk3." },
+        { type: "p", text: "That helps on your own computer. On a server, `+` is usually the clipboard of the server and not the one in front of you. Select the text with the mouse there. The unit Vim at work says how." },
       ],
     },
     {
@@ -928,7 +929,7 @@ export const lessons: VimLessons = {
           ask: "On a server you type `:echo has('clipboard')` and Vim answers 0. What does it mean?",
           choices: ["This Vim cannot reach the clipboard", "The clipboard is empty", "You copied 0 lines"],
           answer: 0,
-          why: "0 stands for no. Some small Vims are built without it, and there the + slot does not reach other programs.",
+          why: "0 stands for no. On a server a fuller Vim seldom helps, because its + slot is usually the clipboard of the server, not of your own computer. Select the text with the mouse there.",
           skills: ["clipboard"],
         },
       ],

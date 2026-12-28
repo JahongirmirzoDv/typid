@@ -102,7 +102,7 @@ describe("the typing part of the key check", () => {
 
   /**
    * Types the text, pressing J where the first `wrong` letters of its first word want F.
-   * The space that sends a word with a mistake in it counts as wrong too: `wrong` + 1 keys in all.
+   * The space that sends the word is the right key all the same: `wrong` slips in all.
    */
   function typeWithWrongKeys(text: string, wrong: number) {
     const field = typingField(stage);
@@ -113,28 +113,28 @@ describe("the typing part of the key check", () => {
     const text = "fffff fffff fffff fffff fffff";
     const { ctx, step, onDone } = typingCheck("home-fj", text);
     stage.show(<CheckStep step={step} ctx={ctx} onDone={onDone} />);
-    // 25 characters and 4 spaces are 29 keys. Two wrong letters and their word's space: 26 of 29 = 89.66%, shown as 89%.
-    typeWithWrongKeys(text, 2);
+    // 25 characters and 4 spaces are 29 keys. Three wrong letters: 26 of 29 = 89.66%, shown as 89%.
+    typeWithWrongKeys(text, 3);
     expect(onDone).not.toHaveBeenCalled();
     expect(stage.text()).toContain("Typing accuracy: 89%. The check needs 90%.");
   });
 
-  it("still rounds typing that passed to the nearest whole number", () => {
+  it("rounds typing that passed down as well, like every other page", () => {
     const text = "ffff ffff ffff ffff ffff ffff fff";
     const { ctx, step, onDone } = typingCheck("home-fj", text);
     stage.show(<CheckStep step={step} ctx={ctx} onDone={onDone} />);
-    // 27 characters and 6 spaces are 33 keys. One wrong letter and its word's space: 31 of 33 = 93.94%, shown as 94%.
-    typeWithWrongKeys(text, 1);
+    // 27 characters and 6 spaces are 33 keys. Two wrong letters: 31 of 33 = 93.94%, shown as 93%.
+    typeWithWrongKeys(text, 2);
     expect(onDone.mock.calls[0][0].result).toMatchObject({ correct: 31, total: 33, passed: true });
-    expect(stage.text()).toContain("Typing with no hints: 94% accurate.");
+    expect(stage.text()).toContain("Typing with no hints: 93% accurate.");
   });
 
   it("passes at exactly 90% and says so", () => {
     const text = "ffff ffff ffff ffff ffff fffff";
     const { ctx, step, onDone } = typingCheck("home-fj", text);
     stage.show(<CheckStep step={step} ctx={ctx} onDone={onDone} />);
-    // 25 characters and 5 spaces are 30 keys. Two wrong letters and their word's space: 27 of 30 is exactly 90%.
-    typeWithWrongKeys(text, 2);
+    // 25 characters and 5 spaces are 30 keys. Three wrong letters: 27 of 30 is exactly 90%.
+    typeWithWrongKeys(text, 3);
     expect(onDone.mock.calls[0][0].result).toMatchObject({ correct: 27, total: 30, passed: true });
     expect(stage.text()).toContain("Key check passed");
     expect(stage.text()).toContain("Typing with no hints: 90% accurate.");

@@ -8,7 +8,7 @@ import type { FinishedRun } from "@/features/typing";
 import { Button } from "@/ui";
 import { checkPassed, reviewAnswers, typedScore, typingPassed } from "../scoring";
 import { KeyQuiz, type FirstTry, type Question } from "./KeyQuiz";
-import { TypingRun, slipAccuracy } from "./TypeStep";
+import { TypingRun } from "./TypeStep";
 import { shiftSlipWords, storedAs, targetOf, typedWithShift, useFocusSoon, type ShiftSlips, type StepProps } from "./shared";
 
 type Phase = "keys" | "keysMissed" | "typing" | "typingMissed" | "done";
@@ -21,20 +21,19 @@ interface Typed {
 
 /** The keystrokes of the typing as the check counts them: the wrong Shift is a slip, as in a typing step. */
 function keystrokes(typed: Typed | null): { correct: number; total: number } | null {
-  return typed ? typedScore(typed.run.stats.keystrokes, typed.slips.wrongShift) : null;
+  return typed ? typedScore(typed.run.stats, typed.slips.wrongShift) : null;
 }
 
 /**
- * The typing accuracy to show, as a whole number. Typing that passed is
- * rounded; typing that did not pass is rounded down, so 26 of 29 (89.66%) is
- * shown as 89% and never as the 90% it needed. Null when nothing was typed.
+ * The typing accuracy to show, as a whole number. It is rounded down, so 26 of
+ * 29 (89.66%) is shown as 89% and never as the 90% it needed. Null when
+ * nothing was typed.
  */
 function shownAccuracy(typed: Typed | null): number | null {
   const k = keystrokes(typed);
-  if (!typed || !k || k.total <= 0) return null;
+  if (!k || k.total <= 0) return null;
   // Worked out from the same whole keystrokes the pass rule counts.
-  if (!typingPassed(k.correct, k.total)) return Math.floor((k.correct * 100) / k.total);
-  return Math.round(slipAccuracy(typed.run, typed.slips.wrongShift));
+  return Math.floor((k.correct * 100) / k.total);
 }
 
 /** A part of the check that did not go well, with the choice to do it again at once. */

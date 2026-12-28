@@ -7,7 +7,8 @@
  */
 import { useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { lightsOf, vimSkill } from "@/content/vim/skills";
-import { VIM_UNITS } from "@/content/vim/units";
+import type { VimUnitMeta } from "@/content/vim/types";
+import { VIM_UNITS, unitsFor } from "@/content/vim/units";
 import { planVimReviews, type VimReviewPlan } from "@/engine/vimReview";
 import { isLearned } from "@/engine/vimSkill";
 import { useSyncStatus } from "@/features/sync/status";
@@ -117,8 +118,10 @@ export interface VimProgressView {
   units: Readonly<Record<string, UnitProgress>>;
   /** Units whose check was passed, in course order. */
   completed: ReadonlySet<string>;
-  /** Units in the course. */
+  /** Units that count for this learner: those of the course, without the ones in `aside`. */
   total: number;
+  /** Units that were put into the course behind this learner. To read if they like, never missing. */
+  aside: readonly VimUnitMeta[];
   /** The exam is passed: the Vim certificate can be printed. */
   examPassed: boolean;
 }
@@ -136,11 +139,13 @@ export function useVimProgress(): VimProgressView {
   const view = useMemo(() => {
     const own = VIM_UNITS.filter((u) => saved[u.id] !== undefined);
     const completed = new Set(own.filter((u) => saved[u.id].checkPassed).map((u) => u.id));
+    const counted = unitsFor(completed);
     return {
       started: own.length > 0,
       units: Object.fromEntries(own.map((u) => [u.id, saved[u.id]])),
       completed,
-      total: VIM_UNITS.length,
+      total: counted.length,
+      aside: VIM_UNITS.filter((u) => !counted.includes(u)),
       examPassed: own.some((u) => u.kind === "exam" && saved[u.id].checkPassed),
     };
   }, [saved]);

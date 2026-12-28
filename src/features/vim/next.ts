@@ -4,13 +4,13 @@
  * and their questions write those too. Pure.
  */
 import type { VimUnitMeta } from "@/content/vim/types";
-import { VIM_UNITS } from "@/content/vim/units";
+import { VIM_UNITS, unitsFor } from "@/content/vim/units";
 
-/** Units that are still to do: those not finished, without the stages that are known, by their check or by the placement. */
+/** Units that are still to do: those that count and are not finished, without the stages that are known, by their check or by the placement. */
 function openUnits(completed: ReadonlySet<string>, placed: Iterable<string>): VimUnitMeta[] {
   const known = new Set<string>(placed);
   for (const u of VIM_UNITS) if (u.kind === "checkpoint" && completed.has(u.id)) known.add(u.stage);
-  return VIM_UNITS.filter((u) => !completed.has(u.id) && !known.has(u.stage));
+  return unitsFor(completed).filter((u) => !completed.has(u.id) && !known.has(u.stage));
 }
 
 /** The first unit that is still to do. Null at the end of the course. */

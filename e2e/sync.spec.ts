@@ -170,8 +170,11 @@ test.describe("Syncing two devices", () => {
   });
 
   test("runs by itself after a test, on any page", async ({ page }) => {
+    // Twenty quiet seconds after the change. But this test types so fast that it can be done before the
+    // code for syncing has arrived: then the next look finds the change, a minute after the last round.
+    test.setTimeout(150_000);
     await turnOn(page);
-    const stored = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname === "/api/sync", { timeout: 60_000 });
+    const stored = page.waitForRequest((r) => r.method() === "PUT" && new URL(r.url()).pathname === "/api/sync", { timeout: 90_000 });
     await takeTest(page);
     await stored;
     await page.goto("/settings/#settings-data");

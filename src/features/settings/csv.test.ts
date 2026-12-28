@@ -88,6 +88,11 @@ describe("resultsToCsv", () => {
     expect(resultsToCsv([row({ consistency: null })], stamp)).toContain("T0,test,time-30,52.4,55,96.67,,30\r\n");
   });
 
+  it("leaves accuracy empty for free writing, which has no text to check", () => {
+    expect(resultsToCsv([row({ mode: "zen", accuracy: 100 })], stamp)).toContain("T0,test,zen,52.4,55,,71.2,30\r\n");
+    expect(resultsToCsv([row({ kind: "practice", mode: "practice-your-words", accuracy: 100 })], stamp)).toContain(",55,,71.2,");
+  });
+
   it("quotes a mode name that would break the columns", () => {
     const csv = resultsToCsv([row({ mode: 'my "own", text' })], stamp);
     expect(csv).toContain('T0,test,"my ""own"", text",52.4,');

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { WORDS_200 } from "@/content/words";
 import type { KeyStat } from "@/engine/adaptive";
 import { createRng } from "@/engine/rng";
-import { weakFocus, weakSource } from "./weak";
+import { missedSource, weakFocus, weakSource } from "./weak";
 
 const NOW = Date.UTC(2026, 11, 26, 12);
 
@@ -30,6 +30,37 @@ describe("weakFocus", () => {
     const focus = weakFocus(["a", "s"], { a: stat(), s: stat() }, 30);
     expect(focus.key).toBeNull();
     expect(focus.why).toBe("Every key you know is at your target speed. This drill keeps them that way.");
+  });
+});
+
+describe("missedSource", () => {
+  const texts = (keys: string[], missed: string[], count = 60, seed = "x") =>
+    missedSource({ pool: WORDS_200, keys, missed, rng: createRng(seed) })
+      .next(count)
+      .map((t) => t.text);
+
+  it("gives real words that each hold one of the missed keys, and only known ones", () => {
+    const keys = [..."asdfjklgheirutno"];
+    const words = texts(keys, ["h", "r"]);
+    expect(words).toHaveLength(60);
+    for (const word of words) {
+      expect(word).toMatch(/[hr]/);
+      expect([...word].every((ch) => keys.includes(ch)), word).toBe(true);
+      expect(WORDS_200).toContain(word);
+    }
+    expect(words.some((w) => w.includes("h")) && words.some((w) => w.includes("r"))).toBe(true);
+  });
+
+  it("goes on for as long as it is asked, and differs from one day to the next", () => {
+    const source = missedSource({ pool: WORDS_200, keys: [..."asdfjkl"], missed: ["k"], rng: createRng("a") });
+    for (let i = 0; i < 20; i++) expect(source.next(10)).toHaveLength(10);
+    const keys = [..."asdfjklgheirutno"];
+    expect(texts(keys, ["e"], 30, "today:1")).not.toEqual(texts(keys, ["e"], 30, "today:2"));
+    expect(texts(keys, ["e"], 30, "today:1")).toEqual(texts(keys, ["e"], 30, "today:1"));
+  });
+
+  it("has words for a missed mark or capital too", () => {
+    for (const word of texts([..."asdfjkl;A"], [";", "A"], 20)) expect(word).toMatch(/[;A]/);
   });
 });
 

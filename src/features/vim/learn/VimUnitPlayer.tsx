@@ -7,7 +7,8 @@ import { loadPool } from "@/content/vim/pool";
 import type { VimPool, VimStep, VimUnit } from "@/content/vim/types";
 import { skillsUpTo } from "@/content/vim/units";
 import type { Stars } from "@/features/learn/scoring";
-import { useFocusSoon, useTouchOnly } from "@/features/learn/steps/shared";
+import { useNoKeyboard } from "@/features/learn/device";
+import { useFocusSoon } from "@/features/learn/steps/shared";
 import { useHydrated } from "@/lib/useHydrated";
 import { useProgress } from "@/store/progress";
 import { Button, ButtonLink } from "@/ui";
@@ -86,7 +87,10 @@ export function VimUnitPlayer({ unit }: { unit: VimUnit }) {
 function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; live: boolean }) {
   const knowledge = useVimKnowledge();
   const progress = useVimProgress();
-  const touch = useTouchOnly();
+  // A tablet with a keyboard is fine: the first real key shows that there is one.
+  const noKeyboard = useNoKeyboard();
+  /** Somebody without one may still want to try. */
+  const [tryAnyway, setTryAnyway] = useState(false);
 
   const [place, setPlace] = useState(saved ?? START);
   const [phase, setPhase] = useState<"steps" | "saving" | "end" | "missed">("steps");
@@ -96,7 +100,6 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
   const [resumed, setResumed] = useState(saved !== null);
   /** Goes up when a step has to begin anew. */
   const [visit, setVisit] = useState(0);
-  const [hasKeyboard, setHasKeyboard] = useState(false);
   /** Time spent on what was missed, which belongs to no step. */
   const extra = useRef<VimDone[]>([]);
   const saving = useRef(false);
@@ -161,16 +164,6 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
     goTo("steps");
   };
 
-  // A tablet with a keyboard is fine: the first real key shows that there is one.
-  useEffect(() => {
-    if (!touch || hasKeyboard) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code && e.key !== "Unidentified") setHasKeyboard(true);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [touch, hasKeyboard]);
-
   // Skipping the last task of a step records it and goes on in one turn: `place` is still the one from before.
   const forward = () => open(place.index + 1, pending.current);
   const skip = () => open(place.index + 1, { ...pending.current, [step.id]: restSkipped(step, pending.current[step.id] ?? NONE) });
@@ -219,8 +212,8 @@ function Player({ unit, saved, live }: { unit: VimUnit; saved: Place | null; liv
         again={place.again}
         needs={needs}
         test={unit.kind === "checkpoint" || unit.kind === "exam"}
-        noKeyboard={live && touch && !hasKeyboard && needsKeyboard(step)}
-        onKeyboard={() => setHasKeyboard(true)}
+        noKeyboard={live && noKeyboard && !tryAnyway && needsKeyboard(step)}
+        onKeyboard={() => setTryAnyway(true)}
         onBack={place.index > 0 ? () => open(place.index - 1, place.done) : undefined}
         onForward={canPass ? forward : undefined}
         onSkip={canPass && !drilled ? skip : undefined}

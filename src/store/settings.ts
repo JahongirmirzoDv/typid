@@ -2,6 +2,7 @@
 
 import { create } from "zustand";
 import { createJSONStorage, persist } from "zustand/middleware";
+import { LAYOUT_IDS, storeOf } from "@/content/layouts";
 import type { LayoutId } from "@/content/types";
 import { DEFAULT_THEME_ID, type ThemeColors } from "@/content/themes";
 import type { BackspaceRule, OnError } from "@/engine/types";
@@ -154,6 +155,36 @@ interface SettingsStore extends Settings {
 export const SETTINGS_KEY = "typid.settings";
 export const SETTINGS_VERSION = 1;
 
+/**
+ * Set beside `layout: "qwerty"` for a UK keyboard. A version of the site that
+ * knows only the first five layouts breaks on any other id. It leaves this
+ * mark out and shows plain QWERTY, whose store of progress is the same one.
+ */
+const UK_MARK = "ukKeys";
+
+/**
+ * Settings the way they are written down, in this browser and in a backup file.
+ * `sanitizeSettings` reads them back.
+ */
+export function storedSettings(settings: Settings): Record<string, unknown> {
+  const data: Record<string, unknown> = {};
+  for (const key of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) data[key] = settings[key];
+  if (settings.layout === "qwerty-uk") {
+    data.layout = storeOf(settings.layout);
+    data[UK_MARK] = true;
+  }
+  return data;
+}
+
+/**
+ * Whether keys are read by their place, for a computer that is set to another
+ * layout than the one being learned. Never for the UK layout: whoever has such
+ * a keyboard has it because the computer types it already.
+ */
+export function emulates(settings: Pick<Settings, "layout" | "emulateLayout">): boolean {
+  return settings.emulateLayout && settings.layout !== "qwerty-uk";
+}
+
 /** Keeps only known keys and fills the rest from the defaults. */
 export function sanitizeSettings(input: unknown): Settings {
   const src = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
@@ -170,6 +201,9 @@ export function sanitizeSettings(input: unknown): Settings {
       out[key] = value;
     }
   }
+  // From a newer version, or from a file somebody changed: nothing can be drawn for a layout that is not here.
+  if (!LAYOUT_IDS.includes(out.layout as LayoutId)) out.layout = DEFAULT_SETTINGS.layout;
+  if (src[UK_MARK] === true && out.layout === "qwerty") out.layout = "qwerty-uk";
   return out as unknown as Settings;
 }
 
@@ -191,11 +225,7 @@ export const useSettings = create<SettingsStore>()(
       skipHydration: true,
       migrate: (persisted) => sanitizeSettings(persisted) as SettingsStore,
       merge: (persisted, current) => ({ ...current, ...sanitizeSettings(persisted) }),
-      partialize: (s) => {
-        const data: Record<string, unknown> = {};
-        for (const key of Object.keys(DEFAULT_SETTINGS)) data[key] = (s as unknown as Record<string, unknown>)[key];
-        return data as unknown as SettingsStore;
-      },
+      partialize: (s) => storedSettings(s) as unknown as SettingsStore,
     },
   ),
 );

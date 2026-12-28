@@ -2,6 +2,7 @@
 
 import { Check, Minus, Plus, RotateCcw, SkipForward } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
+import { storeOf } from "@/content/layouts";
 import { WORD_TIERS, type WordTier } from "@/content/words";
 import { explain, type KeyStat } from "@/engine/adaptive";
 import { TypingSession } from "@/engine/session";
@@ -32,7 +33,7 @@ import {
 /** Where the learner's word list and "All keys" choice are kept. */
 const PREFS_KEY = "trainer.prefs";
 /** Where the mastered marks of a layout are kept, so a key keeps its mark through a small dip. */
-const masteredKey = (layout: string) => `trainer.mastered.${layout}`;
+const masteredKey = (layout: string) => `trainer.mastered.${storeOf(layout)}`;
 
 const MIN_TARGET = 10;
 const MAX_TARGET = 200;

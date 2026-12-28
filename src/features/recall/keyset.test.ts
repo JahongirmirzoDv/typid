@@ -237,4 +237,14 @@ describe("words about a key", () => {
     expect(placeInWords(qwerty, "f", ["top", "home", "bottom", "modifier"])).toBe("row 2, position 5");
     expect(placeInWords(qwerty, "é", ["top", "home", "bottom", "modifier"])).toBe("");
   });
+
+  it("counts the keys of a UK keyboard, which has two more on the way", () => {
+    const uk = LAYOUTS["qwerty-uk"];
+    const rows = ["top", "home", "bottom", "modifier"] as const;
+    // Bottom row: Shift, \, Z. Home row: Caps Lock, A S D F G H J K L ; ' and then #.
+    expect(placeInWords(uk, "\\", rows)).toBe("row 3, position 2");
+    expect(placeInWords(uk, "z", rows)).toBe("row 3, position 3");
+    expect(placeInWords(uk, "#", rows)).toBe("row 2, position 13");
+    expect(placeInWords(qwerty, "z", rows)).toBe("row 3, position 2");
+  });
 });

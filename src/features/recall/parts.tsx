@@ -73,3 +73,8 @@ export function GoOn({ onNext, focus = false, keys = false }: { onNext(): void; 
     </div>
   );
 }
+
+/** On an upright phone the keys of a whole keyboard are smaller than a thumb. On its side they are nearly twice as big. */
+export function TurnPhone() {
+  return <p className="hidden text-center text-sm text-sub pointer-coarse:portrait:max-sm:block">Turn your phone on its side for bigger keys.</p>;
+}

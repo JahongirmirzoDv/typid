@@ -17,4 +17,18 @@ describe("package.json scripts", () => {
   it("npm run build stamps the service worker after every build", () => {
     expect(scripts.build).toBe("next build && node scripts/stamp-sw.mjs");
   });
+
+  it("npm run deploy tests first, stops when a test fails, and looks at the site at the end", () => {
+    // "&&" goes on only when the step before it ended well.
+    expect(scripts.check).toBe("npm run typecheck && npm run lint && npm test");
+    expect(scripts.deploy.split(" && ")).toEqual([
+      "npm run check",
+      "npm run build",
+      "wrangler d1 migrations apply typid-sync --remote",
+      "wrangler deploy",
+      "npm run check-live -- --published",
+    ]);
+    expect(scripts["check-live"]).toBe("node scripts/check-live.mjs");
+    expect(existsSync(fileURLToPath(new URL("scripts/check-live.mjs", ROOT)))).toBe(true);
+  });
 });

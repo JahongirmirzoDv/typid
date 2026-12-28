@@ -33,8 +33,9 @@ complaints, teaching methods, the research literature and licensing.
   4 hours a day. Typid is built around a 10–15 minute daily session and timed reviews.
 - **Licensing**: Monkeytype (GPL), Keybr (AGPL) and the google-10000-english list cannot be
   copied. All code is written fresh; content is openly licensed or self-written (see Content).
-- **Safari deletes browser storage after 7 days without a visit**, so the site reminds people to
-  back up and asks the browser to keep the data.
+- **Safari may delete browser storage after 7 days of use without a visit**, so the site reminds
+  people to back up or turn on sync, first on their third day of practice, and asks the browser to
+  keep the data.
 
 ## How Typid teaches (the core of the site)
 
@@ -77,6 +78,9 @@ sends it back to day 1. Forgotten keys return automatically.
 
 **6. One "Continue" button** — the daily session: keys due for review → one new key → a weak-key
 drill → real text → recap. About 10–15 minutes. A learner never has to choose what to do next.
+The first days hold more units, so that letters come early. After a week away the day is shorter and
+brings no new keys; when much was forgotten, new keys wait. Somebody who types already gets drills
+chosen by their speed.
 
 **7. Hints fade in four levels** per key: key and finger shown → finger only → blank keyboard →
 keyboard hidden. A key moves up on unhinted accuracy and drops one level after two misses in a row.
@@ -91,6 +95,11 @@ fails the build if any key lacks a teaching lesson, a finger, or a reach instruc
 **9. Honest about fingers** — a web page cannot see which finger pressed a key. Typid checks what
 it can: which Shift key was used (must be the opposite hand), finger quizzes, and patterns that
 suggest a drifted hand (typing V for B), plus a "feel for the bumps" reminder.
+
+**One slip is one mistake** — when a letter is left out, the letters after it stand in the wrong
+place without being mistakes. `src/engine/align.ts` lines the typing up with the text, so the missed
+key gets the blame, and lessons and charts count one slip. The speed and accuracy of a test keep the
+usual formulas, so they can be compared with other sites.
 
 **10. Printable finger chart**, and a blank one to fill in by hand.
 
@@ -112,6 +121,9 @@ suggest a drifted hand (typing V for B), plus a "feel for the bumps" reminder.
 | 11 Mastery | zero-mistake drills · speed bursts · top 1000 words · 5-minute endurance · final exam and certificate |
 
 - New keys arrive two at a time, the same finger on each hand, and each uses the script above.
+- The course is for QWERTY as on a US keyboard, and for QWERTY (UK): the same units, with the steps
+  that differ on a UK keyboard (`"`, `@`, `#`, `\`, `|`, `~` and the shape around Enter and the left
+  Shift). Progress is shared between the two.
 - Stages 0–4 are the core path; numbers, symbols, code and number pad can be taken in any order.
 - **Guided, never locked**: "Continue" always knows the next step and a placement test lets
   experienced typists skip ahead. A learner may open any unit, but it only counts as learned after
@@ -131,7 +143,7 @@ raw, consistency, a per-second chart with error marks, slow and missed words, an
 practise them. Same formulas as Monkeytype, so numbers are comparable. New visitors see a
 "Start learning" banner above the test; learners see "Continue".
 
-**Practice hub — about 28 modes**
+**Practice hub — about 33 modes**
 - *Speed*: word sprints, top 200/1k/5k/10k, 10-word bursts, race your personal-best ghost.
 - *Accuracy*: zero-mistake, must-correct, slow-and-steady pace caret, blind.
 - *Weak spots*: smart trainer, my missed words, my slowest letter pairs, pick-a-key, per-finger
@@ -139,7 +151,8 @@ practise them. Same formulas as Monkeytype, so numbers are comparable. New visit
 - *Building blocks*: bigrams, trigrams and endings, double letters, one-hand words, capitals,
   punctuation, numbers, symbols, number pad.
 - *Real text*: quotes, books with a saved bookmark, your own text (paste or .txt), code (JS/TS,
-  Python, HTML, CSS, SQL, Go, Rust, C), dictation, read-ahead, memory, daily challenge.
+  Python, HTML, CSS, SQL, Go, Rust, C), dictation, read-ahead, memory, daily challenge, your own words
+  (a small task to write about; the text is neither saved nor sent).
 
 **Smart trainer** — tracks speed and error rate for every key and letter pair and builds drills
 from **real words** containing your weakest ones. Accuracy counts (95% gate), the focus key can be
@@ -157,19 +170,24 @@ badges, a self-issued certificate (labelled as not externally verified).
 
 **Settings** — 12 original themes plus a theme editor, 7 fonts, caret styles, key-click sounds
 generated in the browser, mistake and backspace rules, layout, ANSI/ISO shape, Mac/PC key labels,
-which finger types `6`. A command palette (Esc or Ctrl/Cmd+Shift+P) reaches everything.
+which finger types `6`. A command palette (Esc or Ctrl/Cmd+Shift+P) reaches everything: pages,
+lessons, practice modes, guides, Vim commands and settings.
 
 **Guides** — 15 short original guides (how to practise, both Shift keys, plateaus, relearning and
 the expected dip, how scores are calculated, learning Vim, and others).
 
-**Vim course** — a second course under `/vim/`, for somebody who has never opened Vim: 14 stages, 90
-units, 135 commands. It has its own specification, [VIM.md](VIM.md). The typing course, its counts,
+**Vim course** — a second course under `/vim/`, for somebody who has never opened Vim: 14 stages, 91
+units, 135 commands, and a page for somebody who is stuck in Vim. It has its own specification, [VIM.md](VIM.md). The typing course, its counts,
 badges and certificates never count it.
 
 **Private and offline** — no ads, no analytics, no cookies, no sign-up; installable; works offline.
 
-Phones: tests, recall quizzes and games work with the on-screen keyboard; typing lessons show a
-note that they are designed for a physical keyboard.
+Phones: tests, recall quizzes and games work with the on-screen keyboard; typing lessons, the course
+page and the welcome screen show a card that says a real keyboard is needed, sends the link to a
+computer and lists what works on the phone.
+
+Shared computers: the page of an assignment asks whose progress it is. Somebody else saves it to a
+file first and then starts clean.
 
 ## Architecture
 
@@ -289,8 +307,8 @@ Not included: putting the site online. That needs your own hosting account; I'll
 
 ## Out of scope for this version
 
-Accounts and cloud sync, online multiplayer, global leaderboards, other languages, a course for
-non-QWERTY layouts, ads and analytics.
+Accounts, online multiplayer, global leaderboards, other languages, a course for non-QWERTY layouts,
+ads and analytics. (Optional sync without an account came later: see `src/features/sync/round.ts`.)
 
 ## Verification
 

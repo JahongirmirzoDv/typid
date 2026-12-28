@@ -6,7 +6,7 @@ import { getLayout } from "@/content/layouts";
 import type { TypingSession } from "@/engine/session";
 import { computeStats } from "@/engine/stats";
 import type { KeyMeta, SessionRecord, Stats, Update } from "@/engine/types";
-import { getSettings, useSettings } from "@/store/settings";
+import { emulates, getSettings, useSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import { liveOf, type Live } from "./live";
 import { playKey } from "./sound";
@@ -264,7 +264,7 @@ export function TypingArea({
       }
       // Typing a different layout on a keyboard the system thinks is QWERTY.
       const st = getSettings();
-      if (st.emulateLayout && !e.altKey && e.key.length === 1 && e.key !== " ") {
+      if (emulates(st) && !e.altKey && e.key.length === 1 && e.key !== " ") {
         const ch = codeToChar(getLayout(st.layout), e.code, e.shiftKey);
         if (ch) {
           e.preventDefault();

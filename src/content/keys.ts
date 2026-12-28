@@ -6,10 +6,13 @@
  * teaching cards, the recall exercises and the coverage check are generated
  * from these tables, so a key is described here once and nowhere else.
  *
+ * A keyboard of the ISO shape has one key more, and three keys of another size.
+ * `keysOf`, `keyOn` and `rowKeys` give the keys of a layout that belongs to one.
+ *
  * What a character key prints depends on the layout (`layouts/*.ts`); the
  * helpers that combine keys with a layout live in `keyboard.ts`.
  */
-import type { Finger, Hand, KeyDef, KeyKind, Row } from "./types";
+import type { Finger, Hand, KeyDef, KeyKind, Layout, Row } from "./types";
 
 /** Rows of the main block, top to bottom, in the order they are drawn. */
 export const ROW_ORDER: readonly Row[] = ["function", "number", "top", "home", "bottom", "modifier"];
@@ -210,9 +213,47 @@ const KEYS_BY_ROW: Readonly<Record<Row, readonly KeyDef[]>> = {
   modifier: MODIFIER_ROW,
 };
 
-/** The keys of one row of the main block, left to right. */
-export function rowKeys(row: Row): readonly KeyDef[] {
-  return KEYS_BY_ROW[row];
+/**
+ * The key an ISO keyboard has between the left Shift and Z. It is not in
+ * `KEYS`, which describes a US keyboard. The left pinky presses it.
+ */
+export const EXTRA_KEY: KeyDef = def("IntlBackslash", "bottom", 1.25, 1, "char", "left-pinky");
+
+const moved = (code: string, place: Partial<KeyDef>): KeyDef => ({ ...(KEY_BY_CODE.get(code) as KeyDef), ...place });
+
+/** The keys an ISO keyboard has in another place or size, besides the one it has more. */
+const ISO_KEYS = {
+  Backslash: moved("Backslash", { row: "home", x: 12.75, w: 1 }),
+  /** The lower half of the tall key: the half beside the home row, which the pinky reaches for. */
+  Enter: moved("Enter", { x: 13.75, w: 1.25 }),
+  ShiftLeft: moved("ShiftLeft", { w: 1.25 }),
+};
+
+const ISO_BY_ROW: Readonly<Record<Row, readonly KeyDef[]>> = {
+  ...KEYS_BY_ROW,
+  top: TOP_ROW.filter((k) => k.code !== "Backslash"),
+  home: [...HOME_ROW.filter((k) => k.code !== "Enter"), ISO_KEYS.Backslash, ISO_KEYS.Enter],
+  bottom: [ISO_KEYS.ShiftLeft, EXTRA_KEY, ...BOTTOM_ROW.filter((k) => k.code !== "ShiftLeft")],
+};
+const ISO_LIST: readonly KeyDef[] = ROW_ORDER.flatMap((row) => ISO_BY_ROW[row]);
+const ISO_BY_CODE: ReadonlyMap<string, KeyDef> = new Map(ISO_LIST.map((k) => [k.code, k]));
+
+/** The part of a layout that decides which keys there are. */
+type Board = Pick<Layout, "shape">;
+
+/** Every key of the main block of the keyboard a layout belongs to, in the order of `KEYS`. */
+export function keysOf(layout: Board): readonly KeyDef[] {
+  return layout.shape === "iso" ? ISO_LIST : KEYS;
+}
+
+/** The key with this code on the keyboard a layout belongs to, or `undefined` when that keyboard has none. */
+export function keyOn(layout: Board, code: string): KeyDef | undefined {
+  return (layout.shape === "iso" ? ISO_BY_CODE : KEY_BY_CODE).get(code);
+}
+
+/** The keys of one row of the main block, left to right: of a US keyboard unless a layout says otherwise. */
+export function rowKeys(row: Row, layout?: Board): readonly KeyDef[] {
+  return (layout?.shape === "iso" ? ISO_BY_ROW : KEYS_BY_ROW)[row];
 }
 
 /**
@@ -311,5 +352,6 @@ export const CLUSTER_KEY_BY_CODE: ReadonlyMap<string, ClusterKey> = new Map(
 
 /** The finger for any key code (main block, navigation keys or number pad), or `null` if unknown. */
 export function fingerOfCode(code: string): Finger | null {
+  if (code === EXTRA_KEY.code) return EXTRA_KEY.finger;
   return KEY_BY_CODE.get(code)?.finger ?? CLUSTER_KEY_BY_CODE.get(code)?.finger ?? null;
 }

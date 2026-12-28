@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { describeRun, layoutChart, linePath, nearestIndex, niceTicks, secondTicks, type RunSeries } from "./chart";
+import { computeStats } from "@/engine/stats";
+import { session, type } from "@/engine/testing";
+import { describeRun, layoutChart, linePath, nearestIndex, niceTicks, secondTicks, toSeries, withoutMistakes, type RunSeries } from "./chart";
 
 const SERIES: RunSeries = { wpm: [50, 60, 70], burst: [60, 60, 80], errors: [0, 2, 1] };
 
@@ -189,6 +191,32 @@ describe("describeRun", () => {
     expect(describeRun({ wpm: [36], burst: [36], errors: [1] })).toBe(
       "Speed over 1 second. You finished at 36 wpm. You made 1 mistake.",
     );
+  });
+
+  it("says that most mistakes were in one second only when they were", () => {
+    // Two of five is the most in any one second, but not most of them.
+    const spread = describeRun({ wpm: [40, 40, 40, 40], burst: [40, 40, 40, 40], errors: [2, 1, 1, 1] });
+    expect(spread).toContain("You made 5 mistakes.");
+    // Three of five are.
+    const bunched = describeRun({ wpm: [40, 40, 40], burst: [40, 40, 40], errors: [3, 1, 1] });
+    expect(bunched).toContain("You made 5 mistakes, most of them in second 1.");
+  });
+
+  it("says nothing about mistakes where nobody can know them", () => {
+    const free = withoutMistakes({ wpm: [40, 44], burst: [40, 48], errors: [0, 0] });
+    expect(describeRun(free)).toBe(
+      "Speed over 2 seconds. You finished at 44 wpm. Your fastest second was second 2 at 48 wpm, and your slowest was second 1 at 40 wpm.",
+    );
+    expect(layoutChart(free, 400)).toMatchObject({ strip: null, errorBars: [], errorMax: 0 });
+  });
+
+  it("counts a letter left out as one mistake, the way the result does", () => {
+    const s = session("the morning was quiet");
+    type(s, "the mrning was quiet");
+    const stats = computeStats(s.record());
+    // The r, n, i, n and g of "mrning" and the Space after it are six wrong presses by their place in the word.
+    expect(stats.keystrokes.incorrect).toBe(6);
+    expect(describeRun(toSeries(stats.perSecond))).toContain("You made 1 mistake.");
   });
 
   it("has something to say about an empty run", () => {

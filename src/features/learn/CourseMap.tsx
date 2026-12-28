@@ -6,6 +6,7 @@ import { STAGES, unitsOfStage, type UnitMeta } from "@/content/curriculum";
 import type { Stage } from "@/content/curriculum/types";
 import type { UnitProgress } from "@/store/progress";
 import { ButtonLink, Card, Kbd, PageHeader, ProgressBar } from "@/ui";
+import { PhoneCard } from "./PhoneCard";
 import { useCourse, type Course } from "./useCourse";
 
 /** Keycaps shown on a unit card before the rest are summed up as "+3". */
@@ -199,6 +200,7 @@ export function CourseMap() {
         title="Learn to touch type"
         lead="Short units take you from the home row to every key on the keyboard. Follow them in order, or open any unit you like: nothing is locked."
       />
+      <PhoneCard path="/learn/" className="mb-4" />
       <ContinueCard course={course} />
 
       {core.map((stage) => (

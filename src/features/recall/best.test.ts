@@ -45,6 +45,14 @@ describe("best scores", () => {
     expect((await getBest("dvorak", "find"))?.correct).toBe(5);
   });
 
+  it("keeps one best for the two QWERTYs", async () => {
+    await saveBest("qwerty", "find", { correct: 17, total: 20, avgMs: 1400 }, NOON);
+    expect((await getBest("qwerty-uk", "find"))?.correct).toBe(17);
+    await saveBest("qwerty-uk", "find", { correct: 19, total: 20, avgMs: 1400 }, NOON);
+    expect((await getBest("qwerty", "find"))?.correct).toBe(19);
+    expect(bestKey("qwerty-uk", "find")).toBe("recall.best.qwerty.find");
+  });
+
   it("does not trust stored values of the wrong shape", async () => {
     await setValue(bestKey("qwerty", "find"), "junk", NOON);
     await setValue(bestKey("qwerty", "place"), { correct: "many", total: 20 }, NOON);

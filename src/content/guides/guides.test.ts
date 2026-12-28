@@ -212,7 +212,7 @@ describe("the guide about Vim", () => {
   const minutes = (upTo: number) => VIM_UNITS.filter((u) => VIM_STAGES.findIndex((s) => s.id === u.stage) < upTo).reduce((sum, u) => sum + u.minutes, 0);
 
   it("says how long the course is, and where one can stop", () => {
-    // 62 minutes and the 11 of vim-lines are 73 for the first stage, and 838 in all.
+    // 62 minutes and the 11 of vim-lines are 73 for the first stage, and 846 in all.
     expect(minutes(1)).toBe(73);
     expect(text).toContain("After stage 1, about 75 minutes");
     // 73 + 72 + 41 + 78 + 46 + 79 = 389, which is 6.5 hours.

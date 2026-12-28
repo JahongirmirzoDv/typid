@@ -264,6 +264,118 @@ test.describe("Teacher mode", () => {
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
   });
 
+  test("on a shared computer the next pupil starts clean, and the first one gets everything back from the file", async ({ page, browser, baseURL }, testInfo) => {
+    test.setTimeout(120_000);
+    const link = await makeLink(page, TITLE, [FIRST.title, SECOND.title]);
+    const nextLink = await makeLink(page, "Week 2: go on", [SECOND.title]);
+
+    // The first pupil learns a lesson. Nobody asks whose progress it is: there was none before.
+    const first = await pupilPage(browser, baseURL);
+    await first.goto(link);
+    await first.getByRole("link", { name: `Start with ${FIRST.title}` }).click();
+    await completeUnit(first);
+    await unitResult(first).getByRole("link", { name: "Back to your assignment" }).click();
+    await expect(first.getByText("1 of 2 lessons done")).toBeVisible();
+
+    // The computer goes to the next pupil, with a page of the first one still open in another tab.
+    const learned = (p: Page, units: number) => expect(p.getByText(new RegExp(`^${units} of 81\\s+units learned$`))).toBeVisible();
+    await first.goto("/learn/");
+    await learned(first, 1);
+    const next = await first.context().newPage();
+    await next.goto(nextLink);
+    const question = next.getByRole("heading", { name: "This browser already has progress. Is it yours?" });
+    await expect(question).toBeVisible();
+    await expect(next.getByText("From before you opened “Week 2: go on”: 1 lesson learned")).toBeVisible();
+
+    const save = async () => {
+      await next.getByRole("button", { name: "No, I am someone else" }).click();
+      const downloading = next.waitForEvent("download");
+      await next.getByRole("button", { name: "Save the file" }).click();
+      const download = await downloading;
+      expect(download.suggestedFilename()).toMatch(/^typid-backup-earlier-learner-\d{4}-\d{2}-\d{2}-\d{4}\.json$/);
+      const file = testInfo.outputPath(download.suggestedFilename());
+      await download.saveAs(file);
+      await expect(next.getByRole("heading", { name: "Is the file there?" })).toBeFocused();
+      return file;
+    };
+
+    // Leaving in the middle takes nothing away.
+    await save();
+    await expect(next.getByRole("button", { name: "Start clean" })).toBeDisabled();
+    await next.reload();
+    await expect(question).toBeVisible();
+    await learned(first, 1);
+
+    const file = await save();
+    await next.getByLabel("I can see the file").check();
+    await next.getByRole("button", { name: "Start clean" }).dblclick();
+    await expect(next.getByRole("heading", { name: "Week 2: go on" })).toBeVisible();
+    await expect(next.getByText("0 of 1 lesson done")).toBeVisible();
+    // The other tab does not go on with what it still remembers.
+    await learned(first, 0);
+
+    // Asked once: neither the same link nor the page itself asks again.
+    await next.goto(nextLink);
+    await expect(next.getByRole("heading", { name: "Week 2: go on" })).toBeVisible();
+    await expect(question).toHaveCount(0);
+
+    // Another day the first pupil restores the file in a browser of their own.
+    const home = await pupilPage(browser, baseURL);
+    await home.goto("/settings/");
+    await expect(async () => {
+      const choosing = home.waitForEvent("filechooser", { timeout: 2000 });
+      await home.locator("#settings-data").getByRole("button", { name: "Choose a backup file" }).click();
+      await (await choosing).setFiles(file);
+    }).toPass();
+    await home.getByRole("dialog", { name: "Restore this backup?" }).getByRole("button", { name: "Replace my data" }).click();
+    await expect(home.getByText("Backup restored.")).toBeVisible();
+    await home.goto("/learn/");
+    await learned(home, 1);
+    await home.goto("/assignment/");
+    await expect(home.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(home.getByText("1 of 2 lessons done")).toBeVisible();
+
+    await home.context().close();
+    await first.context().close();
+  });
+
+  test("the next pupil with the same link can say that they are someone else, and a teacher who looks is not asked", async ({ page, browser, baseURL }) => {
+    const practised = async (p: Page) => {
+      await p.goto("/about/");
+      await p.evaluate(() => localStorage.setItem("typid.progress", JSON.stringify({ state: { profile: "new", xp: 340 }, version: 1 })));
+    };
+    const question = (p: Page) => p.getByRole("heading", { name: "This browser already has progress. Is it yours?" });
+    const someoneElse = (p: Page) => p.getByRole("button", { name: "I am someone else", exact: true });
+
+    // A teacher who practises here too looks at the assignment they have just made.
+    await practised(page);
+    const link = await makeLink(page, TITLE, [FIRST.title]);
+    const opening = page.context().waitForEvent("page");
+    await page.locator("#make").getByRole("link", { name: "See it as a pupil" }).click();
+    const look = await opening;
+    await expect(look.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(question(look)).toHaveCount(0);
+    await expect(someoneElse(look)).toHaveCount(0);
+
+    // A pupil says yes, and is not asked again.
+    const pupil = await pupilPage(browser, baseURL);
+    await practised(pupil);
+    await pupil.goto(link);
+    await expect(question(pupil)).toBeVisible();
+    await pupil.getByRole("button", { name: "Yes, go on" }).click();
+    await expect(pupil.getByRole("heading", { name: TITLE })).toBeVisible();
+    await pupil.reload();
+    await expect(pupil.getByRole("heading", { name: TITLE })).toBeVisible();
+    await expect(question(pupil)).toHaveCount(0);
+
+    // For the next pupil, whose link is the same, there is a quiet button.
+    await someoneElse(pupil).click();
+    await expect(pupil.getByRole("heading", { name: "First, save the progress that is here" })).toBeFocused();
+    await pupil.getByRole("button", { name: "Go back" }).click();
+    await expect(pupil.getByRole("heading", { name: TITLE })).toBeVisible();
+    await pupil.context().close();
+  });
+
   test("teachers find their page from the foot of every page", async ({ page }) => {
     await page.goto("/learn/");
     await page.getByRole("navigation", { name: "Footer" }).getByRole("link", { name: "For teachers" }).click();

@@ -132,7 +132,8 @@ test.describe("Games", () => {
   test("Bot Race: typing the text finishes the race with a speed and a place", async ({ page }) => {
     await startGame(page, "bot-race", "Bot Race", "Start the race");
     await expect(typingArea(page)).toBeVisible();
-    await expect(page.getByText("You", { exact: true })).toBeVisible();
+    // The name on the track. The text is another one each time, and may have the word in it as well.
+    await expect(page.getByText("You", { exact: true }).first()).toBeVisible();
 
     const text = await typeShownText(page, { delay: 20 });
     expect(text.length).toBeGreaterThan(20);

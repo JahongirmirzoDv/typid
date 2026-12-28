@@ -31,7 +31,18 @@ const DAY_MS = 86_400_000;
 const today = localDay(Date.now());
 const KEY = stateKey(today);
 const learned: UnitProgress = { stars: 3, checkPassed: true, bestAccuracy: 98, bestWpm: 12, attempts: 1, completedAt: 5 };
-const HOME_UNITS = ["home-fj", "home-dk", "home-sl", "home-a-semicolon"];
+/** The units before the letters, and the first four with letters. What comes next is a unit of ten minutes: enough for a day. */
+const HOME_UNITS = [
+  "keyboard-tour",
+  "keyboard-home-position",
+  "keyboard-fingers",
+  "keyboard-space-enter-backspace",
+  "keyboard-posture",
+  "home-fj",
+  "home-dk",
+  "home-sl",
+  "home-a-semicolon",
+];
 /** Every unit before this one. */
 const before = (id: string) => UNIT_LIST.slice(0, UNIT_LIST.findIndex((u) => u.id === id)).map((u) => u.id);
 const unitsOf = (ids: string[]) => Object.fromEntries(ids.map((id) => [id, { ...learned }]));

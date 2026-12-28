@@ -167,7 +167,7 @@ export function placeInWords(layout: Layout, key: string, rows: readonly Row[]):
   const def = locate(layout, key)?.key;
   if (!def) return "";
   const row = rows.indexOf(def.row);
-  const position = rowKeys(def.row).findIndex((k) => k.code === def.code);
+  const position = rowKeys(def.row, layout).findIndex((k) => k.code === def.code);
   if (row < 0 || position < 0) return "";
   return `row ${row + 1}, position ${position + 1}`;
 }

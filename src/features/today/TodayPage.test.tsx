@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { act, useEffect, type ReactNode } from "react";
+import { Suspense, act, lazy, useEffect, type ComponentType, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { TypingSession } from "@/engine/session";
@@ -63,6 +63,26 @@ vi.mock("./TypedParts", () => {
     ),
   };
 });
+vi.mock("./DrillPart", () => ({
+  DrillPart: ({ id, drill, onDone }: { id: string; drill: { mode: string }; onDone(run: FinishedRun, notes: string[]): void }) => (
+    <button data-do={id} onClick={() => onDone(typedRun(), ["A line about the drill."])}>
+      {drill.mode}
+    </button>
+  ),
+}));
+// `next/dynamic` is React.lazy inside a Suspense boundary (see the lazy-loading guide in Next's docs).
+vi.mock("next/dynamic", () => ({
+  default: (loader: () => Promise<ComponentType<object>>) => {
+    const Lazy = lazy(() => loader().then((component) => ({ default: component })));
+    return function Dynamic(props: object) {
+      return (
+        <Suspense fallback={null}>
+          <Lazy {...props} />
+        </Suspense>
+      );
+    };
+  },
+}));
 vi.mock("./RecapPart", () => ({ Recap: ({ finished }: { finished: boolean }) => <p>{finished ? "All done" : "Recap"}</p> }));
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
@@ -71,7 +91,18 @@ const DAY_MS = 86_400_000;
 const today = localDay(Date.now());
 const KEY = stateKey(today);
 const learned: UnitProgress = { stars: 3, checkPassed: true, bestAccuracy: 98, bestWpm: 12, attempts: 1, completedAt: 5 };
-const HOME_UNITS = ["home-fj", "home-dk", "home-sl", "home-a-semicolon"];
+/** The units before the letters, and the first four with letters. What comes next is a unit of ten minutes: enough for a day. */
+const HOME_UNITS = [
+  "keyboard-tour",
+  "keyboard-home-position",
+  "keyboard-fingers",
+  "keyboard-space-enter-backspace",
+  "keyboard-posture",
+  "home-fj",
+  "home-dk",
+  "home-sl",
+  "home-a-semicolon",
+];
 
 let host: HTMLDivElement;
 let root: Root;
@@ -273,5 +304,151 @@ describe("TodayPage: today's record", () => {
     await press("Continue");
     await press("Skip for today");
     expect(partOnScreen()).toContain("Weak keys");
+  });
+});
+
+/** The parts on the list, by name. */
+const partsShown = () => [...host.querySelectorAll("ol li p:first-child")].map((p) => p.textContent?.replace(/ \((next|done)\)$/, ""));
+const link = (words: string) => [...host.querySelectorAll("a")].find((a) => a.textContent?.trim() === words);
+const unitsDone = (ids: readonly string[], at = 5) => Object.fromEntries(ids.map((id) => [id, { ...learned, completedAt: at }]));
+/** Has the learner practise last this many days ago. */
+const lastPractice = (daysAgo: number) =>
+  store.db().days.put({ day: localDay(Date.now() - daysAgo * DAY_MS), activeMs: 60_000, runs: 1, chars: 100, xp: 10 });
+
+describe("TodayPage: the first days", () => {
+  beforeEach(async () => {
+    await wipeData();
+    useProgress.setState({ units: {} });
+  });
+
+  it("puts short units together until the day has about ten minutes, and keeps to them", async () => {
+    await open();
+    // 5 + 3 + 4 minutes: with two units it would still be 8.
+    expect(partsShown()).toEqual(["Start the course", "One more unit", "One more unit", "Recap"]);
+    expect(text()).toContain("About 12 minutes");
+
+    // The first unit was done on its own page: the next one of the day follows, and no other joins them.
+    act(() => useProgress.setState({ units: unitsDone(["keyboard-tour"], Date.now()) }));
+    await comeBack();
+    expect(partsShown()).toHaveLength(4);
+    expect(partSays("Next unit")).toContain("(done)");
+    expect(link("Start")?.getAttribute("href")).toBe("/learn/keyboard-home-position/?from=today");
+    expect((await saved()).unit?.id).toBe("keyboard-tour");
+  });
+
+  it("skips all of the day's units at once", async () => {
+    await open();
+    await press("Skip for today");
+    expect((await saved()).done).toMatchObject({ new: { skipped: true }, "unit:keyboard-home-position": { skipped: true } });
+    expect(partOnScreen()).toContain("Recap");
+  });
+
+  it("teaches new keys once a day, also when they were learned before the session was opened", async () => {
+    const intro = HOME_UNITS.slice(0, 5);
+    useProgress.setState({ units: { ...unitsDone(intro), ...unitsDone(["home-fj"], Date.now()) } });
+    await open();
+    expect(partSays("New keys")).toContain("(done)");
+    expect(link("Start")).toBeUndefined();
+    // Their first review is for another day.
+    expect(partSays("Reviews")).toBeUndefined();
+  });
+});
+
+describe("TodayPage: after a break", () => {
+  it("is an easy day, with the next unit one click away", async () => {
+    await lastPractice(10);
+    await open();
+    expect(partsShown()).toEqual(["Reviews", "Weak keys", "Real text", "Recap"]);
+    expect(text()).toContain("Welcome back! It has been 10 days, and forgetting a little is normal.");
+    expect(link("Open the next unit anyway")?.getAttribute("href")).toBe("/learn/home-review/?from=today");
+  });
+
+  it("stays one when some practice of today is in, and shows the unit when it was learned all the same", async () => {
+    await lastPractice(10);
+    await open();
+    await lastPractice(0);
+    act(() => useProgress.setState((s) => ({ units: { ...s.units, ...unitsDone(["home-review"], Date.now()) } })));
+    act(() => root.unmount());
+    root = createRoot(host);
+    await open();
+    expect(partsShown()).toEqual(["Reviews", "Next unit", "Weak keys", "Real text", "Recap"]);
+    expect(partSays("Next unit")).toContain("(done)");
+    expect(link("Open the next unit anyway")).toBeUndefined();
+  });
+
+  it("outlives another tab with last week's version, which writes the record without the plan", async () => {
+    await lastPractice(10);
+    await open();
+    await updateValue(KEY, (old) => {
+      const { plan, ...rest } = old as DayState;
+      expect(plan).not.toBeNull();
+      return { ...rest, done: { ...rest.done, review: there } };
+    }, 5);
+    await press("Start");
+    expect(partOnScreen()).toContain("Weak keys");
+    expect((await saved()).plan?.kind).toBe("back");
+  });
+});
+
+describe("TodayPage: a day with much forgotten", () => {
+  it("holds new keys back, kindly, with a way round it", async () => {
+    // The next unit has new keys: G and H.
+    useProgress.setState({ units: unitsDone([...HOME_UNITS, "home-review"]) });
+    await open();
+    expect(partsShown()).toContain("New keys");
+    await press("Start");
+    // Four of five are answered already, and two of those missed.
+    const review: ReviewProgress = { keys: ["f", "j", "d", "k", "s"], first: { f: false, j: false, d: true, k: true }, again: ["f", "j"] };
+    await arrives({}, { review });
+    await comeBack();
+    await press("Skip this part");
+    // Four answers are too few to say that much was forgotten.
+    expect(link("Start")).toBeDefined();
+
+    // Answered to the end, it is 3 of 5: 60%, less than 70%.
+    await arrives({ review: there }, { review: { ...review, first: { ...review.first, s: true } } });
+    await comeBack();
+    expect(link("Start")).toBeUndefined();
+    expect(partOnScreen()).toContain("Weak keys");
+  });
+
+  it("says so with the result of the reviews", async () => {
+    useProgress.setState({ units: unitsDone([...HOME_UNITS, "home-review"]) });
+    await arrives({}, { review: { keys: ["f", "j", "d", "k", "s"], first: { f: false, j: false, d: true, k: true }, again: ["f", "j"] } });
+    await open();
+    await press("Continue");
+    await press("answer");
+    expect(text()).toContain("3/5");
+    expect(text()).toContain("Some keys slipped away today. That happens to everyone, so new keys can wait for another day.");
+    expect(link("Learn new keys anyway")?.getAttribute("href")).toBe("/learn/home-gh/?from=today");
+    await press("Continue");
+    expect(partOnScreen()).toContain("Weak keys");
+  });
+});
+
+describe("TodayPage: for someone who types already", () => {
+  it("is a suggestion of drills, the same after a reload", async () => {
+    await wipeData();
+    useProgress.setState({ profile: "experienced", placementWpm: 64, units: {} });
+    await open();
+    expect(partsShown()).toEqual(["Weak keys", "Speed drill", "Steady drill", "Real text", "Recap"]);
+    expect(text()).toContain("This is a suggestion");
+    const { plan } = await saved();
+    await press("Start");
+    await press("weak");
+    await press("Continue");
+    expect(host.querySelector('[data-do="speed"]')?.textContent).toBe(plan?.drills?.speed.mode);
+    await press("speed");
+    expect(text()).toContain("Speed drill: done");
+    expect(text()).toContain("A line about the drill.");
+
+    // Faster by now: the drills of the day stay as they were chosen.
+    act(() => useProgress.setState({ placementWpm: 110 }));
+    act(() => root.unmount());
+    root = createRoot(host);
+    await open();
+    expect((await saved()).plan).toEqual(plan);
+    expect(partSays("Steady drill")).toContain("(next)");
+    expect(await partsDone()).toEqual(["speed", "weak"]);
   });
 });

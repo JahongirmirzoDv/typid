@@ -15,8 +15,8 @@ export interface RunSeries {
   wpm: readonly number[];
   /** Raw speed during each second alone. */
   burst: readonly number[];
-  /** Wrong keystrokes during each second. */
-  errors: readonly number[];
+  /** Mistakes during each second; `null` when nobody can know them (see `withoutMistakes`). */
+  errors: readonly number[] | null;
 }
 
 export interface Point {
@@ -42,7 +42,7 @@ export interface ChartLayout {
   height: number;
   /** The speed plot. */
   plot: Box;
-  /** The mistakes strip, or `null` for a run with no mistakes. */
+  /** The mistakes strip, or `null` for a run with no mistakes, or none that are known. */
   strip: Box | null;
   /** How far the first and last second sit inside the plot's edges. */
   inset: number;
@@ -85,6 +85,14 @@ export function toSeries(samples: readonly SecondSample[]): RunSeries {
     burst: samples.map((s) => s.burst),
     errors: samples.map((s) => s.errors),
   };
+}
+
+/**
+ * The same run with nothing said about mistakes. For free writing, which has no
+ * text to compare with: a count of zero would read as "no mistakes".
+ */
+export function withoutMistakes(series: RunSeries): RunSeries {
+  return { ...series, errors: null };
 }
 
 /** The smallest of 1, 2, 5 times a power of ten that is at least `raw`, and never under 1. */
@@ -133,6 +141,7 @@ export function linePath(points: readonly Point[]): string {
 /** Everything needed to draw a run in a space `width` pixels wide. */
 export function layoutChart(series: RunSeries, width: number): ChartLayout {
   const n = series.wpm.length;
+  const errors = series.errors ?? [];
 
   let top = 0;
   for (let i = 0; i < n; i++) top = Math.max(top, series.wpm[i] ?? 0, series.burst[i] ?? 0);
@@ -144,7 +153,7 @@ export function layoutChart(series: RunSeries, width: number): ChartLayout {
   const plotWidth = Math.max(MIN_PLOT_WIDTH, width - left - MARGIN.right);
   const plot: Box = { x: left, y: MARGIN.top, w: plotWidth, h: PLOT_HEIGHT };
 
-  const errorMax = series.errors.reduce((m, e) => Math.max(m, e), 0);
+  const errorMax = errors.reduce((m, e) => Math.max(m, e), 0);
   const strip: Box | null =
     errorMax > 0 ? { x: plot.x, y: plot.y + plot.h + STRIP_GAP, w: plot.w, h: STRIP_HEIGHT } : null;
   const bottom = strip ? strip.y + strip.h : plot.y + plot.h;
@@ -161,7 +170,7 @@ export function layoutChart(series: RunSeries, width: number): ChartLayout {
   if (strip) {
     const barWidth = Math.min(MAX_BAR_WIDTH, Math.max(1.5, step - BAR_GAP));
     for (let i = 0; i < n; i++) {
-      const count = series.errors[i] ?? 0;
+      const count = errors[i] ?? 0;
       if (count <= 0) continue;
       const h = Math.max(2, (count / errorMax) * strip.h);
       errorBars.push({ index: i, count, x: xs[i] - barWidth / 2, y: strip.y + strip.h - h, w: barWidth, h });
@@ -232,14 +241,11 @@ export function describeRun(series: RunSeries): string {
     );
   }
 
-  const total = series.errors.reduce((sum, e) => sum + e, 0);
-  if (total === 0) {
-    parts.push("You made no mistakes.");
-  } else {
+  if (series.errors) {
+    const total = series.errors.reduce((sum, e) => sum + e, 0);
     const worst = indexOfMax(series.errors);
-    const alone = series.errors.filter((e) => e === series.errors[worst]).length === 1;
-    const where = total > 1 && alone ? `, most of them in second ${worst + 1}` : "";
-    parts.push(`You made ${total} ${total === 1 ? "mistake" : "mistakes"}${where}.`);
+    const where = total > 1 && series.errors[worst] * 2 > total ? `, most of them in second ${worst + 1}` : "";
+    parts.push(total === 0 ? "You made no mistakes." : `You made ${total} ${total === 1 ? "mistake" : "mistakes"}${where}.`);
   }
   return parts.join(" ");
 }

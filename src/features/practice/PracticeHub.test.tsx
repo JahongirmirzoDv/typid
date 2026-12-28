@@ -2,6 +2,7 @@
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { UNIT_LIST } from "@/content/curriculum";
 import { useSyncStatus } from "@/features/sync/status";
 import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
@@ -34,7 +35,8 @@ let root: Root;
 const mount = (node: ReactNode) => act(() => root.render(node));
 const theSwitch = () => host.querySelector<HTMLButtonElement>('button[role="switch"]');
 const groups = () => host.querySelectorAll("h2").length;
-const cards = () => [...host.querySelectorAll("ul a")].map((a) => a.querySelector("span")?.textContent);
+const cards = () => [...host.querySelectorAll("li")].map((card) => card.querySelector("span")?.textContent);
+const passed = { stars: 3 as const, checkPassed: true };
 
 /** Space on the switch, as a browser turns it into a click. */
 function press(el: HTMLElement | null) {
@@ -59,13 +61,22 @@ afterEach(() => {
 
 describe("the practice hub before the alphabet checkpoint", () => {
   it("shows four things and says when the rest appear, without calling anything locked", () => {
+    useProgress.setState({ units: { "home-fj": passed } } as never);
     mount(<PracticeHub />);
     expect(cards()).toEqual(["Recall", "Weak keys", "Words from keys I know", "Test"]);
+    expect(host.querySelectorAll("li a")).toHaveLength(4);
     expect(host.textContent).toContain(
       "The rest of the practice modes appear after the alphabet checkpoint. Turn on Show everything to see them now.",
     );
     // The site promises that nothing is locked: the other modes are only out of sight.
     expect(host.textContent).not.toMatch(/lock/i);
+  });
+
+  it("sends somebody who knows no letters yet to the next lesson", () => {
+    mount(<PracticeHub />);
+    expect(cards()).toEqual(["Next lesson", "Recall", "Test", "Words from keys I know"]);
+    // The last one is not a link: there is nothing behind it yet.
+    expect([...host.querySelectorAll("li a")].map((a) => a.getAttribute("href"))).toEqual([`/learn/${UNIT_LIST[0].id}/`, "/recall/", "/"]);
   });
 
   it("keeps the keyboard focus on Show everything when it is turned on, and off again", () => {
@@ -104,5 +115,17 @@ describe("the practice hub, when something arrives from another device", () => {
     act(() => useSyncStatus.setState((s) => ({ arrived: s.arrived + 1 })));
     await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
     expect(host.textContent).toContain("321");
+  });
+});
+
+describe("the card of the mode where you write", () => {
+  it("shows no best: two words typed fast are not a record", async () => {
+    useSettings.setState({ showAllPractice: true });
+    stored = [{ mode: resultModeId("your-words"), wpm: 654 }, { mode: resultModeId("quotes"), wpm: 321 }];
+    mount(<PracticeHub />);
+    await act(async () => void (await new Promise((resolve) => setTimeout(resolve, 0))));
+    expect(host.textContent).toContain("Your own words");
+    expect(host.textContent).toContain("321");
+    expect(host.textContent).not.toContain("654");
   });
 });

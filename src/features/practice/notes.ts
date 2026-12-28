@@ -108,7 +108,7 @@ export function resultNotes(input: NoteInput): string[] {
       break;
     }
     case "blind": {
-      const wrong = wrongKeys(record);
+      const wrong = stats.slips ?? wrongKeys(record);
       out.push(
         wrong === 0
           ? "No mistakes, and you could not see any of it."

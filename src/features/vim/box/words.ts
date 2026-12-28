@@ -90,13 +90,22 @@ export function plainMessage(message: string): Note | null {
   return error ? { tone: "error", text: message.replace(/^E\d+: */, ""), vim: message } : { tone: "info", text: message };
 }
 
-/** Keys that `vim-rescue` explains, because people press them by accident. */
-const RESCUE: ReadonlySet<string> = new Set(["q:", "q/", "q?", "<C-z>"]);
+/** Keys that a unit explains without teaching them: those people press by accident, and those that other editors have. */
+const EXPLAINED: Readonly<Record<string, string>> = {
+  "q:": "vim-rescue",
+  "q/": "vim-rescue",
+  "q?": "vim-rescue",
+  "<C-z>": "vim-rescue",
+  gc: "vim-at-work",
+  gd: "vim-at-work",
+  gD: "vim-at-work",
+};
 
 /** The answer to a command of real Vim that the box does not do. */
 export function refusal({ name, operator }: Pick<CommandEvent, "name" | "operator">): string {
   const skill = VIM_SKILLS.find((s) => s.refused?.some((r) => r === name || r === operator));
-  const unit = RESCUE.has(name) ? vimUnit("vim-rescue") : skill && unitOfSkill(skill.id);
+  const about = EXPLAINED[name] ?? EXPLAINED[operator ?? ""];
+  const unit = about ? vimUnit(about) : skill && unitOfSkill(skill.id);
   return unit ? `This box does not do that. You read about it in “${unit.title}”.` : "This practice box does not know that command yet.";
 }
 

@@ -1,16 +1,17 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { MeetStep as MeetStepDef } from "@/content/curriculum/types";
+import { qwerty, qwertyUk } from "@/content/layouts";
 import { MeetStep } from "./MeetStep";
-import type { StepOutcome } from "./shared";
+import { instructionOf, type StepOutcome } from "./shared";
 import { keyDown, keyUp, learner, litKeys, notices, openStage, press, type Stage } from "./testing";
 
 const REMINDER = "Use the left Shift for this one: Shift is held by the hand that is not pressing the key.";
 const SLASH = { code: "Slash", key: "?" };
 
 /** The card that introduces one key of a unit. */
-function meet(unitId: string, key: string) {
-  const who = learner(unitId);
+function meet(unitId: string, key: string, layout = qwerty) {
+  const who = learner(unitId, {}, layout);
   const step = who.ctx.unit.steps.find((s): s is MeetStepDef => s.kind === "meet" && s.key === key);
   if (!step) throw new Error(`${unitId} has no card for ${key}`);
   const onDone = vi.fn<(outcome: StepOutcome) => void>();
@@ -117,6 +118,32 @@ describe("meeting a key that needs no Shift", () => {
     expect(counted()).toBe(`1 of ${step.presses} presses done`);
     expect(notices(stage)).toEqual([]);
   });
+
+  it("leaves how to reach the key to the step's instruction, which already stands above the card", () => {
+    const { ctx, step, onDone } = meet("top-ei", "e");
+    stage.show(<MeetStep step={step} ctx={ctx} onDone={onDone} />);
+    expect(instructionOf(step, ctx)).toBe("E — left middle finger. Reach up from D, then come back to D.");
+    expect(stage.text()).not.toContain("left middle finger");
+  });
+});
+
+describe("a keyboard that is not the one of the settings", () => {
+  it("is told what the right key typed, and not that it was another key", () => {
+    // UK keys in the settings, a US keyboard on the desk: Shift with ' types ".
+    const { ctx, step, onDone } = meet("symbols-at-hash-dollar", "@", qwertyUk);
+    stage.show(<MeetStep step={step} ctx={ctx} onDone={onDone} />);
+    expect(litKeys(stage).sort()).toEqual(["Quote", "ShiftLeft"]);
+
+    press(window, { code: "Quote", key: '"' }, "left");
+    expect(notices(stage)).toEqual(['That key typed " on your computer. Look for @.']);
+    expect(counted()).toBe(`0 of ${step.presses} presses done`);
+    // Without Shift it is the right key all the same, and only Shift is missing.
+    press(window, { code: "Quote", key: "'" });
+    expect(notices(stage)).toEqual(["That was '. Look for @."]);
+
+    press(window, { code: "Digit2", key: "@" }, "right");
+    expect(counted()).toBe(`1 of ${step.presses} presses done`);
+  });
 });
 
 describe("meeting ^ when the left index finger presses 6", () => {
@@ -133,7 +160,7 @@ describe("meeting ^ when the left index finger presses 6", () => {
     const { ctx, step, onDone } = meetCaret("right");
     stage.show(<MeetStep step={step} ctx={ctx} onDone={onDone} />);
     expect(litKeys(stage).sort()).toEqual(["Digit6", "ShiftLeft"]);
-    expect(stage.text()).toContain("hold the left Shift key with your left pinky");
+    expect(instructionOf(step, ctx)).toContain("hold the left Shift key with your left pinky");
 
     press(window, CARET, "left");
     expect(counted()).toBe(`1 of ${step.presses} presses done`);
@@ -144,7 +171,7 @@ describe("meeting ^ when the left index finger presses 6", () => {
     stage.show(<MeetStep step={step} ctx={ctx} onDone={onDone} />);
     // One key for each hand: 6 for the left index finger, Shift for the right pinky.
     expect(litKeys(stage).sort()).toEqual(["Digit6", "ShiftRight"]);
-    expect(stage.text()).toContain(
+    expect(instructionOf(step, ctx)).toBe(
       "^ — hold the right Shift key with your right pinky, then press the 6 key with your left index finger (two rows up and two keys right from F).",
     );
     expect(stage.text()).not.toContain("left Shift");

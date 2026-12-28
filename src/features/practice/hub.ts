@@ -22,11 +22,41 @@ export const STARTER_ENTRIES: readonly StarterEntry[] = [
   {
     id: "known-keys",
     title: "Words from keys I know",
-    about: "Real words made only of the keys the course has taught you.",
+    about: "Only the keys the course has taught you: groups of letters at first, then real words.",
     href: "/practice/known-keys/",
   },
   { id: "test", title: "Test", about: "See how fast and how accurate you are right now.", href: "/" },
 ];
+
+/** A card for a beginner. Without a `href` there is nothing behind it yet, and it says when there will be. */
+export interface StarterCard extends Omit<StarterEntry, "href"> {
+  href: string | null;
+}
+
+/**
+ * The four cards for this beginner. Before the first letter the weak-keys
+ * drill and the words made of known keys have nothing to give: one makes room
+ * for the next lesson, the other says when it comes.
+ */
+export function starterCards(who: {
+  knownKeys: readonly string[];
+  next: { id: string; title: string } | null;
+}): readonly StarterCard[] {
+  const { knownKeys, next } = who;
+  if (next === null || knownKeys.some((key) => /^[a-z]$/.test(key))) return STARTER_ENTRIES;
+  const [recall, , words, test] = STARTER_ENTRIES;
+  return [
+    {
+      id: "lesson",
+      title: "Next lesson",
+      about: `${next.title}. The course teaches you the keys, a few at a time.`,
+      href: `/learn/${next.id}/`,
+    },
+    recall,
+    test,
+    { ...words, about: "Comes here after the first lesson that teaches you letters.", href: null },
+  ];
+}
 
 /**
  * True when the hub shows every mode: the alphabet checkpoint is passed, the

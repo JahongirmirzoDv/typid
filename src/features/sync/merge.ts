@@ -40,7 +40,7 @@ const ASSIGNMENTS_KEY = "teacher-assignments";
 const ASSIGNMENTS_KEPT = 8;
 /** The daily challenge: every day played, with its first try (`features/practice/daily.ts`). */
 const DAILY_KEY = "practice.daily";
-/** Which parts of a day's session are finished: "today.2026-12-26" (`features/today/plan.ts`). */
+/** How a day's session was planned and which of its parts are finished: "today.2026-12-26" (`features/today/plan.ts`). */
 const TODAY_PREFIX = "today.";
 
 /** How a table's rows are told apart. A table that is not here is not carried between devices. */
@@ -241,10 +241,28 @@ function mergeDaily(mine: Row, theirs: Row): Row {
 
 const answered = (review: unknown) => (isRow(review) && isRow(review.first) ? Object.keys(review.first).length : -1);
 
+/**
+ * How a day was planned when it was first opened. Two devices that each opened it get the plan of the first one.
+ * Older versions of the site keep no plan, and drop it when they write the record.
+ */
+function firstPlan(mine: unknown, theirs: unknown): Row | null {
+  if (!isRow(mine) || !isRow(theirs)) return isRow(mine) ? mine : isRow(theirs) ? theirs : null;
+  if (num(mine.at) !== num(theirs.at)) return num(mine.at) < num(theirs.at) ? mine : theirs;
+  return canonical(mine) <= canonical(theirs) ? mine : theirs;
+}
+
 /** One day's session, finished in parts on two devices. */
 function mergeToday(mine: Row, theirs: Row): Row {
-  const done: Row = { ...(isRow(theirs.done) ? theirs.done : null) };
-  for (const [part, here] of Object.entries(isRow(mine.done) ? mine.done : {})) {
+  const plan = firstPlan(mine.plan, theirs.plan);
+  // The plan holds its unit too, and the two belong together: "new" among the finished parts is that unit.
+  const unit = (plan && Array.isArray(plan.units) ? plan.units[0] : undefined) ?? mine.unit ?? theirs.unit ?? null;
+  const doneIn = (row: Row): Row => {
+    const { new: learned, ...rest } = isRow(row.done) ? row.done : {};
+    const another = isRow(row.unit) && isRow(unit) && row.unit.id !== unit.id;
+    return learned === undefined || another ? rest : { new: learned, ...rest };
+  };
+  const done = doneIn(theirs);
+  for (const [part, here] of Object.entries(doneIn(mine))) {
     const there = done[part];
     // Done counts for more than skipped; of two that are alike, the first.
     const rank = (x: unknown) => (isRow(x) ? (x.skipped === true ? 1 : 2) : 0);
@@ -253,7 +271,8 @@ function mergeToday(mine: Row, theirs: Row): Row {
   return {
     ...theirs,
     review: answered(mine.review) > answered(theirs.review) ? mine.review : theirs.review,
-    unit: mine.unit ?? theirs.unit ?? null,
+    unit,
+    ...(plan ? { plan } : null),
     done,
   };
 }
@@ -359,7 +378,9 @@ function mergeTable(table: string, met: boolean, baseRows: unknown, mineRows: un
     if (m && t) {
       // One side as it was: whatever the other did stands. Two sides that are alike but not as they were
       // have both counted: ten presses here and ten there are twenty, though the rows look the same.
-      const keep = !NEVER_CHANGES.has(table) && (same(t, b) ? m : same(m, b) ? t : null);
+      // A day's session is always put together: a device with an older version of the site drops parts of the record.
+      const joined = NEVER_CHANGES.has(table) || (table === "kv" && String(m.key).startsWith(TODAY_PREFIX));
+      const keep = !joined && (same(t, b) ? m : same(m, b) ? t : null);
       const row = keep || MERGE_ROW[table](b ?? before, m, t);
       if (row) out.push(row);
       continue;

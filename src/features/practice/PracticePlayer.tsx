@@ -1,7 +1,6 @@
 "use client";
 
-import { ArrowLeft, ChevronLeft, ChevronRight, FileText } from "lucide-react";
-import Link from "next/link";
+import { ChevronLeft, ChevronRight, FileText } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { bookPath, findBook } from "@/content/books";
 import { getLayout } from "@/content/layouts";
@@ -27,6 +26,7 @@ import { leftOutBefore, leftOutNote, pageAfter, pageBefore, pageToType, parseBoo
 import { SLOW_MISSED_RESULT, defaultOptions, resultModeId, sanitizeOptions } from "./catalog";
 import { DAILY_KEY, dailyStreak, recordDaily, sanitizeDaily, type DailyLog, type DailyResult } from "./daily";
 import { splitParts } from "./merge";
+import { ModeHeader } from "./ModeHeader";
 import { getMode } from "./modes";
 import { resultNotes, wordsToForgive } from "./notes";
 import { OptionsBar } from "./OptionsBar";
@@ -609,14 +609,7 @@ function Player({ mode }: { mode: PracticeMode }) {
 
   return (
     <div className="flex flex-1 flex-col pb-12">
-      <header className="fade-while-typing mb-6 mt-6">
-        <Link href="/practice/" className="inline-flex items-center gap-1 rounded-sm text-sm text-sub hover:text-text">
-          <ArrowLeft aria-hidden size={14} />
-          Practice
-        </Link>
-        <h1 className="mt-2 text-2xl font-semibold tracking-tight text-text sm:text-3xl">{mode.title}</h1>
-        <p className="mt-2 max-w-2xl text-sub">{mode.about}</p>
-      </header>
+      <ModeHeader id={mode.id} />
 
       {enabled && (
         <div className="fade-while-typing flex flex-col items-center gap-3">

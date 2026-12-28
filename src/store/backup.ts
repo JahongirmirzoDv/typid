@@ -1,6 +1,6 @@
 import { DATA_VERSION, exportData, importData, localDay, wipeData, type DataBackup } from "./db";
 import { DEFAULT_PROGRESS, PROGRESS_VERSION, sanitizeProgress, useProgress } from "./progress";
-import { DEFAULT_SETTINGS, SETTINGS_VERSION, useSettings } from "./settings";
+import { SETTINGS_VERSION, storedSettings, useSettings } from "./settings";
 import { soundTables } from "./rows";
 import { forgetPast, stopSync } from "./syncState";
 
@@ -43,18 +43,23 @@ export function backupFileName(day: string): string {
 const DAY_MS = 86_400_000;
 
 /**
- * Whether to suggest making a backup. Browsers can delete site data (Safari
- * does after a week without a visit), so regular learners get a gentle nudge.
+ * Whether to suggest making a backup. A browser can clear what a site saved
+ * (Safari may do so after seven days of use without a visit), so a learner whose
+ * progress nothing else keeps hears of it once there is something to lose and
+ * they have come back twice. After a first backup it is about a new one, once a month.
  */
 export function shouldRemindBackup(a: {
   lastBackupAt: number | null;
-  firstSeenAt: number | null;
-  lessonsDone: number;
+  /** Sync keeps a copy of everything. */
+  synced: boolean;
+  /** Days with any practice, today included. */
+  daysPractised: number;
+  stepsDone: number;
   now: number;
 }): boolean {
-  if (a.lessonsDone < 5) return false;
+  if (a.stepsDone < 5) return false;
   if (a.lastBackupAt !== null) return a.now - a.lastBackupAt >= 30 * DAY_MS;
-  return a.firstSeenAt !== null && a.now - a.firstSeenAt >= 14 * DAY_MS;
+  return !a.synced && a.daysPractised >= 3;
 }
 
 function pick<T extends object>(state: T, keys: readonly string[]): Record<string, unknown> {
@@ -69,7 +74,7 @@ export async function createBackup(now: number): Promise<Backup> {
     app: "typid",
     version: BACKUP_VERSION,
     exportedAt: now,
-    settings: pick(useSettings.getState(), Object.keys(DEFAULT_SETTINGS)),
+    settings: storedSettings(useSettings.getState()),
     progress: pick(useProgress.getState(), Object.keys(DEFAULT_PROGRESS)),
     data: await exportData(),
   };

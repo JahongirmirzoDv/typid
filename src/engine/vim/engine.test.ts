@@ -112,11 +112,25 @@ describe("events", () => {
     expect(last("▮ab", "2d<Esc>")).toMatchObject({ name: "<Esc>", failed: false });
   });
 
-  it.each(["==", "gqq", "!!", "za", "zfj", "<C-w>w", "<C-z>", "q:", "q/", ":e x<CR>", ":h<CR>", ":!ls<CR>", ":sp<CR>", ":%s/a/b/c<CR>"])("does not know %s, and changes nothing", (keys) => {
+  it.each(["==", "gqq", "gcc", "gc2j", "vgc", "gd", "!!", "za", "zfj", "<C-w>w", "<C-z>", "q:", "q/", ":e x<CR>", ":h<CR>", ":!ls<CR>", ":sp<CR>", ":%s/a/b/c<CR>"])("does not know %s, and changes nothing", (keys) => {
     const { state, events } = run(createVim("▮ab"), keys);
     expect(events.some((e) => e.type === "command" && e.unknown && e.failed)).toBe(true);
     expect(state.lines).toEqual(["ab"]);
     expect(state.message).not.toBe("");
+  });
+
+  it("reads gcc to its end, so that the second c does not begin a change", () => {
+    const { state } = run(createVim("▮ab"), "gcc");
+    expect(state.pending).toBe("");
+    expect(run(createVim("▮ab\ncd"), "gc").state.pending).toBe("gc");
+  });
+});
+
+describe("L with a count that leads above the window", () => {
+  it("stops at the first line shown, but an action goes on to the line itself", () => {
+    // Ctrl-d and zt: only the second of two lines is still in the window. Tried in Vim 9.1.
+    expect(after("▮one\ntwo", "<C-d>zt2L")).toMatchObject({ cursor: { line: 1, col: 0 }, top: 1 });
+    expect(after("▮one\ntwo", "<C-d>zt2gUL")).toMatchObject({ lines: ["ONE", "TWO"], cursor: { line: 0, col: 0 }, top: 0 });
   });
 });
 
@@ -128,6 +142,8 @@ describe("what Vim says", () => {
   it.each([
     ["/zz<CR>", "E486: Pattern not found: zz"],
     [":nonsense<CR>", "E492: Not an editor command: nonsense"],
+    // A real command, which /vim/exit/ tells people to use.
+    [":cq<CR>", "This practice box does not know that command yet."],
     ["x:q<CR>", "E37: No write since last change (add ! to override)"],
     ["4dd", "--No lines in buffer--"],
     ["3dd", "3 fewer lines"],

@@ -42,7 +42,8 @@ function dismiss(): void {
 
 /**
  * The slim line above the test. A visitor with no course progress is invited
- * to start learning; a learner mid-course gets a link to today's session.
+ * to start learning, or to practise if they said that they type already; a
+ * learner mid-course gets a link to today's session.
  * It steps back while typing and can be closed for the rest of the visit.
  *
  * The prerendered page holds the new-visitor line, kept invisible until the
@@ -59,18 +60,18 @@ export function LearnBanner() {
   const course = useCourseOutline(started && !dismissed);
 
   const banner = useMemo<Banner | null>(() => {
-    if (!started) return learnBanner({ started: false, units: [], nextId: null });
+    if (!started) return learnBanner({ started: false, profile, units: [], nextId: null });
     if (!course) return null;
     const done = new Set(
       Object.entries(units)
         .filter(([, u]) => u.checkPassed)
         .map(([id]) => id),
     );
-    return learnBanner({ started: true, units: course.units, nextId: course.nextId(done, profile) });
+    return learnBanner({ started: true, profile, units: course.units, nextId: course.nextId(done, profile) });
   }, [started, course, units, profile]);
 
   const visible = loaded && !dismissed && banner !== null;
-  const Icon = banner?.kind === "continue" ? ArrowRight : GraduationCap;
+  const Icon = banner?.kind === "start" ? GraduationCap : ArrowRight;
 
   return (
     <div className="fade-while-typing flex min-h-9 justify-center">

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, ArrowUpDown, ChartLine, ChevronLeft, ChevronRight, 
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { resultsFileName } from "@/features/settings/csv";
 import { formatDuration } from "@/features/test/config";
+import { withoutMistakes } from "@/features/test/chart";
 import { RunChart } from "@/features/test/RunChart";
 import { localDay, type ResultRow } from "@/store/db";
 import { Button, Dialog, Segmented, toast } from "@/ui";
@@ -11,6 +12,7 @@ import { useWidth } from "./charts/parts";
 import { formatDateTime, kindLabel, modeLabel, percent } from "./format";
 import {
   DEFAULT_SORT,
+  accuracyIn,
   ariaSort,
   filterByKind,
   historyCsv,
@@ -266,6 +268,7 @@ export function HistorySection({ data }: { data: StatsData }) {
                   const mode = modeLabel(r.kind, r.mode);
                   const chart = r.seconds && r.seconds.wpm.length > 0 ? r.seconds : null;
                   const expanded = open === r.id && chart !== null;
+                  const accuracy = accuracyIn(r);
                   return (
                     <Fragment key={r.id}>
                       <tr className="border-t border-line">
@@ -277,7 +280,7 @@ export function HistorySection({ data }: { data: StatsData }) {
                         </td>
                         <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-text">{Math.round(r.wpm)}</td>
                         <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-sub">{Math.round(r.raw)}</td>
-                        <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-text">{percent(r.accuracy)}</td>
+                        <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-text">{accuracy === null ? "–" : percent(accuracy)}</td>
                         <td className="py-1.5 pr-4 text-right font-mono tabular-nums text-sub">
                           {r.consistency === null ? "–" : `${Math.round(r.consistency)}%`}
                         </td>
@@ -313,7 +316,7 @@ export function HistorySection({ data }: { data: StatsData }) {
                           <td colSpan={COLUMNS.length + 1} className="pb-5 pt-1">
                             {/* The table may be wider than the card; the chart stays as wide as what is on screen. */}
                             <div className="sticky left-0" style={{ width: Math.min(768, regionWidth) }}>
-                              <RunChart seconds={chart} surface="surface" />
+                              <RunChart seconds={accuracy === null ? withoutMistakes(chart) : chart} surface="surface" />
                             </div>
                           </td>
                         </tr>

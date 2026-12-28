@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useRef, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import type { Step, Unit } from "@/content/curriculum/types";
 import {
   codeToChar,
@@ -15,18 +15,22 @@ import {
 } from "@/content/keyboard";
 import {
   CLUSTER_KEY_BY_CODE,
+  EXTRA_KEY,
   KEY_BY_CODE,
   NAV_KEYS,
   NUMPAD_KEYS,
   ROW_ORDER,
   SIX_KEY_ALTERNATE_FINGER,
   fingerOfCode,
+  keyOn,
 } from "@/content/keys";
 import type { Finger, Layout } from "@/content/types";
 import type { KeyKnowledge } from "@/engine/mastery";
 import type { Token } from "@/engine/types";
 import type { FinishedRun } from "@/features/typing";
+import { DEFAULT_ROWS, FUNCTION_ROW_GAP, KEYBOARD_WIDTH } from "../keyboard-geometry";
 import type { KnowledgeRecorder } from "../knowledge";
+import css from "../lesson.module.css";
 import type { StepResult } from "../scoring";
 import { SIX_CODE } from "../six-finger";
 import { Hands, KeyboardVisual, NumpadVisual } from "../visuals";
@@ -98,7 +102,7 @@ const NUMPAD_BY_CHAR: ReadonlyMap<string, string> = new Map<string, string>([
 ]);
 
 export function boardOf(code: string): Board {
-  if (KEY_BY_CODE.has(code)) return "main";
+  if (KEY_BY_CODE.has(code) || code === EXTRA_KEY.code) return "main";
   return NAV_CODES.has(code) ? "nav" : "numpad";
 }
 
@@ -158,7 +162,7 @@ function charName(ch: string): string {
 export function targetOf(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">, key: string): Target | null {
   const { layout, sixFinger } = ctx;
 
-  const isCode = key.length > 1 && (KEY_BY_CODE.has(key) || CLUSTER_KEY_BY_CODE.has(key));
+  const isCode = key.length > 1 && (keyOn(layout, key) !== undefined || CLUSTER_KEY_BY_CODE.has(key));
   const padCode = ctx.unit.stage === "numpad" ? NUMPAD_BY_CHAR.get(key) : undefined;
   if (isCode || padCode) {
     const code = padCode ?? key;
@@ -208,17 +212,16 @@ export function storedAs(ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">
 
 /**
  * A step's instruction as this learner should read it. The course text is
- * written for the right index finger on 6. For a learner who uses the left
- * one, the steps that teach 6 and the ^ above it say so: the card that
- * introduces the key, and the reach drill after it.
+ * written for QWERTY with the right index finger on 6. The card that
+ * introduces a key says where it is on the learner's own layout, for the
+ * finger they use. For a learner who uses the left index finger for 6, the
+ * reach drills for 6 and the ^ above it say so too.
  */
 export function instructionOf(step: Step, ctx: Pick<StepContext, "layout" | "sixFinger" | "unit">): string {
-  if (ctx.sixFinger !== "left") return step.instruction;
-  const isReach = step.kind === "type" && step.purpose === "reach";
-  const taught = step.kind === "meet" ? step.key : isReach ? step.focus[0] : undefined;
-  const target = taught === undefined ? null : targetOf(ctx, taught);
+  if (step.kind === "meet") return targetOf(ctx, step.key)?.instruction ?? step.instruction;
+  if (ctx.sixFinger !== "left" || step.kind !== "type" || step.purpose !== "reach") return step.instruction;
+  const target = step.focus[0] === undefined ? null : targetOf(ctx, step.focus[0]);
   if (!target || target.code !== SIX_CODE) return step.instruction;
-  if (step.kind !== "type") return target.instruction;
 
   const side = shiftSideOfTarget(target);
   if (side !== null) {
@@ -268,6 +271,15 @@ function shiftSideOf(code: string): ShiftSide | null {
 /** The Shift key to hold for a target, as a side; null when it needs none. */
 export function shiftSideOfTarget(target: Target | null): ShiftSide | null {
   return target?.shiftCode ? shiftSideOf(target.shiftCode) : null;
+}
+
+/** The Shift key for a target that was typed with the key `code`, which may be another key than the picture's. */
+export function shiftSideOfPress(
+  ctx: Pick<StepContext, "layout" | "sixFinger">,
+  target: Target | null,
+  code: string,
+): ShiftSide | null {
+  return target?.shiftCode ? shiftSideFor(ctx.layout, target.key, ctx.sixFinger, code) : null;
 }
 
 /**
@@ -399,9 +411,32 @@ export function isControl(el: EventTarget | null): boolean {
   return el.closest("button, a[href], input, textarea, select, summary, [contenteditable='true'], [role='button']") !== null;
 }
 
-/** A name for whatever key was pressed, for a gentle "that was G" nudge. Empty when it has none. */
-export function pressedName(ctx: Pick<StepContext, "layout">, e: KeyboardEvent): string {
-  return keyName(ctx.layout, e.code);
+/** The character a press typed when the layout in the settings has another one there; null when the two agree. */
+function typedInstead(ctx: Pick<StepContext, "layout" | "emulate">, e: KeyboardEvent): string | null {
+  if (ctx.emulate || !/^[\x21-\u{10ffff}]$/u.test(e.key)) return null;
+  const there = codeToChar(ctx.layout, e.code, e.shiftKey);
+  // Caps Lock changes a letter, not the key.
+  return there === null || there.toLowerCase() === e.key.toLowerCase() ? null : e.key;
+}
+
+/**
+ * A name for whatever key was pressed, for a gentle "that was G" nudge. Empty
+ * when it has none. On a keyboard that is not the one of the settings, it is
+ * what the key typed: the name in the picture is not on that key.
+ */
+export function pressedName(ctx: Pick<StepContext, "layout" | "emulate">, e: KeyboardEvent): string {
+  const typed = typedInstead(ctx, e);
+  return typed === null ? keyName(ctx.layout, e.code) : charName(typed);
+}
+
+/** "That was G. Look for F.": what to say about a wrong key. */
+export function wrongKeyWords(ctx: Pick<StepContext, "layout" | "emulate">, wanted: Target, e: KeyboardEvent): string {
+  const look = `Look for ${wanted.name}.`;
+  // The key of the picture, with Shift as it should be. "That was 2" would send the learner away from it.
+  const typed = e.code === wanted.code && e.shiftKey === (wanted.shiftCode !== null) ? typedInstead(ctx, e) : null;
+  if (typed !== null) return `That key typed ${typed} on your computer. ${look}`;
+  const pressed = pressedName(ctx, e);
+  return pressed && pressed !== wanted.name ? `That was ${pressed}. ${look}` : `Not quite. ${look}`;
 }
 
 // ---------------------------------------------------------------- pictures
@@ -427,7 +462,18 @@ interface KeyPictureProps {
   label?: string;
 }
 
-/** The picture of whichever part of the keyboard a key lives on. */
+/** How wide each picture is for its height, so that a window's height can say how large to draw it. */
+function ratioOf(board: Board, functionRow: boolean): number {
+  if (board === "numpad") return 4 / 5;
+  // Three keys across and five down, as `NavCluster` draws them.
+  if (board === "nav") return 5 / 6;
+  return KEYBOARD_WIDTH / (functionRow ? ROW_ORDER.length + FUNCTION_ROW_GAP : DEFAULT_ROWS.length);
+}
+
+/**
+ * The picture of whichever part of the keyboard a key lives on, as large as
+ * the step has room for (lesson.module.css).
+ */
 export function KeyPicture({
   ctx,
   board,
@@ -437,12 +483,14 @@ export function KeyPicture({
   blank,
   fingerColors,
   shifted,
-  functionRow,
+  functionRow = false,
   onKeyClick,
   label,
 }: KeyPictureProps) {
+  const size: CSSProperties & Record<"--ratio", number> = { "--ratio": ratioOf(board, functionRow) };
+  let picture: ReactNode;
   if (board === "numpad") {
-    return (
+    picture = (
       <NumpadVisual
         next={next}
         pressed={pressed}
@@ -452,26 +500,31 @@ export function KeyPicture({
         className="mx-auto"
       />
     );
-  }
-  if (board === "nav") {
-    return <NavCluster next={next} pressed={pressed} blank={blank} onKeyClick={onKeyClick} />;
+  } else if (board === "nav") {
+    picture = <NavCluster next={next} pressed={pressed} blank={blank} onKeyClick={onKeyClick} />;
+  } else {
+    picture = (
+      <KeyboardVisual
+        layout={ctx.layout}
+        shape={ctx.shape}
+        legends={ctx.legends}
+        next={next}
+        marked={marked}
+        pressed={pressed}
+        blank={blank}
+        fingerColors={fingerColors}
+        shifted={shifted}
+        rows={functionRow ? ROW_ORDER : undefined}
+        onKeyClick={onKeyClick}
+        label={label}
+        className="mx-auto"
+      />
+    );
   }
   return (
-    <KeyboardVisual
-      layout={ctx.layout}
-      shape={ctx.shape}
-      legends={ctx.legends}
-      next={next}
-      marked={marked}
-      pressed={pressed}
-      blank={blank}
-      fingerColors={fingerColors}
-      shifted={shifted}
-      rows={functionRow ? ROW_ORDER : undefined}
-      onKeyClick={onKeyClick}
-      label={label}
-      className="mx-auto"
-    />
+    <div className={css.keys} style={size}>
+      {picture}
+    </div>
   );
 }
 
@@ -536,9 +589,49 @@ function keyNameOfNav(code: string, label: string): string {
   return ARROW_NAMES[code] ?? label;
 }
 
-/** The two hands, with the fingers that should move lit. */
+/** The two hands, with the fingers that should move lit, as large as the step has room for. */
 export function HandsPicture({ active, labels = false }: { active: readonly Finger[]; labels?: boolean }) {
-  return <Hands active={active} labels={labels} className="mx-auto" />;
+  return (
+    <div className={css.hands}>
+      <Hands active={active} labels={labels} className="mx-auto" />
+    </div>
+  );
+}
+
+/**
+ * A step that shows a key and the finger for it: the keyboard, and with it the
+ * hands and what is said about the key. In a tall window they stand one under
+ * the other: what `children` say, the keyboard, the hands, and `after`. In a
+ * short, wide one the keyboard stands on the left and all the rest beside it,
+ * so nothing is below the edge of the window (lesson.module.css).
+ */
+export function Scene({
+  keys,
+  hands,
+  after,
+  children,
+  className = "",
+  style,
+}: {
+  /** The keyboard, or nothing when the step shows only the hands. */
+  keys: ReactNode;
+  /** The hands, or nothing when the learner has switched them off. */
+  hands: ReactNode;
+  after?: ReactNode;
+  children?: ReactNode;
+  className?: string;
+  style?: CSSProperties;
+}) {
+  return (
+    <div className={`${css.scene} ${keys && hands ? css.pair : ""} ${className}`} style={style}>
+      <div className={css.panel}>
+        {children}
+        {hands}
+        {after && <div className={css.after}>{after}</div>}
+      </div>
+      {keys}
+    </div>
+  );
 }
 
 // ----------------------------------------------------------- small pieces
@@ -583,7 +676,7 @@ export function countMarks(done: number, total: number): Mark[] {
 export function Notice({ tone = "sub", children }: { tone?: "sub" | "good" | "bad" | "main"; children: ReactNode }) {
   const colour = tone === "good" ? "text-success" : tone === "bad" ? "text-error" : tone === "main" ? "text-main" : "text-sub";
   return (
-    <p aria-live="polite" className={`min-h-6 text-center text-base ${colour}`}>
+    <p aria-live="polite" className={`min-h-6 text-center text-base ${css.notice} ${colour}`}>
       {children}
     </p>
   );
@@ -635,6 +728,20 @@ function touchOnly(): boolean {
 /** True on a phone or tablet with only a touch screen attached. */
 export function useTouchOnly(): boolean {
   return useSyncExternalStore(watchPointers, touchOnly, () => false);
+}
+
+/** A window this low has no room for three rows of text above a keyboard whose letters can be read. */
+const LOW = "(max-height: 40rem)";
+
+function watchHeight(onChange: () => void): () => void {
+  const query = window.matchMedia(LOW);
+  query.addEventListener("change", onChange);
+  return () => query.removeEventListener("change", onChange);
+}
+
+/** True while the window is a low one, such as the browser of a small laptop. */
+export function useLowWindow(): boolean {
+  return useSyncExternalStore(watchHeight, () => window.matchMedia(LOW).matches, () => false);
 }
 
 /** True on an Apple device, where Cmd does what Ctrl does elsewhere. */

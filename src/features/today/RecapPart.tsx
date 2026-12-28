@@ -8,11 +8,12 @@ import { MasteryMap } from "@/features/learn/MasteryMap";
 import { lightsGainedOn } from "@/features/learn/mastery-view";
 import { useFocusSoon } from "@/features/learn/steps/shared";
 import { GoalRing, loadToday, useStatus, useToday } from "@/features/motivation";
-import { localDay } from "@/store/db";
+import { db, localDay } from "@/store/db";
+import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { Button, ButtonLink } from "@/ui";
 import type { PlanUnit, ReviewProgress } from "./plan";
-import { dueByTomorrow, recapLines } from "./recap";
+import { dueByTomorrow, goOn, recapLines } from "./recap";
 import { inReviews } from "./review";
 
 function Line({ icon: Icon, children }: { icon: LucideIcon; children: string }) {
@@ -36,6 +37,7 @@ export function Recap({
   list,
   layout,
   taught,
+  knownKeys,
   nextUnit,
   finished,
   onDone,
@@ -50,6 +52,8 @@ export function Recap({
   layout: Layout;
   /** The new keys of the units learned so far: the characters that come up for review. */
   taught: ReadonlySet<string>;
+  /** The characters the learner can practise with. */
+  knownKeys: readonly string[];
   /** What the course offers next; null when it is finished. */
   nextUnit: PlanUnit | null;
   /** True once the learner has closed the session for today. */
@@ -60,6 +64,8 @@ export function Recap({
   const activeDay = useToday((s) => s.day);
   const activeMs = useToday((s) => s.activeMs);
   const status = useStatus();
+  const bestStreak = useProgress((s) => s.streak.best);
+  const more = goOn(knownKeys, nextUnit);
   const [now] = useState(() => Date.now());
   const done = useFocusSoon<HTMLButtonElement>();
 
@@ -68,15 +74,35 @@ export function Recap({
     void loadToday(Date.now());
   }, []);
 
+  // Past midnight the header counts the new day. The session is still that of the day before, so its minutes stay,
+  // and what was typed since comes on top.
+  const [before, setBefore] = useState(0);
+  const pastMidnight = activeDay !== null && activeDay > day;
+  useEffect(() => {
+    if (!pastMidnight) return;
+    let live = true;
+    db()
+      .days.get(day)
+      .then((row) => live && setBefore(row?.activeMs ?? 0))
+      .catch(() => {
+        // The day cannot be read: what the header shows is all there is to say.
+      });
+    return () => {
+      live = false;
+    };
+  }, [pastMidnight, day]);
+  const minutesMs = pastMidnight ? before + activeMs : activeDay === day ? activeMs : 0;
+
   const lines = useMemo(
     () =>
       recapLines({
-        activeMs: activeDay === day ? activeMs : 0,
+        activeMs: minutesMs,
         goalMinutes,
         review,
         reviewSkipped,
         lightsGained: lightsGainedOn(list, day),
         streakDays: status?.streakDays ?? 0,
+        bestStreak,
         dueTomorrow: dueByTomorrow(
           list.filter((k) => inReviews(layout, taught, k.key)),
           now,
@@ -84,7 +110,7 @@ export function Recap({
         ),
         nextUnit,
       }),
-    [activeDay, activeMs, day, goalMinutes, review, reviewSkipped, list, layout, taught, status, now, nextUnit],
+    [minutesMs, day, goalMinutes, review, reviewSkipped, list, layout, taught, status, bestStreak, now, nextUnit],
   );
 
   return (
@@ -119,7 +145,7 @@ export function Recap({
             Done for today
           </Button>
         )}
-        <ButtonLink href="/practice/" variant={!finished && lines.goalMet ? "secondary" : "primary"} size="lg">
+        <ButtonLink href={more.href} variant={!finished && lines.goalMet ? "secondary" : "primary"} size="lg">
           Keep practising
           <ArrowRight aria-hidden className="size-4" />
         </ButtonLink>
@@ -129,8 +155,11 @@ export function Recap({
           </ButtonLink>
         )}
       </div>
-      {!finished && !lines.goalMet && (
-        <p className="-mt-6 text-center text-sm text-sub">A little more practice will reach today&apos;s goal.</p>
+      {(more.note || (!finished && !lines.goalMet)) && (
+        <p className="-mt-6 text-center text-sm text-sub">
+          {!finished && !lines.goalMet && <>A little more practice will reach today&apos;s goal. </>}
+          {more.note}
+        </p>
       )}
 
       <MasteryMap compact />

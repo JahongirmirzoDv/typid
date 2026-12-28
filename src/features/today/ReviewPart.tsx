@@ -12,7 +12,7 @@ import { TypingRun } from "@/features/learn/steps/TypeStep";
 import { Notice, isApple, targetOf, type StepContext } from "@/features/learn/steps/shared";
 import { completeRun, inWordLists } from "@/features/progress/complete";
 import type { FinishedRun } from "@/features/typing";
-import { useSettings } from "@/store/settings";
+import { emulates, useSettings } from "@/store/settings";
 import { ProgressBar } from "@/ui";
 import type { ReviewProgress } from "./plan";
 import { answerReview, canDrill, drillPassed, drillTokens, isSecondGo, remembered, reviewAsks, reviewQueue } from "./review";
@@ -71,7 +71,7 @@ export function ReviewPart({
   const shape = useSettings((s) => s.shape);
   const legendSetting = useSettings((s) => s.legends);
   const sixFinger = useSettings((s) => s.sixFinger);
-  const emulate = useSettings((s) => s.emulateLayout);
+  const emulate = useSettings(emulates);
   const lessonOnError = useSettings((s) => s.lessonOnError);
 
   const recorder = useMemo(() => new KnowledgeRecorder(layoutId), [layoutId]);

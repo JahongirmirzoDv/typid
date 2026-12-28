@@ -158,3 +158,31 @@ describe("deleting a result from the history", () => {
     expect(restoreResult).toHaveBeenCalledWith(GONE);
   });
 });
+
+describe("free writing in the history", () => {
+  const SECONDS = { wpm: [30, 32], burst: [30, 34], errors: [0, 0] };
+  const row = (of: ResultRow) => button(host, `Delete the ${of.kind} from ${formatDateTime(of.at)}`)!.closest("tr")!;
+  const openChart = (of: ResultRow) => {
+    press(button(host, `Show the chart of the ${of.kind} from ${formatDateTime(of.at)}`));
+    return host.querySelector("figure")!;
+  };
+
+  it("shows a dash for accuracy and says nothing about mistakes, because nobody can know them", () => {
+    const zen = result({ id: "zen", mode: "zen", accuracy: 100, seconds: SECONDS });
+    const own = result({ id: "own", at: AT - 60_000, kind: "practice", mode: "practice-your-words", accuracy: 100, seconds: SECONDS });
+    show([zen, own]);
+    for (const r of [zen, own]) {
+      expect(row(r).querySelectorAll("td")[5].textContent).toBe("–");
+      const chart = words(openChart(r));
+      expect(chart).toContain("You finished at 32 wpm.");
+      expect(chart).not.toMatch(/mistake/i);
+    }
+  });
+
+  it("still says so for a test that was typed without one", () => {
+    const clean = result({ id: "clean", accuracy: 100, seconds: SECONDS });
+    show([clean]);
+    expect(row(clean).querySelectorAll("td")[5].textContent).toBe("100%");
+    expect(words(openChart(clean))).toContain("You made no mistakes.");
+  });
+});

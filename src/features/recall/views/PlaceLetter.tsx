@@ -4,7 +4,7 @@ import { useRef, useState } from "react";
 import { keyName } from "@/content/keyboard";
 import { createRng } from "@/engine/rng";
 import { codeOf, keyLabel, rowsFor, whereIs } from "../keyset";
-import { BigKey, GoOn, Prompt, RoundProgress } from "../parts";
+import { BigKey, GoOn, Prompt, RoundProgress, TurnPhone } from "../parts";
 import { keyQuestions } from "../questions";
 import { useQuestions, type ViewProps } from "../useQuestions";
 import { KeyboardVisual } from "../visuals";
@@ -61,6 +61,7 @@ export function PlaceLetter(p: ViewProps) {
           <span className="sr-only">{name}</span>
         </Prompt>
         <BigKey name={name} />
+        <TurnPhone />
         <div ref={picture} className="flex w-full justify-center">
           <KeyboardVisual
             layout={layout}

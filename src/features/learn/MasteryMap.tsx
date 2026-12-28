@@ -3,8 +3,8 @@
 import { ArrowRight } from "lucide-react";
 import Link from "next/link";
 import { useId, useMemo, useState } from "react";
-import { SPECIAL_KEY_BY_CODE, fingerLabel, instructionForCode, keyName, locate } from "@/content/keyboard";
-import { KEYS, KEY_BY_CODE } from "@/content/keys";
+import { SPECIAL_KEY_BY_CODE, fingerLabel, instructionFor, instructionForCode, keyName, locate } from "@/content/keyboard";
+import { keyOn, keysOf } from "@/content/keys";
 import { getLayout } from "@/content/layouts";
 import type { KeyDef, Layout } from "@/content/types";
 import type { KeyKnowledge } from "@/engine/mastery";
@@ -16,9 +16,11 @@ import { useKnowledge } from "./knowledge";
 import {
   LIGHTS,
   LIGHT_INFO,
+  TOTAL_CHARACTERS,
   charDetails,
   charName,
   charsOfKey,
+  extraCharOf,
   groupByLight,
   headline,
   keyView,
@@ -115,7 +117,7 @@ function CharCard({ d }: { d: CharDetails }) {
 
 /** A key that prints nothing: what it is called, which finger presses it and what it is for. */
 function SpecialCard({ layout, code }: { layout: Layout; code: string }) {
-  const key = KEY_BY_CODE.get(code);
+  const key = keyOn(layout, code);
   const special = SPECIAL_KEY_BY_CODE.get(code);
   const name = keyName(layout, code) || code;
   return (
@@ -127,6 +129,19 @@ function SpecialCard({ layout, code }: { layout: Layout; code: string }) {
       <p className="text-sm text-text">{instructionForCode(layout, code)}</p>
       {special && <p className="text-sm text-sub">{special.does}</p>}
       <p className="text-sm text-sub">It prints no character, so it has no lights. The map counts the 94 characters.</p>
+    </div>
+  );
+}
+
+/** A character that a UK keyboard has and the course does not teach. */
+function ExtraCard({ layout, char }: { layout: Layout; char: string }) {
+  return (
+    <div className={`flex max-w-2xl flex-col gap-3 ${PANEL}`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <Chip>{char}</Chip>
+      </div>
+      <p className="text-sm text-text">{instructionFor(layout, char)}</p>
+      <p className="text-sm text-sub">It is not one of the {TOTAL_CHARACTERS} characters of the course, so it has no lights.</p>
     </div>
   );
 }
@@ -243,7 +258,7 @@ export function MasteryMap({ compact = false, version }: { compact?: boolean; ve
 
   const views = useMemo(() => {
     const map = new Map<string, KeyView>();
-    for (const key of KEYS) map.set(key.code, keyView(charsOfKey(layout, key, view), known, taught));
+    for (const key of keysOf(layout)) map.set(key.code, keyView(charsOfKey(layout, key, view), known, taught));
     return map;
   }, [layout, view, known, taught]);
 
@@ -253,8 +268,8 @@ export function MasteryMap({ compact = false, version }: { compact?: boolean; ve
       if (!v.taught) out[code] = "none";
       else if (v.learned) out[code] = "ok";
     }
-    // The extra ISO key carries the same characters as the backslash key.
-    if (out.Backslash) out[ISO_EXTRA_KEY.code] = out.Backslash;
+    // An extra ISO key that is no key of the layout carries the same characters as the backslash key.
+    if (out.Backslash && !views.has(ISO_EXTRA_KEY.code)) out[ISO_EXTRA_KEY.code] = out.Backslash;
     return out;
   }, [views]);
 
@@ -263,9 +278,10 @@ export function MasteryMap({ compact = false, version }: { compact?: boolean; ve
     return v && v.taught ? <Lights lights={v.lights} /> : null;
   };
 
-  const selectedCode = selected === ISO_EXTRA_KEY.code ? "Backslash" : selected;
-  const selectedKey = selectedCode ? KEY_BY_CODE.get(selectedCode) : undefined;
+  const selectedCode = selected === ISO_EXTRA_KEY.code && !views.has(selected) ? "Backslash" : selected;
+  const selectedKey = selectedCode ? keyOn(layout, selectedCode) : undefined;
   const selectedChars = selectedKey ? charsOfKey(layout, selectedKey, view) : [];
+  const extraChar = selectedKey ? extraCharOf(layout, selectedKey, view) : null;
 
   const attention = useMemo(
     () =>
@@ -363,6 +379,8 @@ export function MasteryMap({ compact = false, version }: { compact?: boolean; ve
           <div aria-live="polite" className="min-h-24">
             {!selectedKey || !selectedCode ? (
               <p className="text-sub">Choose a key on the map to see its finger, how to reach it, and what each light needs.</p>
+            ) : selectedChars.length === 0 && extraChar ? (
+              <ExtraCard layout={layout} char={extraChar} />
             ) : selectedChars.length === 0 ? (
               <SpecialCard layout={layout} code={selectedCode} />
             ) : (

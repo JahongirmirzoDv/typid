@@ -454,8 +454,10 @@ const SIZE: Readonly<Record<NonNullable<KeyboardVisualProps["size"]>, string>> =
  * brief flash. With `onKeyClick` every key is a button.
  *
  * `renderKey` content goes in the top right corner of the key; size it in
- * `em`, where 1em is a fifth of a key. It is called for the keys of `KEYS`,
- * not for the extra ISO key.
+ * `em`, where 1em is a fifth of a key. It is not called for an extra ISO key
+ * that only repeats the backslash key.
+ *
+ * A layout that belongs to one shape is always drawn in it.
  */
 export function KeyboardVisual({
   layout,
@@ -476,14 +478,15 @@ export function KeyboardVisual({
   className = "",
 }: KeyboardVisualProps) {
   const rowsKey = rows ? rows.join(",") : "";
+  const drawnShape = layout.shape ?? shape;
   const geometry = useMemo(
     () =>
       keyboardGeometry({
-        shape,
+        shape: drawnShape,
         rows: rowsKey ? (rowsKey.split(",") as Row[]) : undefined,
         macOrder: legends === "mac",
       }),
-    [shape, rowsKey, legends],
+    [drawnShape, rowsKey, legends],
   );
 
   const legendByCode = useMemo(() => {
@@ -519,7 +522,7 @@ export function KeyboardVisual({
         lowercase={legends === "mac" && !/^F\d+$/.test(code)}
         flashAt={flash ? flash.at : null}
         flashCorrect={flash?.correct ?? false}
-        corner={renderKey && code !== ISO_EXTRA_KEY.code ? renderKey(key) : null}
+        corner={renderKey && (code !== ISO_EXTRA_KEY.code || layout.chars[code]) ? renderKey(key) : null}
         name={
           interactive
             ? blank

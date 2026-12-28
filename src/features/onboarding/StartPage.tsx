@@ -16,6 +16,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useRef, useState, type ReactNode } from "react";
 import { unitMeta } from "@/content/curriculum";
+import { PhoneCard } from "@/features/learn/PhoneCard";
 import { useCourse } from "@/features/learn/useCourse";
 import { completeRun } from "@/features/progress/complete";
 import { toSeries, type RunSeries } from "@/features/test/chart";
@@ -56,6 +57,9 @@ type View =
 /** Every screen of the flow sits in the same column, so nothing jumps sideways between them. */
 const SCREEN = "mx-auto w-full max-w-3xl pb-16 pt-8 sm:pt-14";
 const TEXT_LINK = "rounded text-text underline decoration-line underline-offset-4 hover:text-main hover:decoration-main";
+
+/** The "Your data" section of the settings page: restoring a backup, and "I have a code" for syncing. */
+const DATA_SETTINGS = "/settings/#settings-data";
 
 /** Keys pressed this soon after a screen appears are the tail of what came before, not a choice. */
 const ENTER_GRACE_MS = 500;
@@ -245,6 +249,16 @@ function Question({
         Press <Kbd>1</Kbd>, <Kbd>2</Kbd> or <Kbd>3</Kbd> to choose, then <Kbd>Enter</Kbd>.
       </p>
 
+      {current === null && (
+        <p className="mt-5 text-sm text-sub">
+          Been here before?{" "}
+          <Link href={DATA_SETTINGS} className={TEXT_LINK}>
+            Bring your progress back
+          </Link>
+          .
+        </p>
+      )}
+
       {onKeep && (
         <div className="mt-6">
           <Button variant="ghost" onClick={onKeep}>
@@ -296,6 +310,9 @@ const FACTS: readonly { icon: LucideIcon; title: string; text: string }[] = [
   },
 ];
 
+/** Where a beginner starts. */
+const FIRST = recommendStart("new", null, null);
+
 /** What a beginner sees after answering: how the course works, and the way in. */
 function Welcome({ focus, onChange }: { focus: boolean; onChange(): void }) {
   return (
@@ -303,6 +320,7 @@ function Welcome({ focus, onChange }: { focus: boolean; onChange(): void }) {
       <Title eyebrow="You are all set" focus={focus}>
         Welcome to Typid
       </Title>
+      <PhoneCard path={startHref(FIRST)} className="mt-5" />
       <p className="mt-3 text-sub">Here is how it works.</p>
 
       <ul className="mt-8 grid gap-3 sm:grid-cols-2">
@@ -318,7 +336,7 @@ function Welcome({ focus, onChange }: { focus: boolean; onChange(): void }) {
       </ul>
 
       <div className="mt-8">
-        <Go place={recommendStart("new", null, null)} />
+        <Go place={FIRST} />
       </div>
       <div className="mt-6">
         <Button variant="ghost" onClick={onChange}>

@@ -210,3 +210,64 @@ test.describe("Backup", () => {
     await expect(lastBackup).toHaveText(made);
   });
 });
+
+test.describe("The reminder to keep the progress safe", () => {
+  /** Somebody with five finished steps who has practised on `days` days, and has no backup and no sync. */
+  async function practised(page: Page, days: number): Promise<void> {
+    // The settings page reads the database, so the browser has it from here on.
+    await page.goto("/settings/");
+    await expect(page.locator("#settings-data").getByText("Last backup: none yet")).toBeVisible();
+    await page.evaluate(async (count) => {
+      const at = Date.now();
+      const step = { done: true, accuracy: 97, wpm: 20, at };
+      const lessons = Object.fromEntries([1, 2, 3, 4, 5].map((n) => [`home-fj.${n}`, step]));
+      localStorage.setItem("typid.progress", JSON.stringify({ state: { profile: "new", xp: 120, lessons }, version: 1 }));
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const ask = indexedDB.open("typid");
+        ask.onsuccess = () => resolve(ask.result);
+        ask.onerror = () => reject(ask.error);
+      });
+      const change = db.transaction("days", "readwrite");
+      for (let n = 1; n <= count; n++) {
+        change.objectStore("days").put({ day: `2026-12-0${n}`, activeMs: 300_000, runs: 4, chars: 900, xp: 40 });
+      }
+      await new Promise((resolve) => (change.oncomplete = resolve));
+      db.close();
+    }, days);
+  }
+  const reminder = (page: Page) => page.getByRole("status").filter({ hasText: "a browser can clear what it saved" });
+
+  test("comes on the third day of practice, leads to a backup and to sync, and rests when it is closed", async ({ page }) => {
+    await practised(page, 3);
+    await page.goto("/learn/");
+    await expect(reminder(page)).toHaveText(
+      "Your progress is saved in this browser, and a browser can clear what it saved. Save a backup or turn on sync.",
+    );
+
+    for (const [link, row] of [
+      ["Save a backup", "#setting-backup-label"],
+      ["turn on sync", "#setting-sync-label"],
+    ]) {
+      await reminder(page).getByRole("link", { name: link }).click();
+      await expect(page).toHaveURL(/\/settings\/#/);
+      await expect(page.locator(row)).toBeInViewport();
+      await expect(reminder(page)).toHaveCount(0);
+      await page.goBack();
+      await expect(reminder(page)).toBeVisible();
+    }
+
+    await page.getByRole("button", { name: "Close this reminder" }).click();
+    await expect(reminder(page)).toHaveCount(0);
+    await page.goto("/practice/");
+    await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+    await expect(reminder(page)).toHaveCount(0);
+  });
+
+  test("does not come before that", async ({ page }) => {
+    await practised(page, 2);
+    await page.goto("/learn/");
+    await expect(page.getByText(/^0 of 81\s+units learned$/)).toBeVisible();
+    await page.waitForTimeout(1000);
+    await expect(reminder(page)).toHaveCount(0);
+  });
+});

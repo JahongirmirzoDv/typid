@@ -29,7 +29,7 @@ export const NAV: readonly NavItem[] = [
     href: "/today/",
     label: "Today",
     icon: CalendarCheck,
-    about: "Your daily session: reviews, then your next keys",
+    about: "Your daily session, one step after another",
     keywords: "session daily review continue",
   },
   { href: "/recall/", label: "Recall", icon: Brain, about: "Remember where every key is" },

@@ -193,6 +193,55 @@ export const pool: VimPool = {
     },
   ],
   questions: [
+    // For another check of "Vim at work". Its cards answer them, so nobody else is asked.
+    {
+      ask: "On a small server the terminal does not find `vim`. What can you try?",
+      choices: ["`vi`", "`:vim`", "`vimrc`"],
+      answer: 0,
+      why: "Many servers have a small Vim with this name. The keys of your first lessons work in it.",
+      skills: ["save-quit"],
+      about: "vim-at-work",
+    },
+    {
+      ask: "You got your text back with `r`, and saved it. Now you open the file again, and Vim says ATTENTION once more. What do you press?",
+      choices: ["`d`", "`r`", "`u`"],
+      answer: 0,
+      why: "Your text is safe in the file. d deletes the old swap file, and Vim stops asking.",
+      skills: ["save-quit"],
+      about: "vim-at-work",
+    },
+    {
+      ask: "Vim shows [readonly] beside a name. You typed something by mistake, and you do not want to keep it. How do you leave?",
+      choices: ["`:q!`", "`:wq`", "`:w!`"],
+      answer: 0,
+      why: "It throws away what you typed, and the file stays as it was. `:wq` would try to save it.",
+      skills: ["save-quit"],
+      about: "vim-at-work",
+    },
+    {
+      ask: "You paste a text in Normal mode. No text comes, but lines are gone. What happened?",
+      choices: ["Vim read the text as commands", "The clipboard was empty", "The text was too long"],
+      answer: 0,
+      why: "Vim did not see that you pasted. Press u until your text is back, then type :set paste, press i, and paste again.",
+      skills: ["settings"],
+      about: "vim-at-work",
+    },
+    {
+      ask: "Your editor has `gc`. Which keys make comments of this line and the two under it?",
+      choices: ["`gc2j`", "`gcc`", "`gd2`"],
+      answer: 0,
+      why: "gc is an action like d, so a move comes after it. 2j goes two lines down.",
+      skills: ["count-move"],
+      about: "vim-at-work",
+    },
+    {
+      ask: "You want to copy from Vim with the mouse, and no key helps. What can you type?",
+      choices: ["`:set mouse=`", "`:set paste`", "`:mouse off`"],
+      answer: 0,
+      why: "Now Vim leaves the mouse to the terminal. `:set mouse=a` gives it back to Vim.",
+      skills: ["clipboard"],
+      about: "vim-at-work",
+    },
     // files
     {
       ask: "You want to add a line to budget.txt and then go on with your letter. Which line opens the budget?",

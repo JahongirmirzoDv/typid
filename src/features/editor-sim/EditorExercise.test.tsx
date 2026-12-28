@@ -115,6 +115,22 @@ describe("EditorExercise", () => {
     expect(keys.slice(0, 2)).toEqual(["Ctrl", "Backspace"]);
   });
 
+  it("brings the way on into view when a task is solved, above buttons that stay at the foot of the window", () => {
+    const seen: string[] = [];
+    Element.prototype.scrollIntoView = function (this: Element, how) {
+      if (typeof how === "object" && how.block === "nearest") seen.push(this.textContent ?? "");
+    };
+    try {
+      mount([WORD, END]);
+      expect(seen).toEqual([]);
+      deleteWord();
+      expect(seen).toHaveLength(1);
+      expect(seen[0]).toContain("Next task");
+    } finally {
+      delete (Element.prototype as { scrollIntoView?: unknown }).scrollIntoView;
+    }
+  });
+
   it("announces the task as complete when text and cursor match the goal", () => {
     mount([WORD, END]);
     expect(status()).toBe("");

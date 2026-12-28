@@ -4,13 +4,16 @@ import { ArrowLeft, ArrowRight, RotateCcw } from "lucide-react";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Step, TypePurpose, Unit } from "@/content/curriculum/types";
+import { unitFor } from "@/content/curriculum/uk";
 import { getLayout } from "@/content/layouts";
 import type { KeyKnowledge } from "@/engine/mastery";
 import { completeRun, isWrittenWord } from "@/features/progress/complete";
 import { useHydrated } from "@/lib/useHydrated";
 import { mergeLesson, mergeUnit, useProgress } from "@/store/progress";
-import { useSettings } from "@/store/settings";
+import { emulates, useSettings } from "@/store/settings";
 import { Button } from "@/ui";
+import css from "./lesson.module.css";
+import { PhoneCard } from "./PhoneCard";
 import { KnowledgeRecorder, introduceKeys, loadKnowledge, useKnowledge } from "./knowledge";
 import {
   accuracyOf,
@@ -44,10 +47,10 @@ import {
   isElsewhere,
   unmeasured,
   useLatest,
-  useTouchOnly,
   type StepContext,
   type StepOutcome,
 } from "./steps/shared";
+import { UkQuestion } from "./UkQuestion";
 import { UnitResult, openedFrom, type UnitOrigin } from "./UnitResult";
 import { unitAfter } from "./useCourse";
 
@@ -168,6 +171,16 @@ export function missedWordsIn(unit: Pick<Unit, "stage" | "newKeys" | "knownKeys"
   return hasVowel(keys) ? isWrittenWord : false;
 }
 
+/** True for a step made of typing, which a question must not break into. */
+function isTyped(step: Step): boolean {
+  return step.kind === "type" || step.kind === "check" || step.kind === "editor";
+}
+
+/** True for a step that reads differently on a UK keyboard. */
+function differsOnUk(unit: Unit, step: Step): boolean {
+  return unit.uk?.some((s) => s.id === step.id) ?? false;
+}
+
 /** The slim bar at the top: one piece per step. */
 function StepBar({ total, index, finished }: { total: number; index: number; finished: boolean }) {
   return (
@@ -219,14 +232,17 @@ function toSaved(run: NonNullable<StepOutcome["run"]>): SavedRun {
  * Runs one unit of the course: its steps in order, one at a time, then the
  * result. The page is prerendered with the first step's heading; the lesson
  * itself starts once saved settings and progress have loaded, at the step the
- * learner was on if they reloaded the page.
+ * learner was on if they reloaded the page. By then the layout is known too,
+ * and with it whether the learner needs the steps for a UK keyboard.
  */
 export function LessonPlayer({ unit }: { unit: Unit }) {
   const hydrated = useHydrated();
   const stored = useProgress((s) => s.hydrated);
   const live = hydrated && stored;
+  const layoutId = useSettings((s) => s.layout);
   const start = useMemo(() => (live ? loadPlace(unit) : freshPlace()), [live, unit]);
-  return <Player key={live ? "live" : "static"} unit={unit} start={start} live={live} />;
+  const fitted = useMemo(() => unitFor(unit, layoutId), [unit, layoutId]);
+  return <Player key={live ? "live" : "static"} unit={fitted} start={start} live={live} />;
 }
 
 function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean }) {
@@ -234,10 +250,9 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
   const shape = useSettings((s) => s.shape);
   const legendSetting = useSettings((s) => s.legends);
   const sixFinger = useSettings((s) => s.sixFinger);
-  const emulate = useSettings((s) => s.emulateLayout);
+  const emulate = useSettings(emulates);
   const units = useProgress((s) => s.units);
   const profile = useProgress((s) => s.profile);
-  const touch = useTouchOnly();
 
   const { list, ready: knowledgeReady, reload } = useKnowledge(layoutId);
   const knowledge = useMemo(() => byKey(list), [list]);
@@ -250,7 +265,6 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
   const [attempt, setAttempt] = useState(0);
   const [phase, setPhase] = useState<"steps" | "saving" | "result">("steps");
   const [final, setFinal] = useState<Final | null>(null);
-  const [hardwareSeen, setHardwareSeen] = useState(false);
 
   const readyAt = useRef(0);
   /** When the step on screen was first shown, for the time spent on it. */
@@ -262,6 +276,13 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
   const total = unit.steps.length;
   const index = Math.min(place.index, Math.max(0, total - 1));
   const step = unit.steps[index] as Step | undefined;
+
+  // A run that has begun keeps its text. When the learner changes to a layout with another text, it starts again.
+  const [madeFor, setMadeFor] = useState(layoutId);
+  if (madeFor !== layoutId) {
+    setMadeFor(layoutId);
+    if (step?.kind === "type" && outcome === null && differsOnUk(unit, step)) setAttempt((n) => n + 1);
+  }
 
   const legends = legendSetting === "auto" ? (live && isApple() ? "mac" : "pc") : legendSetting;
   const speed = showsSpeed(unit.stage);
@@ -379,11 +400,14 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     for (const s of unit.steps) {
       const run = runs[s.id];
       if ((s.kind !== "type" && s.kind !== "check") || !run) continue;
+      // The history and the certificate say what the lesson said: each slip counted once.
+      const score = results[s.id];
+      const accuracy = (score && accuracyOf(score.correct, score.total)) ?? run.stats.accuracy;
       try {
         const completed = await completeRun({
           kind: "lesson",
           mode: s.id,
-          run,
+          run: { ...run, stats: { ...run.stats, accuracy } },
           info: { unit: unit.id },
           learn,
           missedWords: missedWordsIn(unit, s),
@@ -498,21 +522,11 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
     return () => window.clearTimeout(timer);
   }, [canAdvance, index, attempt]);
 
-  // A tablet with a keyboard attached is fine: the note goes once a real key is pressed.
-  useEffect(() => {
-    if (!touch || hardwareSeen) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.code && e.key !== "Unidentified") setHardwareSeen(true);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [touch, hardwareSeen]);
-
   const showResult = phase === "result" && final !== null;
 
   return (
-    <div className="flex flex-1 flex-col gap-8 py-6">
-      <header className="flex flex-col gap-3">
+    <div className={`flex flex-1 flex-col ${css.lesson} ${showResult ? "pb-6" : ""}`}>
+      <header className={`flex flex-col ${css.top}`}>
         <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
           <div className="flex min-w-0 items-center gap-3">
             <Link
@@ -558,19 +572,19 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
         </p>
       ) : (
         <>
-          <div aria-live="polite" className="mx-auto flex w-full max-w-3xl flex-col gap-2 text-center">
-            <h2 className="text-2xl font-semibold tracking-tight text-text sm:text-3xl">{step.title}</h2>
-            <p className="text-lg text-sub">{live ? instructionOf(step, look) : step.instruction}</p>
+          <div aria-live="polite" className={`mx-auto flex w-full max-w-3xl flex-col text-center ${css.heading}`}>
+            <h2 className={`text-2xl font-semibold tracking-tight text-text sm:text-3xl ${css.title}`}>{step.title}</h2>
+            <p className={`text-lg text-sub ${css.instruction}`}>{live ? instructionOf(step, look) : step.instruction}</p>
           </div>
 
-          {live && touch && !hardwareSeen && needsKeyboard(step) && (
-            <p className="text-center text-sm text-main">Lessons are designed for a physical keyboard.</p>
+          {live && needsKeyboard(step) && (
+            <PhoneCard path={`/learn/${unit.id}/`} lesson className="dim-while-typing mx-auto max-w-3xl" />
           )}
 
           <div className="flex-1">
             {live ? (
               <StepView key={`${step.id}#${attempt}`} step={step} ctx={ctx} onDone={handleDone} />
-            ) : step.kind === "read" ? (
+            ) : step.kind === "read" && !differsOnUk(unit, step) ? (
               <ReadStep step={step} ctx={ctx} />
             ) : (
               <p className="py-16 text-center text-sub">Getting your lesson ready…</p>
@@ -578,42 +592,46 @@ function Player({ unit, start, live }: { unit: Unit; start: Place; live: boolean
           </div>
 
           {live && (
-            <footer className="dim-while-typing flex min-h-12 flex-wrap items-center justify-between gap-3">
-              <div>
-                {index > 0 && (
-                  <Button variant="ghost" onClick={back}>
-                    <ArrowLeft aria-hidden className="size-4" />
-                    Back
-                  </Button>
-                )}
-              </div>
-              <div className="flex flex-wrap items-center justify-end gap-3">
-                {current === null ? (
-                  <Button variant="ghost" onClick={skip}>
-                    Skip this step
-                  </Button>
-                ) : (
-                  <>
-                    <span className="hidden text-sm text-sub sm:inline">
-                      Press Enter or Space to {failed ? "try again" : "go on"}
-                    </span>
-                    {step.kind !== "read" && outcome !== null && (
-                      <Button ref={failed ? primary : undefined} variant={failed ? "primary" : "secondary"} onClick={tryAgain}>
-                        <RotateCcw aria-hidden className="size-4" />
-                        Try again
-                      </Button>
-                    )}
-                    <Button ref={failed ? undefined : primary} variant={failed ? "secondary" : "primary"} onClick={advance}>
-                      {index + 1 >= total ? "Finish" : "Next"}
-                      <ArrowRight aria-hidden className="size-4" />
+            // The background stays solid while the buttons on it step back for the typing: text may run under it.
+            <footer className={css.footer}>
+              <div className="dim-while-typing flex min-h-10 flex-wrap items-center justify-between gap-3">
+                <div>
+                  {index > 0 && (
+                    <Button variant="ghost" onClick={back}>
+                      <ArrowLeft aria-hidden className="size-4" />
+                      Back
                     </Button>
-                  </>
-                )}
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-end gap-3">
+                  {current === null ? (
+                    <Button variant="ghost" onClick={skip}>
+                      Skip this step
+                    </Button>
+                  ) : (
+                    <>
+                      <span className="hidden text-sm text-sub sm:inline">
+                        Press Enter or Space to {failed ? "try again" : "go on"}
+                      </span>
+                      {step.kind !== "read" && outcome !== null && (
+                        <Button ref={failed ? primary : undefined} variant={failed ? "primary" : "secondary"} onClick={tryAgain}>
+                          <RotateCcw aria-hidden className="size-4" />
+                          Try again
+                        </Button>
+                      )}
+                      <Button ref={failed ? undefined : primary} variant={failed ? "secondary" : "primary"} onClick={advance}>
+                        {index + 1 >= total ? "Finish" : "Next"}
+                        <ArrowRight aria-hidden className="size-4" />
+                      </Button>
+                    </>
+                  )}
+                </div>
               </div>
             </footer>
           )}
         </>
       )}
+      {live && <UkQuestion calm={phase !== "steps" || !step || !isTyped(step) || outcome !== null} />}
     </div>
   );
 }

@@ -11,14 +11,14 @@ import { PANGRAMS, PARAGRAPHS, SENTENCES, TRICKY_WORDS } from "@/content/sentenc
 import words10k from "@/content/words/en-10k.json";
 import { TypingSession } from "@/engine/session";
 import { computeStats } from "@/engine/stats";
-import { getKeyStats, getKnowledge, getMissedWords, updateKnowledge, wipeData } from "@/store/db";
+import { getKeyStats, getKnowledge, getMissedWords, recentResults, updateKnowledge, wipeData } from "@/store/db";
 import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
 import { LessonPlayer, missedWordsIn } from "./LessonPlayer";
 import { placeKey, storePlace, type Place, type SavedRun } from "./scoring";
 
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+  default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) => (
     <a href={href} {...rest}>
       {children}
     </a>
@@ -42,9 +42,9 @@ const link = (name: string) => [...host.querySelectorAll("a")].find((a) => a.tex
 const settle = () => act(async () => void (await new Promise((resolve) => setTimeout(resolve, 25))));
 
 /** Opens the unit on its last step, skips it, and waits for the result. `runs` is the typing finished on the way there. */
-async function finishUnit(address: string, unit: Unit = UNIT, runs: Place["runs"] = {}) {
+async function finishUnit(address: string, unit: Unit = UNIT, runs: Place["runs"] = {}, results: Place["results"] = {}) {
   window.history.replaceState(null, "", address);
-  window.sessionStorage.setItem(placeKey(unit.id), storePlace({ index: unit.steps.length - 1, results: {}, runs }));
+  window.sessionStorage.setItem(placeKey(unit.id), storePlace({ index: unit.steps.length - 1, results, runs }));
   await act(async () => root.render(<LessonPlayer unit={unit} />));
   await settle();
   await act(async () => button("Skip this step")!.click());
@@ -127,6 +127,18 @@ describe("LessonPlayer: the result of a unit", { timeout: 15_000 }, () => {
     expect(lightsOf("K")).toEqual(["Place not lit yet, 0 of 3 days", "Finger not lit yet, 0 of 2 days", "Fluency not lit yet, 0 of 2 days"]);
   });
 
+  it("saves a step with the accuracy the lesson showed for it", async () => {
+    // One letter left out and five keys refused after it: one slip among 50 keys, 49 / 50 = 98%.
+    // A test would call the same typing 44 right out of 50, 88%.
+    const step = typeStep(UNIT, "words");
+    const run = runOf(step, []);
+    run.stats.accuracy = 88;
+    const result = { id: step.id, kind: "type" as const, scored: true, correct: 49, total: 50, wpm: 20, passed: true };
+    await finishUnit(`/learn/${UNIT.id}/`, UNIT, { [step.id]: run }, { [step.id]: result });
+    const [row] = await recentResults({ kind: "lesson" });
+    expect(row).toMatchObject({ mode: step.id, accuracy: 98 });
+  });
+
   it("offers the way back to today's session when the unit was opened from it", async () => {
     await finishUnit(`/learn/${UNIT.id}/?from=today`);
     expect(link("Back to today's session")?.getAttribute("href")).toBe("/today/");
@@ -144,6 +156,49 @@ describe("LessonPlayer: the result of a unit", { timeout: 15_000 }, () => {
     await finishUnit(`/learn/${UNIT.id}/`);
     expect(link("Back to today's session")).toBeUndefined();
     expect(link("Back to the course")?.getAttribute("href")).toBe("/learn/");
+  });
+});
+
+describe("LessonPlayer: on a phone with no keyboard", { timeout: 15_000 }, () => {
+  const NEEDS = "This lesson needs a real keyboard. Open it on a computer.";
+  const TOUR = buildUnit("keyboard-tour");
+
+  /** Opens the first step of the keyboard tour of this kind. */
+  async function open(kind: Step["kind"]) {
+    const index = TOUR.steps.findIndex((s) => s.kind === kind);
+    window.sessionStorage.setItem(placeKey(TOUR.id), storePlace({ index, results: {}, runs: {} }));
+    await act(async () => root.render(<LessonPlayer key={kind} unit={TOUR} />));
+    await settle();
+    expect(host.querySelector("h2")?.textContent).toBe(TOUR.steps[index].title);
+  }
+
+  beforeEach(() => {
+    localStorage.clear();
+    window.matchMedia = ((query: string) => ({
+      matches: query.includes("coarse"),
+      media: query,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+    })) as unknown as typeof window.matchMedia;
+  });
+
+  it("says so on a step that asks for a key, and leaves reading alone", async () => {
+    await open("press");
+    expect(host.textContent).toContain(NEEDS);
+    expect(button("Send me the link")).toBeDefined();
+    expect(button("Skip this step")).toBeDefined();
+    await open("read");
+    expect(host.textContent).not.toContain(NEEDS);
+    expect(button("Next")).toBeDefined();
+  });
+
+  it("stops saying so with the first real key, in this lesson and in the next", async () => {
+    await open("press");
+    await act(async () => void window.dispatchEvent(new KeyboardEvent("keydown", { key: "f", code: "KeyF" })));
+    expect(host.textContent).not.toContain(NEEDS);
+    act(() => root.render(null));
+    await open("press");
+    expect(host.textContent).not.toContain(NEEDS);
   });
 });
 

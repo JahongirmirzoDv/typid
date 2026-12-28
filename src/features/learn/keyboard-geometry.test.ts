@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { KEYS, KEY_BY_CODE, NUMPAD_KEYS } from "@/content/keys";
-import { dvorak, qwerty } from "@/content/layouts";
+import { KEYS, KEY_BY_CODE, NUMPAD_KEYS, keysOf } from "@/content/keys";
+import { dvorak, qwerty, qwertyUk } from "@/content/layouts";
 import type { Row } from "@/content/types";
 import {
   DEFAULT_ROWS,
@@ -407,5 +407,30 @@ describe("key names", () => {
 
   it("names a blank key by where it is", () => {
     expect(blankKeyName(3, 5)).toBe("blank key, row 3 position 5");
+  });
+});
+
+describe("a UK keyboard", () => {
+  const geometry = keyboardGeometry({ shape: "iso", rows: ALL_ROWS });
+  const on = (code: string) => rectForCode(geometry, code)!.key;
+
+  it("is drawn where the key table of the layout has its keys, so the words and the picture agree", () => {
+    for (const key of keysOf(qwertyUk)) {
+      const placed = rectForCode(geometry, key.code);
+      const lower = placed?.parts.at(-1);
+      expect([lower?.x, lower?.w], key.code).toEqual([key.x, key.w]);
+    }
+    expect(geometry.keys).toHaveLength(keysOf(qwertyUk).length);
+  });
+
+  it("has its own marks on the keys, and calls each key by what it prints", () => {
+    expect(keyLegend(qwertyUk, on("Digit2"))).toEqual({ kind: "pair", main: "2", upper: '"' });
+    expect(keyLegend(qwertyUk, on("Quote"))).toEqual({ kind: "pair", main: "'", upper: "@" });
+    expect(keyLegend(qwertyUk, on("Backslash"))).toEqual({ kind: "pair", main: "#", upper: "~" });
+    expect(keyLegend(qwertyUk, on(ISO_EXTRA_KEY.code))).toEqual({ kind: "pair", main: "\\", upper: "|" });
+    expect(keyAccessibleName(qwertyUk, on("Backslash"))).toBe("#");
+    expect(keyAccessibleName(qwertyUk, on(ISO_EXTRA_KEY.code))).toBe("\\");
+    // In the US layout it is the second key with a backslash, so it is told apart.
+    expect(keyAccessibleName(qwerty, on(ISO_EXTRA_KEY.code))).toBe("Extra \\ key");
   });
 });

@@ -55,6 +55,24 @@ describe("the page of all commands", () => {
     expect(document.activeElement).toBe(page.field);
   });
 
+  it("says at a command what is different with it in other editors", async () => {
+    window.history.replaceState(null, "", "/vim/commands/#command-global");
+    page.show(<CommandsPage />);
+    await page.until(() => page.field);
+    expect(page.host.querySelector("#command-global")!.textContent).toContain("In VS Code, as of December 2026: Its Vim extension does not know :g and :v.");
+    // A command that is the same everywhere has no such line.
+    expect(page.host.querySelector("#command-dot")!.textContent).not.toContain("VS Code");
+  });
+
+  it("prints which commands other editors do not have", () => {
+    page.show(<CommandsPage />);
+    const sheet = page.host.querySelector('[data-testid="cheat-sheet"]')!;
+    const lines = [...sheet.querySelectorAll("dd")].map((dd) => dd.textContent!);
+    expect(lines.filter((line) => line.endsWith(" Not in VS Code."))).toHaveLength(3);
+    expect(lines.filter((line) => line.endsWith(" Not in VS Code or JetBrains editors."))).toHaveLength(1);
+    expect(sheet.textContent).toContain("What this sheet says about VS Code and JetBrains editors is as of December 2026.");
+  });
+
   it("opens the command a link names", async () => {
     window.history.replaceState(null, "", "/vim/commands/#command-a-word");
     page.show(<CommandsPage />);

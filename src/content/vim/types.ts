@@ -182,6 +182,8 @@ export interface VimQuestion {
   /** One or two sentences said after the answer, right or wrong. */
   why: string;
   skills: readonly string[];
+  /** Id of the only unit whose cards answer it: it is asked in that unit's checks, and never in a review or for another unit. */
+  about?: string;
   /**
    * For a question about what keys do: the keys pressed on `text`, and what is there afterwards. It is checked
    * against real Vim, so the right choice must say the same.
@@ -197,6 +199,16 @@ export interface DemoBeat {
   fails?: true;
 }
 
+/** What a card shows: the blocks of the typing course, and those that only this one needs. */
+export type VimBlock =
+  | Block
+  /** Lines to copy as they are, with a button for it. `label` says what they are. */
+  | { type: "copy"; label: string; lines: readonly string[] }
+  /** One quiet line that leads to another page of this site. */
+  | { type: "link"; href: string; text: string }
+  /** What is different in other editors with this command, from `elsewhere.ts`. */
+  | { type: "elsewhere"; skill: string };
+
 interface VimStepBase {
   /** "<unit>.<n>", from 1. Used for the place kept on this device, never for stored progress. */
   id: string;
@@ -207,7 +219,7 @@ interface VimStepBase {
 
 export type VimStep =
   /** Something to read, kept to one screen. */
-  | (VimStepBase & { kind: "read"; blocks: readonly Block[] })
+  | (VimStepBase & { kind: "read"; blocks: readonly VimBlock[] })
   /** The box plays a real edit, step by step, with captions. The learner can replay and step it. */
   | (VimStepBase & { kind: "watch"; start: MarkedText; beats: readonly DemoBeat[] })
   /** The command as one movement of the fingers: pressed `times` times, with the keyboard and the hands shown. */
@@ -238,6 +250,8 @@ export interface VimUnitMeta {
   minutes: number;
   /** The skills first taught here, in order. */
   teaches: readonly string[];
+  /** Put in when people had finished the course already. It is not missing for somebody who is past it (`unitsFor`). */
+  added?: true;
 }
 
 export interface VimUnit extends VimUnitMeta {

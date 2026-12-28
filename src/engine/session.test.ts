@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { TypingSession } from "./session";
-import { replay } from "./stats";
+import { computeStats, replay } from "./stats";
 import { session, tokens, type } from "./testing";
 import type { Token, WordSource } from "./types";
 
@@ -66,6 +66,27 @@ describe("typing a word", () => {
     const u = s.input("\n", 400);
     expect(u.blocked).toBe(true);
     expect(s.wordIndex).toBe(0);
+  });
+});
+
+describe("a character that is two units long, such as an emoji", () => {
+  it("is one letter in the word, and one Backspace takes it out", () => {
+    const s = session("cat dog");
+    type(s, "c😀");
+    expect(s.words[0].typed).toHaveLength(2);
+    s.backspace(300);
+    expect(s.words[0].typed).toBe("c");
+    expect(s.expected()).toBe("a");
+  });
+
+  it("does not stop the counting when it is the last key of the run", () => {
+    for (const keys of ["😀", "c😀", "cat d😀", "cat do😀😀"]) {
+      const s = session("cat dog");
+      type(s, keys);
+      const stats = computeStats(s.record());
+      // One slip for each emoji, whatever came before it.
+      expect(stats.slips, keys).toBe(keys.endsWith("😀😀") ? 2 : 1);
+    }
   });
 });
 
@@ -328,6 +349,17 @@ describe("failing", () => {
     expect(s.status).toBe("running");
     s.input(" ", 400);
     expect(s.status).toBe("failed");
+  });
+});
+
+describe("the word in the log", () => {
+  it("comes with every letter, taken or refused, so that a slip can be read from the log alone", () => {
+    const s = session("the cat", { onError: "stopLetter" });
+    type(s, "te");
+    expect(s.log).toMatchObject([
+      { type: "char", typed: "t", target: "the" },
+      { type: "blocked", typed: "e", target: "the" },
+    ]);
   });
 });
 

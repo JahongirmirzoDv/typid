@@ -2,17 +2,14 @@
  * The command palette's list of commands, built from the things it reaches:
  * the menu, the themes, the fonts, the settings rows and the test's options.
  * Pure: it describes what a command does and leaves the doing to the palette.
+ * Everything else the search finds, page by page, is in `places.ts`.
  */
 import { THEMES } from "@/content/themes";
-import { ROWS, SECTIONS } from "@/features/settings/schema";
+import { ROWS, SECTIONS, rowApplies } from "@/features/settings/schema";
 import type { ToggleKey } from "@/features/settings/schema";
 import { MODES, QUOTE_LENGTHS, TIME_OPTIONS, WORD_OPTIONS } from "@/features/test/config";
 import { FONTS, type QuoteLength, type Settings, type TestConfig, type TestMode } from "@/store/settings";
 import { filterByQuery, type Matchable } from "./match";
-import { vimCommands } from "./vimCommands";
-
-/** The window event "Restart" sends. Test and practice pages may listen for it. */
-export const RESTART_EVENT = "typid:restart";
 
 export type CommandAction =
   | { type: "go"; href: string }
@@ -24,7 +21,21 @@ export type CommandAction =
   /** Opens a second list to pick from. */
   | { type: "step"; items: Command[] };
 
-export type CommandKind = "page" | "theme" | "font" | "setting" | "test" | "data" | "restart";
+export type CommandKind =
+  | "page"
+  | "theme"
+  | "font"
+  | "setting"
+  | "test"
+  | "data"
+  | "restart"
+  // The lists of `places.ts`
+  | "lesson"
+  | "practice"
+  | "recall"
+  | "game"
+  | "guide"
+  | "vim";
 
 export interface Command extends Matchable {
   id: string;
@@ -54,7 +65,7 @@ export interface PageLink {
 /** Pages the menu does not list but the palette should reach. */
 export const EXTRA_PAGES: readonly PageLink[] = [
   { href: "/guide/", label: "Guides", about: "Short guides on how to practise" },
-  { href: "/chart/", label: "Finger chart", about: "Which finger presses each key" },
+  { href: "/chart/", label: "Finger chart", about: "Which finger presses each key", keywords: "print poster map" },
   {
     href: "/challenge/",
     label: "Typing challenge",
@@ -75,6 +86,21 @@ export const EXTRA_PAGES: readonly PageLink[] = [
   },
   { href: "/credits/", label: "Credits", about: "Where the words and texts come from" },
 ];
+
+/** Other names people have for the main pages. */
+const PAGE_NAMES: Readonly<Record<string, readonly string[]>> = {
+  "/": ["Home", "Speed test", "Typing test", "Test my speed"],
+  "/learn/": ["Course", "Lessons", "Touch typing", "Learn to type"],
+  "/today/": ["Daily session", "Reviews"],
+  "/recall/": ["Memory"],
+  "/practice/": ["Drills", "Exercises", "Training", "Warm up"],
+  "/games/": ["Play"],
+  "/stats/": ["Progress", "History", "Results", "Statistics"],
+  "/settings/": ["Options", "Preferences"],
+  "/vim/": ["Vim course", "Vi", "Neovim"],
+  "/challenge/": ["Race a friend"],
+  "/guide/": ["Help"],
+};
 
 const MODE_NAMES: Record<TestMode, { label: string; hint: string }> = {
   time: { label: "Time", hint: "Type for a set time" },
@@ -97,15 +123,17 @@ function sectionTitle(id: string): string {
 }
 
 function pages(nav: readonly PageLink[]): Command[] {
-  return [...nav, ...EXTRA_PAGES].map((p) => ({
+  const page = (p: PageLink): Command => ({
     id: `go:${p.href}`,
     title: p.label,
+    names: PAGE_NAMES[p.href],
     group: "Go to",
-    kind: "page" as const,
+    kind: "page",
     hint: p.about,
     keywords: p.keywords ? `page open ${p.keywords}` : "page open",
-    action: { type: "go" as const, href: p.href },
-  }));
+    action: { type: "go", href: p.href },
+  });
+  return [...nav.map((p) => ({ ...page(p), menu: true as const })), ...EXTRA_PAGES.map(page)];
 }
 
 function testCommands(test: TestConfig): Command[] {
@@ -169,6 +197,8 @@ function themeCommands(settings: Settings): Command[] {
   return list.map((t) => ({
     id: `theme:${t.id}`,
     title: t.name,
+    // So that "theme" and "font" list these before the pages about them.
+    names: ["Theme"],
     group: "Theme",
     kind: "theme" as const,
     keywords: `colour color ${t.scheme}`,
@@ -183,6 +213,7 @@ function fontCommands(settings: Settings): Command[] {
   return FONTS.map((f) => ({
     id: `font:${f.id}`,
     title: f.name,
+    names: ["Font"],
     group: "Font",
     kind: "font" as const,
     keywords: "typing typeface",
@@ -196,12 +227,16 @@ function fontCommands(settings: Settings): Command[] {
 function settingCommands(settings: Settings): Command[] {
   const out: Command[] = [];
   for (const row of ROWS) {
+    if (!rowApplies(row.id, settings)) continue;
     const title = row.command ?? row.label;
+    // On the settings page it may have a shorter name: "Layout", under "Keyboard".
+    const names = row.command ? [row.label] : undefined;
     const section = sectionTitle(row.section);
     if (row.kind === "toggle") {
       out.push({
         id: `toggle:${row.id}`,
         title,
+        names,
         group: "Setting",
         kind: "setting",
         hint: row.hint,
@@ -223,6 +258,7 @@ function settingCommands(settings: Settings): Command[] {
       out.push({
         id: `choice:${row.id}`,
         title,
+        names,
         group: "Setting",
         kind: "setting",
         hint: row.hint,
@@ -258,13 +294,13 @@ export function buildCommands(settings: Settings, nav: readonly PageLink[]): Com
     {
       id: "backup",
       title: "Download a backup",
+      names: ["Backup", "Back up my progress", "Save my progress", "Export"],
       group: "Your data",
       kind: "data",
       hint: "One file with your settings, progress and history",
       keywords: "export save file",
       action: { type: "backup" },
     },
-    ...vimCommands(),
   ];
 }
 

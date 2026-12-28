@@ -25,6 +25,21 @@ const shape = (parts: Record<string, Check>): Check => (v) => isRow(v) && Object
 const stat = { layout: key, n: num, emaMs: orNull(num), emaErr: num, lastSeen: num };
 const light = shape({ streak: num, lastDay: orNull(day), lit: flag });
 
+const unit = shape({ id: key, title: text, newKeys: list(text), minutes: num });
+const drill = shape({ mode: key, options: (v) => isRow(v) && Object.values(v).every(text), minutes: num, words: num, why: text });
+/** How a day's session was planned when it was first opened (`DayPlan` in src/features/today/plan.ts). Older versions kept none. */
+const dayPlan = shape({
+  at: num,
+  kind: key,
+  away: maybe(orNull(num)),
+  units: list(unit),
+  weak: maybe(flag),
+  text: maybe(orNull(text)),
+  drills: maybe(orNull(shape({ speed: drill, steady: drill, text: drill }))),
+});
+const plannedDay: Check = (row) =>
+  !isRow(row) || !String(row.key).startsWith("today.") || !isRow(row.value) || maybe(orNull(dayPlan))(row.value.plan);
+
 const TABLES: Readonly<Record<string, Check>> = {
   results: shape({
     id: key,
@@ -61,8 +76,9 @@ const TABLES: Readonly<Record<string, Check>> = {
   texts: shape({ id: key, title: text, text, createdAt: num, updatedAt: num }),
   bookmarks: shape({ bookId: key, page: num }),
   scores: shape({ id: key, game: key, score: num, at: num }),
-  // Whoever reads a note checks its value: they all may have come from an older version.
-  kv: shape({ key }),
+  // Whoever reads a note checks its value: they all may have come from an older version. The plan of a day's
+  // session is looked at here as well, because the first one of two is kept, whatever is in it.
+  kv: (row) => shape({ key })(row) && plannedDay(row),
 };
 
 /** The rows of a table that are what they should be. */

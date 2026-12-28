@@ -3,15 +3,18 @@ import { buildUnit } from "@/content/curriculum/build";
 import type { MeetStep, Step, TypeStep } from "@/content/curriculum/types";
 import { neighbour } from "@/content/keyboard";
 import { HOME_CODE_BY_FINGER, SIX_KEY_ALTERNATE_FINGER } from "@/content/keys";
-import { qwerty } from "@/content/layouts";
+import { getLayout, qwerty, qwertyUk } from "@/content/layouts";
 import {
+  boardOf,
   codesOf,
   fingersFor,
   instructionOf,
   isCapital,
   isOtherShift,
+  pressedName,
   shiftReminder,
   shiftRule,
+  shiftSideOfPress,
   shiftSideOfTarget,
   shiftSlipWords,
   storedAs,
@@ -122,6 +125,82 @@ describe("6 with the left index finger", () => {
       expect(instructionOf(step, ctx(numbers, "left")), step.title).toBe(step.instruction);
     }
     for (const step of numpad.steps) expect(instructionOf(step, ctx(numpad, "left")), step.title).toBe(step.instruction);
+  });
+});
+
+describe("the sentence of a Meet card on another keyboard layout", () => {
+  it("says where the key is on the learner's own layout", () => {
+    const meet = stepTitled<MeetStep>(home, "Meet F");
+    // The course is written for QWERTY, where F is a home key. On Dvorak it is on the right hand, above H.
+    expect(meet.instruction).toBe("F — left index finger. This is a home key: your finger rests here.");
+    expect(instructionOf(meet, { ...ctx(home), layout: getLayout("dvorak") })).toBe(
+      "F — right index finger. Reach up and left from H, then come back to H.",
+    );
+    expect(instructionOf(meet, ctx(home))).toBe(meet.instruction);
+  });
+});
+
+describe("the keys of a UK keyboard", () => {
+  const uk = (unit: Ctx["unit"]): Ctx => ({ layout: qwertyUk, sixFinger: "right", unit });
+
+  it("has the extra key on the main block, so its picture is the keyboard", () => {
+    expect(boardOf("IntlBackslash")).toBe("main");
+    const slash = targetOf(uk(home), "\\");
+    expect([slash?.code, slash?.board, slash?.shiftCode, slash?.finger]).toEqual(["IntlBackslash", "main", null, "left-pinky"]);
+    // The left pinky presses the key, so the right hand holds Shift.
+    expect(targetOf(uk(home), "|")?.shiftCode).toBe("ShiftRight");
+  });
+
+  it("resolves the marks that moved to their own keys", () => {
+    const where = (key: string) => codesOf(targetOf(uk(home), key));
+    expect(where('"')).toEqual(["Digit2", "ShiftRight"]);
+    expect(where("@")).toEqual(["Quote", "ShiftLeft"]);
+    expect(where("#")).toEqual(["Backslash"]);
+    expect(where("~")).toEqual(["Backslash", "ShiftLeft"]);
+  });
+
+  it("resolves a key named by its code, the extra one too, where the keyboard has it", () => {
+    expect(targetOf(uk(home), "IntlBackslash")?.name).toBe("\\");
+    expect(targetOf(uk(home), "Backslash")?.name).toBe("#");
+    expect(targetOf(ctx(home), "IntlBackslash")).toBeNull();
+  });
+});
+
+describe("the Shift key for the key that was pressed", () => {
+  it("is the other hand's where the keyboard has the character on another key, and none on the number pad", () => {
+    const uk = { layout: qwertyUk, sixFinger: "right" as const, unit: home };
+    const at = targetOf(uk, "@");
+    expect(shiftSideOfPress(uk, at, "Quote")).toBe("left");
+    // A US keyboard has @ on the 2, for the left hand.
+    expect(shiftSideOfPress(uk, at, "Digit2")).toBe("right");
+    expect(shiftSideOfPress(ctx(numpad), targetOf(ctx(buildUnit("numpad-789-operators")), "+"), "NumpadAdd")).toBeNull();
+  });
+});
+
+describe("what a wrong key is called", () => {
+  const press = (code: string, key: string, shiftKey = false) => ({ code, key, shiftKey }) as KeyboardEvent;
+  const us = { layout: qwerty, emulate: false };
+  const uk = { layout: qwertyUk, emulate: false };
+
+  it("is the name on the key where the keyboard is the one of the settings", () => {
+    expect(pressedName(us, press("KeyG", "g"))).toBe("G");
+    expect(pressedName(us, press("Digit2", "@", true))).toBe("2");
+    expect(pressedName(us, press("Numpad4", "4"))).toBe("4 on the number pad");
+    expect(pressedName(us, press("ArrowUp", "ArrowUp"))).toBe("Up arrow");
+    expect(pressedName(uk, press("Backslash", "#"))).toBe("#");
+  });
+
+  it("is what the key typed where the keyboard is another one, so that it is true there too", () => {
+    // UK keys in the settings, a US keyboard on the desk.
+    expect(pressedName(uk, press("Backslash", "\\"))).toBe("\\");
+    // The other way round.
+    expect(pressedName(us, press("Digit2", '"', true))).toBe('"');
+    expect(pressedName(us, press("Digit3", "£", true))).toBe("£");
+  });
+
+  it("goes by the layout for a learner who types it on a QWERTY computer, and by the key with Caps Lock on", () => {
+    expect(pressedName({ layout: getLayout("dvorak"), emulate: true }, press("KeyS", "s"))).toBe("O");
+    expect(pressedName(us, press("KeyG", "G"))).toBe("G");
   });
 });
 

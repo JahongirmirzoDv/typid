@@ -38,7 +38,9 @@ const needed = (percent: number, total: number) => Math.ceil((percent * total) /
 
 function starWords(stars: Stars, total: number): string | null {
   if (stars === 0 || stars === 3) return null;
-  return stars === 2 ? `All ${total} right give you the third star.` : `${needed(VIM_STARS.two, total)} right give you two stars, all ${total} give you three.`;
+  if (stars === 2) return `All ${total} right give you the third star.`;
+  // In a short check 85 percent is all of them already.
+  return needed(VIM_STARS.two, total) === total ? `All ${total} right give you three stars.` : `${needed(VIM_STARS.two, total)} right give you two stars, all ${total} give you three.`;
 }
 
 /** The end of a unit: stars, what the learner can do now, the commands, what was missed, and one way on. */

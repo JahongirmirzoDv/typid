@@ -3,7 +3,7 @@
  * stream of real words chosen for it. Pure: the clock and the dice are passed in.
  */
 import { chooseWords, explain, pickFocus, type KeyStat } from "@/engine/adaptive";
-import { keyGroups } from "@/engine/generate";
+import { keyGroups, lessonWords } from "@/engine/generate";
 import type { Rng } from "@/engine/rng";
 import type { Token, WordSource } from "@/engine/types";
 
@@ -28,6 +28,29 @@ export function weakFocus(
   const key = pickFocus(keys.filter(isLetter), keyStats, targetWpm);
   if (key === null) return { key, why: "Every key you know is at your target speed. This drill keeps them that way." };
   return { key, why: explain(key, keyStats[key], targetWpm) };
+}
+
+/** Words are made this many at a time: enough for each missed key to have its turn. */
+const MISSED_BATCH = 30;
+
+/**
+ * An endless stream of words that each hold one of the keys missed in today's
+ * reviews. Like the words of a lesson, they are real ones as long as the known
+ * keys make enough of them.
+ */
+export function missedSource(opts: { pool: readonly string[]; keys: readonly string[]; missed: readonly string[]; rng: Rng }): WordSource {
+  const allowed = new Set(opts.keys);
+  const queue: string[] = [];
+  return {
+    next(count: number): Token[] {
+      while (queue.length < count) {
+        const words = lessonWords(opts.pool, allowed, opts.missed, opts.rng, MISSED_BATCH);
+        if (words.length === 0) break;
+        queue.push(...words);
+      }
+      return queue.splice(0, count).map((text) => ({ text, sep: " " }));
+    },
+  };
 }
 
 export interface WeakSourceOptions {

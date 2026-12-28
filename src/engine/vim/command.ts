@@ -20,9 +20,9 @@ export interface Command {
 
 const MAX_COUNT = 999_999_999;
 
-const OPERATORS = ["d", "c", "y", ">", "<", "gu", "gU", "g~", "=", "!", "gq", "gw", "g?", "g@", "zf"];
-/** Real operators that the box reads to their end and then refuses. */
-export const REFUSED_OPERATORS: ReadonlySet<string> = new Set(["=", "!", "gq", "gw", "g?", "g@", "zf"]);
+const OPERATORS = ["d", "c", "y", ">", "<", "gu", "gU", "g~", "=", "!", "gq", "gw", "g?", "g@", "zf", "gc"];
+/** Real operators that the box reads to their end and then refuses. Vim itself has gc only from its package "comment", other editors have it at once. */
+export const REFUSED_OPERATORS: ReadonlySet<string> = new Set(["=", "!", "gq", "gw", "g?", "g@", "zf", "gc"]);
 
 /** Commands of one key that take one more. */
 const WITH_ARG = "fFtT'`";

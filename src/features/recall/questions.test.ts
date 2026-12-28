@@ -127,6 +127,14 @@ describe("neighbourPairs", () => {
     );
   });
 
+  it("goes by the keys of a UK keyboard, where \\ is beside Z and # beside '", () => {
+    const uk = LAYOUTS["qwerty-uk"];
+    const text = (layout: typeof uk) =>
+      neighbourPairs(layout, ["\\", "z", "'", "#"]).map((p) => `${p.from} ${p.direction} ${p.key}`);
+    expect(text(uk)).toEqual(["\\ right z", "z left \\", "' right #", "# left '"]);
+    expect(text(qwerty)).toEqual([]);
+  });
+
   it("has nothing to ask when no two keys in play touch", () => {
     // G sits between F and J's neighbour H, so F and J are not neighbours.
     expect(neighbourPairs(qwerty, ["f", "j"])).toEqual([]);

@@ -15,7 +15,7 @@ import { completeRun } from "@/features/progress/complete";
 import { getValue, localDay, updateValue, wipeData } from "@/store/db";
 import { DEFAULT_PROGRESS, useProgress } from "@/store/progress";
 import { DEFAULT_SETTINGS, useSettings } from "@/store/settings";
-import { MODE_IDS, SLOW_MISSED_RESULT, defaultOptions } from "./catalog";
+import { MODE_INFOS, SLOW_MISSED_RESULT, defaultOptions } from "./catalog";
 import { DAILY_KEY, dayBefore, type DailyLog } from "./daily";
 import { MODES, getMode } from "./modes";
 import { PracticePlayer, TEXT_KIND, countsMissedWords } from "./PracticePlayer";
@@ -130,6 +130,8 @@ afterEach(() => {
 
 // ------------------------------------------------------------------ which modes type real words
 
+/** Every mode the player runs. */
+const PLAYED = MODE_INFOS.map((m) => m.id).sort();
 const REAL_WORDS = [
   "sprint",
   "top-words",
@@ -184,8 +186,8 @@ const textOf = (id: string, over: Partial<PracticeContext> = {}) => (getMode(id)
 
 describe("which practice modes feed My missed words", () => {
   it("has an answer for every mode in the catalog, and for nothing else", () => {
-    expect(Object.keys(TEXT_KIND).sort()).toEqual([...MODE_IDS].sort());
-    expect([...REAL_WORDS, ...NOT_WORDS, ...DEPENDS].sort()).toEqual([...MODE_IDS].sort());
+    expect(Object.keys(TEXT_KIND).sort()).toEqual(PLAYED);
+    expect([...REAL_WORDS, ...NOT_WORDS, ...DEPENDS].sort()).toEqual(PLAYED);
   });
 
   it("counts the words of modes whose text is real words", () => {

@@ -970,9 +970,10 @@ export const lessons: VimLessons = {
       title: "Strange screens, and what they mean",
       instruction: "You will not see these here, but one day in real Vim. Nothing is broken.",
       blocks: [
-        { type: "list", items: ["\"No write since last change\": your text is not saved yet, so Vim does not want to leave. The unit Open, save and leave shows both ways out.", "A small window full of old commands: you typed `q:`. Type `:q` and press Enter.", "\"ATTENTION\", and something about a swap file: this file is open in another window, or Vim was cut off last time. Press `q` to leave, and look for the other window.", "\"Press ENTER or type command to continue\": Vim had a longer message. Press Enter."] },
+        { type: "list", items: ["\"No write since last change\": your text is not saved yet, so Vim does not want to leave. The unit Open, save and leave shows both ways out.", "A small window full of old commands: you typed `q:`. Type `:q` and press Enter.", "\"ATTENTION\", and something about a swap file: this file is open in another window, or Vim was cut off before you could leave. Is there another window? Press `q`, and use that one. Was Vim cut off? Press `r`, then Enter: it brings back the text you had not saved. Then save it with `:w`. Vim asks once more the next time: press `d`, and the old copy is gone.", "\"Press ENTER or type command to continue\": Vim had a longer message. Press Enter."] },
         { type: "list", items: ["Vim is gone and you see the terminal: that was `Ctrl-z`. Type `fg` and press Enter.", "Nothing moves any more: in an old Vim, and in the terminal itself, that is `Ctrl-s`. Press `Ctrl-q`."] },
         { type: "tip", text: "No Esc key, or too far away? `Ctrl-[` is the same key for Vim." },
+        { type: "link", href: "/vim/exit/", text: "Stuck in Vim right now? Get out in one minute." },
       ],
     },
     {
@@ -1356,6 +1357,7 @@ export const lessons: VimLessons = {
         { type: "p", text: "To save or leave, press `:` in Normal mode. The cursor jumps to the bottom line. Type the letters, then press Enter." },
         { type: "list", items: ["`:w` write: save", "`:q` quit: leave", "`:wq` save and leave", "`:q!` leave, and throw away what you changed", "`:qa!` the same, when more than one file is open"] },
         { type: "tip", text: "Does :wq appear in the middle of your text? You are still in Insert mode. Press Esc, take the letters out, and try again." },
+        { type: "link", href: "/vim/exit/", text: "Stuck in Vim right now, or did git open it? Get out in one minute." },
       ],
     },
     {

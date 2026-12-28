@@ -180,7 +180,10 @@ export interface Unit {
   speedGoal: number | null;
   /** Rough time to complete, in minutes. */
   minutes: number;
+  /** For a US keyboard. `unitFor` gives them for another one. */
   steps: Step[];
+  /** The steps that read differently on a UK keyboard, under the same ids. Left out when there are none. */
+  uk?: Step[];
 }
 
 /** Accuracy needed for one, two and three stars. */

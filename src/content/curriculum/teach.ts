@@ -11,7 +11,7 @@
  * from the `rng` it is given, so a unit's text never changes between builds.
  */
 import { instructionFor, locate, neighbour, reachFor, shiftSideFor } from "@/content/keyboard";
-import { KEYS, KEY_BY_CODE, ROW_ORDER } from "@/content/keys";
+import { ROW_ORDER, keyOn, keysOf } from "@/content/keys";
 import { qwerty } from "@/content/layouts";
 import type { KeyDef, Layout } from "@/content/types";
 import { keyGroups, lessonWords, mixedKeys, reachReturn, tellApart, tokenize, wordsUsing } from "@/engine/generate";
@@ -19,7 +19,12 @@ import type { Rng } from "@/engine/rng";
 import type { OnError, Token } from "@/engine/types";
 import type { CheckStep, HintMode, MeetStep, PressStep, Step, TypePurpose, TypeStep } from "./types";
 
-/** The course teaches QWERTY; the other layouts are for tests and the trainer. */
+/**
+ * The course teaches QWERTY, as a US keyboard has it unless it is asked for the
+ * UK one; the other layouts are for tests and the trainer. Whatever says where a
+ * key is takes the layout as an argument. This constant stands in only where
+ * the two are the same: letters, the number pad, the editing keys.
+ */
 export const LAYOUT: Layout = qwerty;
 
 /** A step before it is given its id. */
@@ -169,8 +174,8 @@ export function typeStep(input: TypeStepInput): Draft<TypeStep> {
 
 // ------------------------------------------------------- where keys are
 
-function keyOf(ch: string): KeyDef | null {
-  return locate(LAYOUT, ch)?.key ?? null;
+function keyOf(ch: string, layout: Layout): KeyDef | null {
+  return locate(layout, ch)?.key ?? null;
 }
 
 /**
@@ -179,10 +184,10 @@ function keyOf(ch: string): KeyDef | null {
  * character that needs Shift follows its physical key ("?" returns to ";").
  * `null` when the character is not on the keyboard.
  */
-export function homeCharOf(ch: string): string | null {
-  const key = keyOf(ch);
+export function homeCharOf(ch: string, layout: Layout = LAYOUT): string | null {
+  const key = keyOf(ch, layout);
   if (!key || !key.homeCode) return null;
-  return LAYOUT.chars[key.homeCode][0];
+  return layout.chars[key.homeCode][0];
 }
 
 /**
@@ -195,8 +200,13 @@ export function homeCharOf(ch: string): string | null {
  * When fewer than two true rivals are known (the first lessons), keys from
  * `fallback` fill in, in the order given.
  */
-export function rivalsOf(key: string, known: readonly string[], fallback: readonly string[] = []): string[] {
-  const loc = locate(LAYOUT, key);
+export function rivalsOf(
+  key: string,
+  known: readonly string[],
+  fallback: readonly string[] = [],
+  layout: Layout = LAYOUT,
+): string[] {
+  const loc = locate(layout, key);
   const usable = (ch: string | undefined): ch is string =>
     ch !== undefined && ch !== key && (isCapital(key) || !isCapital(ch));
 
@@ -210,14 +220,14 @@ export function rivalsOf(key: string, known: readonly string[], fallback: readon
     const level = loc.shift ? 1 : 0;
     const other = 1 - level;
     const charOn = (code: string | null, lvl: number): string | undefined =>
-      code !== null && KEY_BY_CODE.get(code)?.kind === "char" ? LAYOUT.chars[code][lvl] : undefined;
+      code !== null && keyOn(layout, code)?.kind === "char" ? layout.chars[code][lvl] : undefined;
 
     const rowGap = (k: KeyDef) => Math.abs(ROW_ORDER.indexOf(k.row) - ROW_ORDER.indexOf(me.row));
-    const sameFinger = KEYS.filter((k) => k.kind === "char" && k.finger === me.finger && k.code !== me.code).sort(
-      (a, b) => rowGap(a) - rowGap(b) || a.x - b.x,
-    );
-    const beside = [neighbour(me.code, "left"), neighbour(me.code, "right")];
-    const aboveBelow = [neighbour(me.code, "up"), neighbour(me.code, "down")];
+    const sameFinger = keysOf(layout)
+      .filter((k) => k.kind === "char" && k.finger === me.finger && k.code !== me.code)
+      .sort((a, b) => rowGap(a) - rowGap(b) || a.x - b.x);
+    const beside = [neighbour(me.code, "left", layout), neighbour(me.code, "right", layout)];
+    const aboveBelow = [neighbour(me.code, "up", layout), neighbour(me.code, "down", layout)];
 
     // With or without Shift on the very same key.
     add(charOn(me.code, other));
@@ -263,24 +273,26 @@ export interface KeyLessonInput {
   wordsInstruction?: string;
   /** A source of randomness for the step with this label; the same label always gives the same numbers. */
   rng(label: string): Rng;
+  /** The keyboard the keys are taught on: a US one when it is not given. */
+  layout?: Layout;
 }
 
-function meetStep(key: string): Draft<MeetStep> {
+function meetStep(key: string, layout: Layout): Draft<MeetStep> {
   return {
     kind: "meet",
     title: `Meet ${keyLabel(key)}`,
-    instruction: instructionFor(LAYOUT, key),
+    instruction: instructionFor(layout, key),
     key,
     presses: MEET_PRESSES,
   };
 }
 
-function reachStep(key: string): Draft<TypeStep> {
-  const home = homeCharOf(key) ?? key;
+function reachStep(key: string, layout: Layout): Draft<TypeStep> {
+  const home = homeCharOf(key, layout) ?? key;
   const label = keyLabel(key);
   const homeLabel = keyLabel(home);
   const group = home + key + home;
-  const side = shiftSideFor(LAYOUT, key);
+  const side = shiftSideFor(layout, key);
 
   if (home === key) {
     return typeStep({
@@ -294,7 +306,7 @@ function reachStep(key: string): Draft<TypeStep> {
   const instruction =
     side !== null
       ? `Type ${group} again and again, holding the ${side} Shift for ${label} and letting go of it for ${homeLabel}.`
-      : `Type ${group} again and again: reach ${reachFor(LAYOUT, key).text}, then come straight back to ${homeLabel}.`;
+      : `Type ${group} again and again: reach ${reachFor(layout, key).text}, then come straight back to ${homeLabel}.`;
   return typeStep({
     title: `Reach for ${label}`,
     instruction,
@@ -305,8 +317,8 @@ function reachStep(key: string): Draft<TypeStep> {
 }
 
 /** The reach again, in changing patterns, with the keyboard picture hidden. */
-function hintsOffStep(key: string, rng: Rng): Draft<TypeStep> {
-  const home = homeCharOf(key) ?? key;
+function hintsOffStep(key: string, rng: Rng, layout: Layout): Draft<TypeStep> {
+  const home = homeCharOf(key, layout) ?? key;
   const title = `${keyLabel(key)} without hints`;
   if (home === key) {
     // A home key is pressed just as before, now by feel alone.
@@ -483,19 +495,20 @@ function checkStep(input: KeyLessonInput, words: readonly string[]): Draft<Check
  * it opens by pressing the home keys as they light up.
  */
 export function keyLessonSteps(input: KeyLessonInput): DraftStep[] {
+  const layout = input.layout ?? LAYOUT;
   const allowed = new Set([...input.knownBefore, ...input.newKeys]);
   const steps: DraftStep[] = [warmUpStep(input)];
 
   const met: string[] = [];
   for (const key of input.newKeys) {
     const knownNow = [...input.knownBefore, ...met];
-    steps.push(meetStep(key));
-    steps.push(reachStep(key));
-    steps.push(hintsOffStep(key, input.rng(`hintsOff:${key}`)));
+    steps.push(meetStep(key, layout));
+    steps.push(reachStep(key, layout));
+    steps.push(hintsOffStep(key, input.rng(`hintsOff:${key}`), layout));
 
     // The newest keys fill in while a key has fewer than two true rivals: letters and digits for a letter or digit.
     const newestFirst = [...met].reverse().concat([...input.knownBefore].reverse());
-    const rivals = rivalsOf(key, knownNow, isPlain(key) ? newestFirst.filter(isPlain) : newestFirst);
+    const rivals = rivalsOf(key, knownNow, isPlain(key) ? newestFirst.filter(isPlain) : newestFirst, layout);
     if (rivals.length > 0) steps.push(tellApartStep(key, rivals, input.rng(`tellApart:${key}`)));
     met.push(key);
   }

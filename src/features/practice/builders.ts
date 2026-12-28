@@ -259,13 +259,16 @@ const mustCorrect: Builder = (ctx) => {
 };
 
 const slowSteady: Builder = (ctx) => {
-  const usual = ctx.averageWpm !== null && ctx.averageWpm > 0 ? ctx.averageWpm : ctx.targetWpm;
+  const known = ctx.averageWpm !== null && ctx.averageWpm > 0;
+  const usual = known ? ctx.averageWpm! : ctx.targetWpm;
   const wpm = Math.min(STEADY_MAX, Math.max(STEADY_MIN, Math.round(usual * STEADY_SHARE)));
   return {
     session: plain(ctx),
     tokens: toTokens(randomWords(poolOf(ctx, "1k"), rng(ctx, "steady"), 40)),
     pace: { wpm, label: "Target pace" },
-    note: `Stay with the bar at ${wpm} wpm. It is a little under your usual speed, so every key can be right.`,
+    note: known
+      ? `Stay with the bar at ${wpm} wpm. It is a little under your usual speed, so every key can be right.`
+      : `Stay with the bar at ${wpm} wpm, so every key can be right.`,
     info: { pace: wpm },
   };
 };
@@ -292,7 +295,7 @@ const missedWords: Builder = (ctx) => {
   return {
     session: plain(ctx),
     tokens: toTokens(practiceWords(words, [], rng(ctx, "missed"), MISSED_REPEATS)),
-    note: `${words.length === 1 ? "One word" : `${words.length} words`} from your list, ${MISSED_REPEATS} times each. Type one right every time and it leaves the list.`,
+    note: `${words.length === 1 ? "One word" : `${words.length} words`} from your list, ${MISSED_REPEATS} times each. Type one right every time and it moves down the list.`,
   };
 };
 

@@ -12,7 +12,7 @@ export const scores: Guide = {
       heading: "Four numbers",
       blocks: [
         p(
-          "After every test Typid shows four numbers: WPM, raw speed, accuracy and consistency. They are all worked out from a record of every key you pressed and when you pressed it. Nothing is estimated.",
+          "After every test Typid shows four numbers: WPM, raw speed, accuracy and consistency. They are all worked out from a record of every key you pressed and when you pressed it.",
         ),
       ],
     },
@@ -58,13 +58,27 @@ export const scores: Guide = {
       ],
     },
     {
+      heading: "Mistakes",
+      blocks: [
+        p(
+          "The chart counts slips, not wrong presses. A slip is a wrong letter, a letter left out, a letter too many, or two letters in the wrong order.",
+        ),
+        p(
+          "Type \"mrning\" for \"morning\" and you left out one letter: that is one mistake. Accuracy is stricter. It checks each press against its own place in the word, so the five letters after the gap count as wrong too.",
+        ),
+        p(
+          "In a lesson, accuracy goes by slips too.",
+        ),
+      ],
+    },
+    {
       heading: "Consistency",
       blocks: [
         p(
           "Consistency shows how even your speed was. Typid works out your speed in each second of the test, then compares how much those speeds vary with their average. Typing at exactly the same speed every second would score 100. Bursts and stalls bring the score down.",
         ),
         p(
-          "As a rough guide: if your average is 60 WPM and a typical second is about 12 WPM above or below that, the variation is a fifth of your average and your consistency is about 80. Tests shorter than ten seconds get no consistency score, because there are too few seconds to compare.",
+          "As a rough guide: if your average is 60 WPM and a typical second is about 12 WPM above or below that, the variation is a fifth of your average and your consistency is about 80. Tests shorter than ten seconds get no score: there are too few seconds to compare.",
         ),
       ],
     },
@@ -80,6 +94,7 @@ export const scores: Guide = {
           "You made 146 presses: the 142 characters on the line, plus the 4 you deleted.",
           "Wrong presses: 2 wrong letters left in, 2 spaces after those words, and the 4 you fixed. That is 8, so 138 were right.",
           "Accuracy is 138 / 146 = 94.52%.",
+          "Mistakes: the 2 letters left in and the 4 you fixed, so 6.",
         ),
         tip(
           "Fixing a mistake helps your WPM, because the word counts again. It does not help your accuracy. Pressing the right key first time helps both.",
@@ -90,7 +105,7 @@ export const scores: Guide = {
       heading: "What to watch",
       blocks: [
         p(
-          "Watch accuracy first. When it stays at 95% or more, speed rises without being pushed. Speed and accuracy are worked out the way most typing tests work them out, so you can compare your numbers here with your numbers from elsewhere.",
+          "Watch accuracy first. When it stays at 95% or more, speed rises without being pushed. A test works out speed and accuracy the way most typing tests do, so you can compare your numbers with those from elsewhere.",
         ),
       ],
     },

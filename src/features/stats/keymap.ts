@@ -3,7 +3,7 @@
  * physical key, the slowest and least accurate keys, averages per finger and
  * the slowest letter pairs. Pure.
  */
-import { KEYS, SIX_KEY_ALTERNATE_FINGER } from "@/content/keys";
+import { SIX_KEY_ALTERNATE_FINGER, keysOf } from "@/content/keys";
 import { fingerLabel, locate } from "@/content/keyboard";
 import { FINGERS, type Finger, type Layout } from "@/content/types";
 import { PAIR_MIN_ATTEMPTS, accuracyScore, keyWpm, strength, type KeyStat } from "@/engine/adaptive";
@@ -67,13 +67,17 @@ export function statsByCode(layout: Layout, keyStats: Readonly<Record<string, Ke
   return out;
 }
 
-/** How a key is coloured on the heatmap. A key with fewer than five attempts gets no grade. */
+/**
+ * How a key is coloured on the heatmap. A key with fewer than five attempts gets no grade. Nor
+ * does a key that was never timed get one for speed, unless its mistakes make it weak at any speed.
+ */
 export function toneFor(stat: KeyStat | undefined, mode: HeatMode, targetWpm: number): KeyTone {
   if (!stat || stat.n < MIN_KEY_ATTEMPTS) return "none";
   if (mode === "errors") {
     if (stat.emaErr <= ERROR_GOOD + EPS) return "good";
     return stat.emaErr <= ERROR_OK + EPS ? "ok" : "weak";
   }
+  if (stat.emaMs === null) return accuracyScore(stat) < SPEED_OK - EPS ? "weak" : "none";
   const s = strength(stat, targetWpm);
   if (s >= SPEED_GOOD - EPS) return "good";
   return s >= SPEED_OK - EPS ? "ok" : "weak";
@@ -91,7 +95,7 @@ export function heatTones(
 ): Record<string, KeyTone> {
   const byCode = statsByCode(layout, keyStats);
   const tones: Record<string, KeyTone> = {};
-  for (const key of KEYS) {
+  for (const key of keysOf(layout)) {
     if (key.kind === "char" || key.kind === "space") tones[key.code] = toneFor(byCode[key.code], mode, targetWpm);
   }
   if (byCode.Enter) tones.Enter = toneFor(byCode.Enter, mode, targetWpm);
@@ -124,6 +128,11 @@ export function slowestKeys(
     .sort(([a, sa], [b, sb]) => (sb.emaMs as number) - (sa.emaMs as number) || a.localeCompare(b))
     .slice(0, count)
     .map(([key, s]) => rank(key, s));
+}
+
+/** Whether any key has been missed, even one with too few attempts to be ranked. */
+export function anyMissed(keyStats: Readonly<Record<string, KeyStat>>): boolean {
+  return Object.values(keyStats).some((s) => s.emaErr > EPS);
 }
 
 /** The keys with the most mistakes, worst first. Keys that are never wrong are left out. */

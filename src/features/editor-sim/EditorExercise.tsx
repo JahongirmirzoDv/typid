@@ -179,6 +179,7 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
 
   const boxRef = useRef<HTMLTextAreaElement>(null);
   const stepsRef = useRef<HTMLDivElement>(null);
+  const actionsRef = useRef<HTMLDivElement>(null);
   /** Set the moment the goal is reached, before React has re-rendered. */
   const solvedRef = useRef(false);
   const live = useRef({ start, goal: task.goal, taught, tabTypes, autoFocus, index, onLeave });
@@ -304,6 +305,11 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
     if (shown) stepsRef.current?.scrollIntoView?.({ block: "nearest" });
   }, [shown]);
 
+  useEffect(() => {
+    // In a low window the lesson's own buttons, "Skip this step" among them, would stand over the way on.
+    if (solved || unused !== "") actionsRef.current?.scrollIntoView?.({ block: "nearest" });
+  }, [solved, unused]);
+
   const focusBox = () => boxRef.current?.focus({ preventScroll: true });
 
   /**
@@ -398,7 +404,7 @@ function TaskView({ task, index, last, isMac, keysReady, autoFocus, onLeave }: T
         </div>
       </div>
 
-      <div className="flex min-h-10 flex-wrap items-center gap-2">
+      <div ref={actionsRef} className="flex min-h-10 flex-wrap items-center gap-2">
         {solved ? (
           <>
             <Button key="next" variant="primary" onClick={() => onLeave(index, true)}>

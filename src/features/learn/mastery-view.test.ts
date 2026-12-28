@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { KEY_BY_CODE } from "@/content/keys";
-import { qwerty } from "@/content/layouts";
+import { KEY_BY_CODE, keyOn } from "@/content/keys";
+import { qwerty, qwertyUk } from "@/content/layouts";
 import type { KeyDef } from "@/content/types";
 import {
   newKnowledge,
@@ -17,6 +17,7 @@ import {
   charDetails,
   charName,
   charsOfKey,
+  extraCharOf,
   groupByLight,
   headline,
   keyView,
@@ -89,6 +90,18 @@ describe("charsOfKey", () => {
 
   it("gives both characters of a key in the all view", () => {
     expect(charsOfKey(qwerty, key("Digit1"), "all")).toEqual(["1", "!"]);
+  });
+
+  it("leaves out the marks of a UK keyboard that are not in the course, and names them apart", () => {
+    const on = (code: string) => keyOn(qwertyUk, code)!;
+    expect(charsOfKey(qwertyUk, on("Digit3"), "all")).toEqual(["3"]);
+    expect(charsOfKey(qwertyUk, on("Digit3"), "upper")).toEqual([]);
+    expect(charsOfKey(qwertyUk, on("IntlBackslash"), "all")).toEqual(["\\", "|"]);
+    expect(extraCharOf(qwertyUk, on("Digit3"), "upper")).toBe("£");
+    expect(extraCharOf(qwertyUk, on("Backquote"), "upper")).toBe("¬");
+    expect(extraCharOf(qwertyUk, on("Digit3"), "lower")).toBeNull();
+    expect(extraCharOf(qwertyUk, on("ShiftLeft"), "upper")).toBeNull();
+    expect(extraCharOf(qwerty, key("Digit3"), "upper")).toBeNull();
   });
 
   it("gives nothing for keys that print no character", () => {

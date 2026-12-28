@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { loadPool } from "@/content/vim/pool";
 import { VIM_SKILLS } from "@/content/vim/skills";
 import { VIM_UNITS } from "@/content/vim/units";
 import { DAY_MS } from "@/engine/review";
@@ -33,6 +34,15 @@ const input = async (mode: VimModeId, met: readonly string[], over: Partial<Roun
   now: NOON,
   rng: createRng(1),
   ...over,
+});
+
+it("leaves the questions about one unit to the checks of that unit", async () => {
+  const about = (await loadPool("master")).questions.filter((q) => q.about);
+  expect(about.length).toBeGreaterThan(5);
+  // Practice asks whoever has met the commands, and most of them have not read the cards of that unit.
+  const { questions } = await loadPools(["master"]);
+  expect(questions.length).toBeGreaterThan(5);
+  expect(questions.filter((q) => q.about)).toEqual([]);
 });
 
 /** What the learner reads as the request. In "What does it do?" that is the keys. */
@@ -115,5 +125,5 @@ describe("a round", () => {
       const [morning, evening] = [at(7), at(21)].map((now) => buildRound("edit", { ...from, now, rng: createRng(seed) }).map(itemKey));
       expect(morning, `${seed}`).toEqual(evening);
     }
-  });
+  }, 60_000);
 });

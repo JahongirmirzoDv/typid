@@ -114,37 +114,40 @@ describe("backupNudge", () => {
   const now = 100 * DAY;
   /** `n` finished lessons. */
   const lessons = (n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`unit.${i}`, { done: true }]));
+  /** Three days of practice and five lessons, and nothing that keeps them. */
+  const due = { lastBackupAt: null, synced: false, daysPractised: 3, lessons: lessons(5), units: {}, now };
 
-  it("asks a learner with no backup for a first one", () => {
-    // 40 lessons (5 or more), first seen 60 days ago (14 or more), never backed up.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(40), units: {}, now })).toEqual({
-      fact: "You have learned a lot and have no backup yet.",
-      ask: "Download one now so it cannot be lost.",
+  it("offers a learner with neither a backup nor sync both, and promises no loss", () => {
+    const nudge = backupNudge(due);
+    expect(nudge).toEqual({
+      kind: "first",
+      fact: "Your progress is saved in this browser, and a browser can clear what it saved.",
+      ask: "Download a backup, or turn on sync.",
     });
   });
 
   it("asks for a new one when the last backup is a month old", () => {
     // Backed up 40 days ago (30 or more).
-    expect(backupNudge({ lastBackupAt: now - 40 * DAY, firstSeenAt: 0, lessons: lessons(40), units: {}, now })).toEqual({
+    expect(backupNudge({ ...due, lastBackupAt: now - 40 * DAY })).toEqual({
+      kind: "old",
       fact: "Your last backup is more than a month old.",
       ask: "Download a new one so it stays up to date.",
     });
   });
 
   it("says nothing when no backup is due", () => {
-    // 4 lessons is under the 5 that count as "learned a lot".
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: lessons(4), units: {}, now })).toBeNull();
-    // First seen 13 days ago: under two weeks.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: now - 13 * DAY, lessons: lessons(40), units: {}, now })).toBeNull();
+    expect(backupNudge({ ...due, lessons: lessons(4) })).toBeNull();
+    expect(backupNudge({ ...due, daysPractised: 2 })).toBeNull();
+    expect(backupNudge({ ...due, synced: true })).toBeNull();
     // Backed up 3 days ago.
-    expect(backupNudge({ lastBackupAt: now - 3 * DAY, firstSeenAt: 0, lessons: lessons(40), units: {}, now })).toBeNull();
+    expect(backupNudge({ ...due, lastBackupAt: now - 3 * DAY })).toBeNull();
     // Lessons that are not a set of lessons count as none.
-    expect(backupNudge({ lastBackupAt: null, firstSeenAt: 0, lessons: "many", units: "many", now })).toBeNull();
+    expect(backupNudge({ ...due, lessons: "many", units: "many" })).toBeNull();
   });
 
   it("asks somebody who only learns Vim: the steps of those units are not kept as lessons", () => {
-    const vim = (units: unknown) => backupNudge({ lastBackupAt: null, firstSeenAt: now - 60 * DAY, lessons: {}, units, now });
-    expect(vim({ "vim-words": { checkPassed: true } })?.fact).toBe("You have learned a lot and have no backup yet.");
+    const vim = (units: unknown) => backupNudge({ ...due, lessons: {}, units });
+    expect(vim({ "vim-words": { checkPassed: true } })?.kind).toBe("first");
     expect(vim({ "vim-words": { checkPassed: false } })).toBeNull();
     // The lessons of a typing unit are counted one by one already.
     expect(vim({ "home-fj": { checkPassed: true } })).toBeNull();

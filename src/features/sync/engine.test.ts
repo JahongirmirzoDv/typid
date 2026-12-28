@@ -760,6 +760,7 @@ describe("turning sync off, looking up a code, and clearing", () => {
       } else busy();
       const round = laptop.engine.syncNow();
       if (when !== "before it waits") {
+        await vi.waitFor(() => expect(useUi.getState().handsOn).toBe(true));
         await new Promise((resolve) => setTimeout(resolve, 60));
         turnedOff();
       }

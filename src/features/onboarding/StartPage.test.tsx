@@ -11,7 +11,7 @@ import { WelcomeCard } from "./WelcomeCard";
 const push = vi.fn();
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push }) }));
 vi.mock("next/link", () => ({
-  default: ({ href, children, ...rest }: { href: string; children: ReactNode }) => (
+  default: ({ href, children, prefetch: _prefetch, ...rest }: { href: string; children: ReactNode; prefetch?: boolean }) => (
     <a href={href} {...rest}>
       {children}
     </a>
@@ -103,7 +103,18 @@ afterEach(() => {
   act(() => root.unmount());
   host.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+  localStorage.clear();
 });
+
+/** Makes the device a phone: a touch screen, and no mouse or trackpad. */
+function onPhone() {
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    matches: query.includes("coarse"),
+    addEventListener() {},
+    removeEventListener() {},
+  }));
+}
 
 describe("the question", () => {
   it("has three answers, each a button with a title and a line", () => {
@@ -408,6 +419,55 @@ describe("someone who has already answered", () => {
   });
 });
 
+describe("the way back in", () => {
+  it("leads someone who was here before to their backup and their sync code", () => {
+    mount(<StartPage />);
+    const back = link("Bring your progress back");
+    expect(back?.parentElement?.textContent).toBe("Been here before? Bring your progress back.");
+    expect(back?.getAttribute("href")).toBe("/settings/#settings-data");
+  });
+
+  it("is not offered to someone whose progress is here", () => {
+    useProgress.setState({ profile: "new" });
+    mount(<StartPage />);
+    expect(link("Bring your progress back")).toBeUndefined();
+    click(button("Change"));
+    expect(h1()).toBe("Where are you starting from?");
+    expect(link("Bring your progress back")).toBeUndefined();
+  });
+});
+
+describe("on a phone with no keyboard", () => {
+  const NEEDS = "The lessons need a real keyboard. Open them on a computer.";
+
+  it("tells a beginner what the lessons need, and leaves the way in open", () => {
+    onPhone();
+    mount(<StartPage />);
+    expect(text()).not.toContain(NEEDS);
+    click(choices()[0]);
+    expect(h1()).toBe("Welcome to Typid");
+    expect(text()).toContain(NEEDS);
+    expect(link("Start")?.getAttribute("href")).toBe("/learn/keyboard-tour/");
+  });
+
+  it("sends the first lesson to the computer", async () => {
+    onPhone();
+    const share = vi.fn((_data: ShareData) => Promise.resolve());
+    vi.stubGlobal("navigator", { share });
+    mount(<StartPage />);
+    click(choices()[0]);
+    await act(async () => button("Send me the link")!.click());
+    expect(share).toHaveBeenCalledWith({ title: "Typid", url: "http://localhost:3000/learn/keyboard-tour/" });
+  });
+
+  it("says nothing of it on a computer", () => {
+    mount(<StartPage />);
+    click(choices()[0]);
+    expect(h1()).toBe("Welcome to Typid");
+    expect(text()).not.toContain(NEEDS);
+  });
+});
+
 describe("WelcomeCard", () => {
   it("invites a visitor with no profile to /start/", () => {
     mount(<WelcomeCard />);
@@ -416,7 +476,15 @@ describe("WelcomeCard", () => {
     expect(a?.textContent).toBe("New here? Tell us where you are starting from");
   });
 
+  it("says on a phone what the lessons need", () => {
+    onPhone();
+    mount(<WelcomeCard />);
+    expect(link("New here?")?.getAttribute("href")).toBe("/start/");
+    expect(text()).toContain("The lessons need a real keyboard. Open them on a computer.");
+  });
+
   it("shows nothing once a profile is set", () => {
+    onPhone();
     useProgress.setState({ profile: "experienced" });
     mount(<WelcomeCard />);
     expect(host.innerHTML).toBe("");

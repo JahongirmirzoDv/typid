@@ -5,7 +5,7 @@ you remember, and then gives practice for all of it: a course of 81 units, recal
 blank keyboard, a daily session with timed reviews, a typing test, practice modes, games and
 statistics.
 
-There is a second course at `/vim/`: Vim from zero, in 90 units with 135 commands. Every command is
+There is a second course at `/vim/`: Vim from zero, in 91 units with 135 commands. Every command is
 practised in a box that behaves as Vim 9.1 does, comes back for review on its own days, and can be
 looked up, tried and printed as a cheat sheet. It is kept apart from the typing course, which never
 counts it. `docs/VIM.md` is its specification.
@@ -40,8 +40,11 @@ npm run e2e          # end-to-end tests (Playwright): builds the site, then driv
 
 The end-to-end tests need a browser once: `npx playwright install chromium`.
 
-GitHub runs the same checks on every push and pull request (`.github/workflows/check.yml`), with
-the Node.js version named in `.node-version`.
+`npm run check` runs the first three, one after the other, and stops at the first that fails.
+
+`.github/workflows/check.yml` tells GitHub to run all of them on every push and pull request. At the
+moment GitHub does not start them, and the cause is not known. So a green page on GitHub is not to be
+expected, and nothing there stops a mistake: `npm run deploy` tests by itself instead.
 
 ## Build and preview
 
@@ -64,7 +67,8 @@ a D1 database. Both fit Cloudflare's free plan.
 - `worker/` and `migrations/`: the sync service and its one table.
 - `public/_headers`: the Content-Security-Policy and caching rules Cloudflare adds.
 - `.env.production`: the site's public address, `NEXT_PUBLIC_SITE_URL`. The sitemap and
-  robots.txt are built from it.
+  robots.txt are built from it. Also `NEXT_PUBLIC_CONTACT_EMAIL`, the address that Report a mistake
+  writes to. While it is empty, the site shows no such link.
 
 Sign in once on the computer you publish from:
 
@@ -84,6 +88,28 @@ Then, each time you want to publish:
 ```bash
 npm run deploy
 ```
+
+It does five things, and stops at the first that goes wrong, so a failed test publishes nothing:
+
+1. `npm run check`: the type check, the code rules and the unit tests. The end-to-end tests are not
+   among them: run `npm run e2e` yourself before a larger change.
+2. `npm run build`.
+3. New migrations, if there are any, are applied to the database. Wrangler asks first. To stop there,
+   press Ctrl+C: after a "no" the site would still be published, without the migration.
+4. The site and the sync service are published.
+5. `npm run check-live` looks at the published site: the start page, the site map, a lesson, a Vim
+   page, an address that does not exist, the sync service, and whether the new version has arrived. It
+   only reads, and tries again for about a minute.
+
+When the last step finds something wrong, the new version is already published. It says what is wrong.
+To go back to the version before:
+
+```bash
+npx wrangler rollback
+```
+
+That brings back the pages and the sync service. The database, with the learners' copies, stays as it
+is. You can run `npm run check-live` by itself at any time.
 
 When the site moves to its own domain, change the address in `.env.production` and publish
 again. The build prints a warning if the address is still the placeholder.
@@ -132,7 +158,7 @@ npx wrangler d1 execute typid-sync --remote --command "DELETE FROM copies WHERE 
 | `worker/` | The sync service, the only code that runs on a server. |
 | `src/app/` | The pages. |
 | `e2e/` | End-to-end tests. |
-| `scripts/` | Word-list and quote builders, the service-worker stamp, the static preview server. |
+| `scripts/` | Word-list and quote builders, the service-worker stamp, the static preview server, the look at the published site. |
 | `data-src/` | The raw sources of the word lists and books, with their licences. |
 
 `CLAUDE.md` holds the conventions the code follows.

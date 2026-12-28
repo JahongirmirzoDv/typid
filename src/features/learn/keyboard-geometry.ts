@@ -8,7 +8,7 @@
  * block is 15 wide. Nothing here touches the DOM.
  */
 import { keyName, type Direction } from "@/content/keyboard";
-import { KEYS, MAC_LABELS, NUMPAD_BUMP_CODE, NUMPAD_KEYS, ROW_ORDER, type ClusterKey } from "@/content/keys";
+import { EXTRA_KEY, KEYS, MAC_LABELS, NUMPAD_BUMP_CODE, NUMPAD_KEYS, ROW_ORDER, type ClusterKey } from "@/content/keys";
 import { qwerty } from "@/content/layouts";
 import type { KeyDef, Layout, Row } from "@/content/types";
 
@@ -73,21 +73,11 @@ export const DEFAULT_ROWS: readonly Row[] = ["number", "top", "home", "bottom", 
 export const FUNCTION_ROW_GAP = 0.25;
 
 /**
- * The key an ISO keyboard has between the left Shift and Z. It is not in
- * `KEYS` (which describes an ANSI keyboard); with a US layout it prints the
- * same as the backslash key. The left pinky presses it.
+ * The key an ISO keyboard has between the left Shift and Z. Most layouts say
+ * nothing about it: it then prints the same as the backslash key, as with a US
+ * layout.
  */
-export const ISO_EXTRA_KEY: KeyDef = {
-  code: "IntlBackslash",
-  row: "bottom",
-  x: 1.25,
-  w: 1,
-  kind: "char",
-  finger: "left-pinky",
-  hand: "left",
-  homeCode: "KeyA",
-  label: "",
-};
+export const ISO_EXTRA_KEY: KeyDef = EXTRA_KEY;
 
 /** Where the ISO shape differs from ANSI, in key units. */
 const ISO = {
@@ -433,7 +423,7 @@ function titleCase(word: string): string {
  * ("Left Command", "Return").
  */
 export function keyAccessibleName(layout: Layout, key: KeyDef, legends: "mac" | "pc" = "pc"): string {
-  if (key.code === ISO_EXTRA_KEY.code) {
+  if (key.code === ISO_EXTRA_KEY.code && !layout.chars[key.code]) {
     return `Extra ${charsOf(layout, key)?.[0] ?? ""} key`.replace("  ", " ");
   }
   const mac = legends === "mac" ? MAC_LABELS[key.code] : undefined;

@@ -6,6 +6,7 @@ import { fingerLabel } from "@/content/keyboard";
 import type { Finger } from "@/content/types";
 import { PLACE_MAX_MS } from "@/engine/mastery";
 import { afterAnswer } from "../scoring";
+import css from "../lesson.module.css";
 import { Hands } from "../visuals";
 import {
   Dots,
@@ -228,8 +229,8 @@ export function KeyQuiz({
   else if (feedback && target.finger) said = `Not quite. ${target.name} is pressed by the ${fingerLabel(target.finger)}.`;
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <p className="flex flex-wrap items-center justify-center gap-3 text-center text-xl text-text">
+    <div className={css.quiz}>
+      <p className={`flex flex-wrap items-center justify-center gap-3 text-center text-xl text-text ${css.question}`}>
         {question.kind === "place" ? (
           <>
             Click where <Keycap size="lg">{target.cap}</Keycap> is{target.board === "numpad" ? " on the number pad" : ""}
@@ -262,17 +263,19 @@ export function KeyQuiz({
             label="Keyboard with no letters. Pick the key."
           />
         ) : (
-          <Hands
-            className="mx-auto"
-            labels
-            active={wrong && target.finger ? [target.finger] : []}
-            feedback={feedback ? { finger: feedback.picked as Finger, correct: feedback.correct } : null}
-            onFingerClick={(finger) => answer(finger, target.fingers.includes(finger))}
-          />
+          <div className={css.hands}>
+            <Hands
+              className="mx-auto"
+              labels
+              active={wrong && target.finger ? [target.finger] : []}
+              feedback={feedback ? { finger: feedback.picked as Finger, correct: feedback.correct } : null}
+              onFingerClick={(finger) => answer(finger, target.fingers.includes(finger))}
+            />
+          </div>
         )}
       </div>
 
-      <p className="max-w-2xl text-center text-sm text-sub">
+      <p className={`max-w-2xl text-center text-sm text-sub ${css.help}`}>
         {question.kind === "place"
           ? "Click the key. Without a mouse: press an arrow key to step onto the keyboard, move with the arrow keys, then press Enter."
           : "Click the finger. Without a mouse: press an arrow key to step onto the hands, move left or right, then press Enter."}

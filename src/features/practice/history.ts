@@ -1,27 +1,38 @@
 /**
  * What a learner's saved results say about their speed: their usual pace (for
- * "slow and steady") and their best in a mode (for "race your best"). Pure;
- * `usePracticeData.ts` reads the rows.
+ * "slow and steady" and "your own words") and their best in a mode (for "race
+ * your best"). Pure; `usePracticeData.ts` reads the rows.
  */
+import { resultModeId } from "./catalog";
 
 /** How many recent runs make up "your usual speed". */
 export const USUAL_OVER = 10;
 
+/** The result ids of writing with no text to copy. Such a run has a speed, but no accuracy: nobody knows what was meant. */
+const FREE_WRITING: ReadonlySet<string> = new Set(["zen", resultModeId("your-words")]);
+
+export function isFreeWriting(mode: string): boolean {
+  return FREE_WRITING.has(mode);
+}
+
 interface Row {
   wpm: number;
   kind?: string;
+  /** The id the result is stored under. */
+  mode?: string;
   failed?: boolean;
   info?: Readonly<Record<string, string | number | boolean>>;
 }
 
 /**
- * The learner's usual speed: the middle value (median) of their latest
- * finished tests and practice runs, up to ten, so one freak run does not move
- * it. `rows` are newest first. `null` before the first such run.
+ * The learner's usual speed when they copy a text: the middle value (median)
+ * of their latest finished tests and practice runs, up to ten, so one freak
+ * run does not move it. Free writing is left out: it is slower, because it
+ * takes thinking. `rows` are newest first. `null` before the first such run.
  */
 export function usualWpm(rows: readonly Row[], over = USUAL_OVER): number | null {
   const speeds = rows
-    .filter((r) => !r.failed && (r.kind === "test" || r.kind === "practice") && r.wpm > 0)
+    .filter((r) => !r.failed && (r.kind === "test" || r.kind === "practice") && r.wpm > 0 && !isFreeWriting(r.mode ?? ""))
     .slice(0, over)
     .map((r) => r.wpm)
     .sort((a, b) => a - b);

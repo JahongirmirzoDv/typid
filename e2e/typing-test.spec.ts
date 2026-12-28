@@ -116,6 +116,7 @@ test.describe("Typing test", () => {
     await expect(stat(result, "characters")).toHaveText(new RegExp(`^${right}/0/0/0`));
     await expect(stat(result, "test type")).toHaveText("words 10 · top 200");
     await expect(result.locator("figcaption")).toContainText("mistakes");
+    await expect(result.locator("figure")).toContainText("You made 1 mistake.");
     await expect(result.getByRole("img", { name: "Speed by second" }).locator("path.fill-error")).toHaveCount(1);
   });
 });

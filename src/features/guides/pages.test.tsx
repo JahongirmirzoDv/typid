@@ -196,6 +196,29 @@ describe("PrivacyPage", () => {
   });
 });
 
+describe("PrivacyPage on what stays in the browser", () => {
+  const text = textOf(<PrivacyPage />);
+  const items = itemsOf(<PrivacyPage />);
+
+  it("names the two notes about this browser (src/features/settings/deviceNotes.ts)", () => {
+    const here = items.find((item) => item.startsWith("Local storage"));
+    expect(here).toContain("which assignments were opened here, when you closed the reminder about a backup");
+  });
+
+  it("says that what is written in Your own words is neither saved nor sent", () => {
+    expect(text).toContain("What you write in the practice Your own words stays on that page. It is neither saved nor sent: only numbers are kept, such as your speed and how long you typed.");
+  });
+
+  it("does not promise that Safari clears the data: it may, after seven days of use without a visit", () => {
+    expect(text).not.toMatch(/Safari clears/);
+    expect(text).toContain("Safari may also clear it when you use Safari for seven days without opening Typid.");
+  });
+
+  it("says what a clean start for the next pupil does", () => {
+    expect(text).toContain("On the page of an assignment, somebody else can start clean in this browser. Your progress goes into a file first, and syncing is turned off here.");
+  });
+});
+
 describe("PrivacyPage on syncing", () => {
   const text = textOf(<PrivacyPage />);
   const items = itemsOf(<PrivacyPage />);

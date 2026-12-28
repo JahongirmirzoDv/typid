@@ -9,6 +9,7 @@
 import { handFor } from "@/content/keyboard";
 import { STAGE_PHRASES, STAGE_WORDS } from "@/content/phrases";
 import { PANGRAMS, PARAGRAPHS, SENTENCES } from "@/content/sentences";
+import type { Layout } from "@/content/types";
 import words1k from "@/content/words/en-1k.json";
 import words5k from "@/content/words/en-5k.json";
 import { lessonWords } from "@/engine/generate";
@@ -20,6 +21,8 @@ import { CAPITAL_WORDS, KEY_WORDS } from "./texts";
 /** Everything a recipe needs to know about the unit it is building. */
 export interface Ctx {
   meta: UnitMeta;
+  /** The keyboard the unit is written for: US or UK QWERTY. The text to type is the same on both. */
+  layout: Layout;
   /** Characters taught by earlier units, in the order they were taught. */
   before: string[];
   /** `before` plus this unit's new keys. */
@@ -35,11 +38,12 @@ export interface Ctx {
   rng(label: string): Rng;
 }
 
-export function contextFor(meta: UnitMeta): Ctx {
+export function contextFor(meta: UnitMeta, layout: Layout = LAYOUT): Ctx {
   const before = keysTaughtBefore(meta.number);
   const known = [...before, ...meta.newKeys];
   return {
     meta,
+    layout,
     before,
     known,
     beforeSet: new Set(before),

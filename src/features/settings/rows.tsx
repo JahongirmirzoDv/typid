@@ -1,6 +1,8 @@
 "use client";
 
 import { createContext, useContext, useId, type ReactNode } from "react";
+import type { LayoutId } from "@/content/types";
+import { changeLayout } from "@/features/learn/changeLayout";
 import { useSettings } from "@/store/settings";
 import { Segmented, Switch } from "@/ui";
 import { SECTIONS, rowById, rowsIn, type ChoiceKey, type ChoiceOption, type RangeKey, type SectionId, type ToggleKey } from "./schema";
@@ -148,7 +150,7 @@ export function ChoiceRow({ id }: { id: ChoiceKey }) {
   if (!shown) return null;
   const row = rowById(id);
   if (row.kind !== "choice") return null;
-  const change = (next: string) => set(id, next as never);
+  const change = (next: string) => (id === "layout" ? void changeLayout(next as LayoutId, Date.now()) : set(id, next as never));
   const explained = row.options.every((o) => o.hint);
   if (explained) {
     return (

@@ -3,19 +3,19 @@
 import { Cloud, CloudOff, Download, FileSpreadsheet, Keyboard, KeyRound, RefreshCw, ShieldCheck, Trash2, Upload } from "lucide-react";
 import dynamic from "next/dynamic";
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ChangeEvent } from "react";
-import { loadToday } from "@/features/motivation/today";
 import { downloadBackup, eraseEverything, parseBackup, restoreBackup, type Backup } from "@/store/backup";
 import { localDay, recentResults, requestPersistence } from "@/store/db";
 import { PROBLEMS, SYNC_ABOUT, SYNC_IS_OFF } from "@/features/sync/messages";
 import { useSyncStatus } from "@/features/sync/status";
-import { forgetVimPlaces } from "@/features/vim/place";
 import { useProgress } from "@/store/progress";
 import { useSettings } from "@/store/settings";
 import { endedElsewhere, onSyncSwitch, readSync } from "@/store/syncState";
 import { Button, Dialog, toast } from "@/ui";
 import { resultsFileName, resultsToCsv } from "./csv";
-import { backupHolds, backupNudge, forgetSavedPlaces, formatDay, plural, summarizeBackup } from "./data";
+import { backupHolds, formatDay, plural, summarizeBackup } from "./data";
+import { showStoredData } from "./openWork";
 import { Row } from "./rows";
+import { useBackupNudge } from "./useBackupNudge";
 
 // Loaded as its own chunk, when this page is opened: it brings the code for syncing along, and every page
 // fetches the code of this one ahead. A failed fetch must not reach the page: with nothing to catch it, an
@@ -114,31 +114,11 @@ function saveFile(name: string, text: string, type: string): void {
   URL.revokeObjectURL(url);
 }
 
-/**
- * For after an erase or a restore, so nothing of the learner who was here
- * before stays on screen or resumes: no half-done lesson reopens in the
- * middle, and the header reads today's minutes again from what is stored now.
- */
-async function showStoredData(): Promise<void> {
-  try {
-    forgetSavedPlaces(window.sessionStorage);
-  } catch {
-    // Session storage is switched off, so no place was saved.
-  }
-  forgetVimPlaces();
-  await loadToday(Date.now());
-}
-
 /** Where the data lives, when it was last backed up, and a nudge when a backup is due. */
 function StorageNote() {
   const ready = useProgress((s) => s.hydrated);
   const lastBackupAt = useProgress((s) => s.lastBackupAt);
-  const firstSeenAt = useProgress((s) => s.firstSeenAt);
-  const lessons = useProgress((s) => s.lessons);
-  const units = useProgress((s) => s.units);
-  // Read once when the row appears; a reminder does not need to tick.
-  const [now] = useState(() => Date.now());
-  const nudge = ready ? backupNudge({ lastBackupAt, firstSeenAt, lessons, units, now }) : null;
+  const nudge = useBackupNudge();
 
   return (
     <div className="max-w-2xl space-y-3 text-sm text-sub">
@@ -146,8 +126,8 @@ function StorageNote() {
         Your settings, your progress and your history are saved in this browser. Other websites cannot read them, but
         anyone who uses this browser on this device can open Typid and see them. They do not follow you to another
         browser or device unless you turn on syncing below. Browsers can clear saved data: when the device runs low on space,
-        when you clear your browsing data, and in Safari after about a week without a visit. A backup file is the
-        sure way to keep it.
+        or when you clear your browsing data. Safari may also clear it when you use Safari for seven days without
+        opening Typid. A backup file is the sure way to keep it.
       </p>
       {ready && (
         <p>

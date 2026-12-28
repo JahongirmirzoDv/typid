@@ -32,4 +32,8 @@ describe("the note on where the data is kept", () => {
     expect(text).toContain("Browsers can clear saved data:");
     expect(text).toContain("A backup file is the sure way to keep it.");
   });
+
+  it("does not say that Safari clears it for sure: a site on the home screen is counted in another way", () => {
+    expect(text).toContain("Safari may also clear it when you use Safari for seven days without opening Typid.");
+  });
 });

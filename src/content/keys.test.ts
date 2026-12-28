@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   CLUSTER_KEY_BY_CODE,
+  EXTRA_KEY,
   HOME_CODES,
   HOME_CODE_BY_FINGER,
   KEYS,
@@ -13,9 +14,13 @@ import {
   ROW_ORDER,
   SIX_KEY_ALTERNATE_FINGER,
   fingerOfCode,
+  keyOn,
+  keysOf,
   rowKeys,
   type ClusterKey,
 } from "./keys";
+import { qwerty } from "./layouts/qwerty";
+import { qwertyUk } from "./layouts/qwerty-uk";
 import { FINGERS, type Finger, type Row } from "./types";
 
 const codes = (row: Row): string[] => rowKeys(row).map((k) => k.code);
@@ -519,5 +524,57 @@ describe("cluster lookups", () => {
     expect(fingerOfCode("ArrowDown")).toBe("right-middle");
     expect(fingerOfCode("Numpad0")).toBe("right-thumb");
     expect(fingerOfCode("NoSuchKey")).toBeNull();
+    // Not in the list of a US keyboard, but the left pinky presses it wherever it exists.
+    expect(fingerOfCode("IntlBackslash")).toBe("left-pinky");
+  });
+});
+
+describe("the keys of a UK keyboard", () => {
+  const uk = keysOf(qwertyUk);
+
+  it("leaves the list of every other layout as it is", () => {
+    expect(keysOf(qwerty)).toBe(KEYS);
+    expect(keyOn(qwerty, "Backslash")).toBe(KEY_BY_CODE.get("Backslash"));
+    expect(keyOn(qwerty, EXTRA_KEY.code)).toBeUndefined();
+    for (const row of ROW_ORDER) expect(rowKeys(row, qwerty)).toBe(rowKeys(row));
+  });
+
+  it("has one key more, the one beside the left Shift", () => {
+    // 74 keys of a US keyboard and one.
+    expect(uk).toHaveLength(75);
+    expect(new Set(uk.map((k) => k.code)).size).toBe(75);
+    expect(uk.filter((k) => !KEY_BY_CODE.has(k.code))).toEqual([EXTRA_KEY]);
+    expect(EXTRA_KEY).toMatchObject({ code: "IntlBackslash", kind: "char", finger: "left-pinky", hand: "left", homeCode: "KeyA" });
+  });
+
+  it("puts # beside Enter on the home row and \\ between the left Shift and Z", () => {
+    const row = (name: Row) => rowKeys(name, qwertyUk).map((k) => k.code);
+    expect(row("top").at(-1)).toBe("BracketRight");
+    expect(row("home").slice(-4)).toEqual(["Semicolon", "Quote", "Backslash", "Enter"]);
+    expect(row("bottom").slice(0, 3)).toEqual(["ShiftLeft", "IntlBackslash", "KeyZ"]);
+    expect(row("number")).toEqual(codes("number"));
+    expect(row("modifier")).toEqual(codes("modifier"));
+  });
+
+  it("moves only the keys whose shape differs, and leaves no gap in a row", () => {
+    // Home row: A starts at 1.75, eleven keys on is 12.75, where # starts; Enter takes 13.75 to 15.
+    expect(keyOn(qwertyUk, "Backslash")).toMatchObject({ row: "home", x: 12.75, w: 1 });
+    expect(keyOn(qwertyUk, "Enter")).toMatchObject({ row: "home", x: 13.75, w: 1.25 });
+    expect(keyOn(qwertyUk, "ShiftLeft")).toMatchObject({ x: 0, w: 1.25 });
+    const moved = uk.filter((k) => KEY_BY_CODE.has(k.code) && KEY_BY_CODE.get(k.code) !== k).map((k) => k.code);
+    expect(moved.sort()).toEqual(["Backslash", "Enter", "ShiftLeft"]);
+    for (const name of ["number", "home", "bottom", "modifier"] as const) {
+      let x = 0;
+      for (const k of rowKeys(name, qwertyUk)) {
+        expect(k.x, k.code).toBe(x);
+        x += k.w;
+      }
+      expect(x, name).toBe(15);
+    }
+  });
+
+  it("lists the keys row by row, as KEYS does", () => {
+    expect(uk).toEqual(ROW_ORDER.flatMap((row) => rowKeys(row, qwertyUk)));
+    for (const k of uk) expect(keyOn(qwertyUk, k.code)).toBe(k);
   });
 });

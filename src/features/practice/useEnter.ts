@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { RESTART_EVENT } from "@/features/palette/restart";
 import { useUi } from "@/store/ui";
 
 /** Keys pressed this soon after a screen appears are the tail of the typing, not a choice. */
@@ -35,8 +36,7 @@ export function useEnterKey(onEnter: () => void, active = true): void {
   }, [active]);
 }
 
-/** The window event the command palette's "Restart" sends. */
-export const RESTART_EVENT = "typid:restart";
+export { RESTART_EVENT };
 
 /** Calls `onRestart` whenever the page is asked to restart (the command palette's "Restart"). */
 export function useRestartEvent(onRestart: () => void): void {

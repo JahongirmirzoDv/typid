@@ -4,12 +4,14 @@ import { Volume2 } from "lucide-react";
 import { useEffect, useState } from "react";
 import type { MeetStep as MeetStepDef } from "@/content/curriculum/types";
 import { useSettings } from "@/store/settings";
+import css from "../lesson.module.css";
 import {
   Dots,
   HandsPicture,
   Keycap,
   KeyPicture,
   Notice,
+  Scene,
   codesOf,
   countMarks,
   fingersFor,
@@ -17,13 +19,13 @@ import {
   isBystander,
   isElsewhere,
   isPressOf,
-  pressedName,
   shiftReminder,
-  shiftSideOfTarget,
+  shiftSideOfPress,
   targetOf,
   trackShift,
   unmeasured,
   useLatest,
+  wrongKeyWords,
   type PressFlash,
   type StepProps,
 } from "./shared";
@@ -87,7 +89,7 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
         if (e.repeat) return;
         // The character is right, but Shift was held by the hand that pressed the key: it does not count.
         // Where the page cannot tell which Shift it was (an on-screen keyboard), the character is enough.
-        const wantedShift = shiftSideOfTarget(wanted);
+        const wantedShift = shiftSideOfPress(now, wanted, e.code);
         const held = shift.held(e);
         if (wantedShift !== null && held !== null && held !== wantedShift) {
           setFlash({ code: held === "left" ? "ShiftLeft" : "ShiftRight", correct: false, at: performance.now() });
@@ -105,8 +107,7 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
         setNudge("Caps Lock is on. Press Caps Lock once to turn it off, then try again.");
         return;
       }
-      const pressed = pressedName(now, e);
-      setNudge(pressed && pressed !== wanted.name ? `That was ${pressed}. Look for ${wanted.name}.` : `Not quite. Look for ${wanted.name}.`);
+      setNudge(wrongKeyWords(now, wanted, e));
     };
     // Heard first (capture), so a site shortcut on the same key does not fire as well.
     window.addEventListener("keydown", onKeyDown, true);
@@ -139,10 +140,50 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
   const canSpeak = typeof window !== "undefined" && "speechSynthesis" in window;
 
   return (
-    <div className="flex flex-col items-center gap-6">
-      <div className="flex flex-col items-center gap-4 text-center">
+    <Scene
+      className={css.meet}
+      keys={
+        <KeyPicture
+          ctx={ctx}
+          board={target.board}
+          next={finished ? [] : codesOf(target)}
+          pressed={flash}
+          shifted={target.shiftCode !== null}
+          functionRow={inFunctionRow(target.code)}
+        />
+      }
+      hands={<HandsPicture active={fingersFor(target)} labels />}
+      after={
+        !finished && (
+          <button
+            type="button"
+            className="rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
+            onClick={(e) => {
+              e.currentTarget.blur();
+              onDone({ result: unmeasured(step) });
+              setCount(total);
+            }}
+          >
+            My keyboard does not have this key
+          </button>
+        )
+      }
+    >
+      {/* The sentence that says how to reach the key is the step's instruction, which stands above this. */}
+      <div className={css.prompt}>
         <Keycap size="lg">{target.cap}</Keycap>
-        <p className="max-w-xl text-lg leading-relaxed text-text">{instruction}</p>
+        <div className="flex flex-col items-center gap-2">
+          <Dots marks={countMarks(count, total)} label={`${count} of ${total} presses done`} />
+          <p className="text-sm text-sub">
+            {finished
+              ? "That is the feel of it."
+              : left < total
+                ? `${left} more.`
+                : total === 1
+                  ? "Press it once."
+                  : `Press it ${total} times.`}
+          </p>
+        </div>
         {canSpeak && (
           <button
             type="button"
@@ -157,44 +198,7 @@ export function MeetStep({ step, ctx, onDone }: StepProps<MeetStepDef>) {
           </button>
         )}
       </div>
-
-      <div className="flex flex-col items-center gap-2">
-        <Dots marks={countMarks(count, total)} label={`${count} of ${total} presses done`} />
-        <p className="text-sm text-sub">
-          {finished
-            ? "That is the feel of it."
-            : left < total
-              ? `${left} more.`
-              : total === 1
-                ? "Press it once."
-                : `Press it ${total} times.`}
-        </p>
-      </div>
       <Notice tone="main">{nudge}</Notice>
-
-      <KeyPicture
-        ctx={ctx}
-        board={target.board}
-        next={finished ? [] : codesOf(target)}
-        pressed={flash}
-        shifted={target.shiftCode !== null}
-        functionRow={inFunctionRow(target.code)}
-      />
-      <HandsPicture active={fingersFor(target)} labels />
-
-      {!finished && (
-        <button
-          type="button"
-          className="rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
-          onClick={(e) => {
-            e.currentTarget.blur();
-            onDone({ result: unmeasured(step) });
-            setCount(total);
-          }}
-        >
-          My keyboard does not have this key
-        </button>
-      )}
-    </div>
+    </Scene>
   );
 }

@@ -56,8 +56,9 @@ describe("the built course", () => {
 
   it("copies each unit's details from its definition", () => {
     for (const meta of UNIT_LIST) {
-      const { steps, knownKeys, ...rest } = unit(meta.id);
+      const { steps, knownKeys, uk, ...rest } = unit(meta.id);
       expect(rest).toEqual(meta);
+      expect(uk).not.toEqual([]);
       expect(steps.length).toBeGreaterThan(0);
       expect(knownKeys.length).toBeGreaterThanOrEqual(meta.newKeys.length);
     }

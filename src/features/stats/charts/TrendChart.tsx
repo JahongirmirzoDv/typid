@@ -19,6 +19,9 @@ function Key({ kind }: { kind: "test" | "average" }) {
   );
 }
 
+/** An accuracy, or a dash for free writing, which has none. */
+const shownAccuracy = (value: number | null) => (value === null ? "–" : percent(value));
+
 const DAY_MS = 86_400_000;
 /** How wide the read-out box is, in pixels. */
 const READOUT_WIDTH = 216;
@@ -81,9 +84,7 @@ const Marks = memo(function Marks({ layout, points }: { layout: TrendLayout; poi
         {layout.wpmDots.map((p, i) => (
           <circle key={points[i].id} cx={p.x} cy={p.y} r={layout.dotRadius} />
         ))}
-        {layout.accDots.map((p, i) => (
-          <circle key={points[i].id} cx={p.x} cy={p.y} r={layout.dotRadius} />
-        ))}
+        {layout.accDots.map((p, i) => p && <circle key={points[i].id} cx={p.x} cy={p.y} r={layout.dotRadius} />)}
       </g>
       <path d={layout.avgWpmPath} fill="none" className="stroke-main" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
       <path d={layout.avgAccPath} fill="none" className="stroke-main" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />
@@ -110,8 +111,8 @@ export function TrendChart({ points, className = "" }: { points: readonly TrendP
         modeLabel("test", p.mode),
         Math.round(p.wpm),
         Math.round(p.avgWpm),
-        percent(p.accuracy),
-        percent(p.avgAccuracy),
+        shownAccuracy(p.accuracy),
+        shownAccuracy(p.avgAccuracy),
       ]),
     [points],
   );
@@ -152,6 +153,8 @@ export function TrendChart({ points, className = "" }: { points: readonly TrendP
       ? 0
       : Math.max(0, Math.min(layout.width - readoutWidth, flip ? layout.xs[at] - 12 - readoutWidth : layout.xs[at] + 12));
   const end = points[last];
+  const endAccuracy = layout.avgAccPoints[last];
+  const read = at === null ? null : { accuracy: layout.accDots[at], average: layout.avgAccPoints[at] };
 
   return (
     <figure className={`m-0 ${className}`}>
@@ -193,23 +196,25 @@ export function TrendChart({ points, className = "" }: { points: readonly TrendP
           {at === null && (
             <g>
               <circle cx={layout.avgWpmPoints[last].x} cy={layout.avgWpmPoints[last].y} r="4" className="fill-main stroke-surface" strokeWidth="2" />
-              <circle cx={layout.avgAccPoints[last].x} cy={layout.avgAccPoints[last].y} r="4" className="fill-main stroke-surface" strokeWidth="2" />
+              {endAccuracy && <circle cx={endAccuracy.x} cy={endAccuracy.y} r="4" className="fill-main stroke-surface" strokeWidth="2" />}
             </g>
           )}
           <text x={speed.x + speed.w + 8} y={layout.avgWpmPoints[last].y} dy="0.32em" fontSize="12" className="fill-text">
             {Math.round(end.avgWpm)}
           </text>
-          <text x={accuracy.x + accuracy.w + 8} y={layout.avgAccPoints[last].y} dy="0.32em" fontSize="12" className="fill-text">
-            {percent(end.avgAccuracy)}
-          </text>
+          {endAccuracy && (
+            <text x={accuracy.x + accuracy.w + 8} y={endAccuracy.y} dy="0.32em" fontSize="12" className="fill-text">
+              {shownAccuracy(end.avgAccuracy)}
+            </text>
+          )}
 
           {at !== null && (
             <g>
               <line x1={layout.xs[at]} x2={layout.xs[at]} y1={speed.y} y2={accuracy.y + accuracy.h} className="stroke-sub" strokeWidth="1" />
               <circle cx={layout.wpmDots[at].x} cy={layout.wpmDots[at].y} r="4" className="fill-sub stroke-surface" strokeWidth="2" />
-              <circle cx={layout.accDots[at].x} cy={layout.accDots[at].y} r="4" className="fill-sub stroke-surface" strokeWidth="2" />
+              {read?.accuracy && <circle cx={read.accuracy.x} cy={read.accuracy.y} r="4" className="fill-sub stroke-surface" strokeWidth="2" />}
               <circle cx={layout.avgWpmPoints[at].x} cy={layout.avgWpmPoints[at].y} r="4" className="fill-main stroke-surface" strokeWidth="2" />
-              <circle cx={layout.avgAccPoints[at].x} cy={layout.avgAccPoints[at].y} r="4" className="fill-main stroke-surface" strokeWidth="2" />
+              {read?.average && <circle cx={read.average.x} cy={read.average.y} r="4" className="fill-main stroke-surface" strokeWidth="2" />}
             </g>
           )}
         </svg>
@@ -221,8 +226,8 @@ export function TrendChart({ points, className = "" }: { points: readonly TrendP
             </div>
             <ReadoutRow swatch={<Key kind="test" />} value={Math.round(shown.wpm)} label="wpm" />
             <ReadoutRow swatch={<Key kind="average" />} value={Math.round(shown.avgWpm)} label="wpm average" />
-            <ReadoutRow swatch={<Key kind="test" />} value={percent(shown.accuracy)} label="accuracy" />
-            <ReadoutRow swatch={<Key kind="average" />} value={percent(shown.avgAccuracy)} label="accuracy average" />
+            <ReadoutRow swatch={<Key kind="test" />} value={shownAccuracy(shown.accuracy)} label="accuracy" />
+            <ReadoutRow swatch={<Key kind="average" />} value={shownAccuracy(shown.avgAccuracy)} label="accuracy average" />
           </ReadoutBox>
         )}
       </div>
@@ -232,7 +237,7 @@ export function TrendChart({ points, className = "" }: { points: readonly TrendP
       </p>
       <p aria-live="polite" className="sr-only">
         {shown && active?.byKeys
-          ? `${formatDateTime(shown.at)}, ${modeLabel("test", shown.mode)}: ${Math.round(shown.wpm)} wpm, ${percent(shown.accuracy)} accuracy. Average ${Math.round(shown.avgWpm)} wpm, ${percent(shown.avgAccuracy)}.`
+          ? `${formatDateTime(shown.at)}, ${modeLabel("test", shown.mode)}: ${Math.round(shown.wpm)} wpm, ${shown.accuracy === null ? "no" : percent(shown.accuracy)} accuracy. Average ${Math.round(shown.avgWpm)} wpm${shown.avgAccuracy === null ? "" : `, ${percent(shown.avgAccuracy)}`}.`
           : ""}
       </p>
 

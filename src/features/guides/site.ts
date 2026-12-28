@@ -30,6 +30,7 @@ export const STATIC_ROUTES: readonly string[] = [
   "/vim/",
   "/vim/practice/",
   "/vim/commands/",
+  "/vim/exit/",
   "/vim/certificate/",
   "/guide/",
   "/chart/",

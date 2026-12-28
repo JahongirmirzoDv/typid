@@ -2,6 +2,7 @@
 
 import { Lightbulb } from "lucide-react";
 import type { Block, ReadStep as ReadStepDef } from "@/content/curriculum/types";
+import css from "../lesson.module.css";
 import { HandsPicture, Keycap, KeyPicture, boardOf, inFunctionRow, type StepContext } from "./shared";
 
 /** A key or two is pointed at brightly; a whole row or zone is marked softly. */
@@ -75,7 +76,7 @@ function BlockView({ block, ctx }: { block: Block; ctx: StepContext }) {
  */
 export function ReadStep({ step, ctx }: { step: ReadStepDef; ctx: StepContext }) {
   return (
-    <div className="mx-auto flex w-full max-w-3xl flex-col gap-6">
+    <div className={`mx-auto flex w-full max-w-3xl flex-col ${css.reading}`}>
       {step.blocks.map((block, i) => (
         <BlockView key={i} block={block} ctx={ctx} />
       ))}

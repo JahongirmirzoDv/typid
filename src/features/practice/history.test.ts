@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bestWpm, usualWpm } from "./history";
+import { bestWpm, isFreeWriting, usualWpm } from "./history";
 
 const row = (wpm: number, kind = "practice", failed = false) => ({ wpm, kind, failed });
 
@@ -17,6 +17,14 @@ describe("usualWpm", () => {
 
   it("leaves out failed runs, lessons, games and empty runs", () => {
     expect(usualWpm([row(90, "practice", true), row(20, "lesson"), row(15, "game"), row(0), row(44)])).toBe(44);
+  });
+
+  it("leaves out writing without a text: thinking takes time that copying does not", () => {
+    const writing = (mode: string, wpm: number) => ({ ...row(wpm, mode === "zen" ? "test" : "practice"), mode });
+    expect(usualWpm([writing("practice-your-words", 12), writing("zen", 15), { ...row(44), mode: "practice-sprint" }])).toBe(44);
+    expect(usualWpm([writing("practice-your-words", 12)])).toBeNull();
+    expect(["zen", "practice-your-words"].map(isFreeWriting)).toEqual([true, true]);
+    expect(["time-30", "practice-own-text", "your-words"].map(isFreeWriting)).toEqual([false, false, false]);
   });
 
   it("looks at the latest ten only", () => {

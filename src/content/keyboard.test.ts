@@ -143,6 +143,19 @@ describe("shiftSideFor and isCorrectShift", () => {
     expect(isCorrectShift(qwerty, "A", undefined)).toBe(false);
   });
 
+  it("goes by the key that was pressed where the keyboard has the character on another one", () => {
+    // A UK keyboard has " on the 2, which the left hand presses: Shift is for the right hand.
+    expect(shiftSideFor(qwerty, '"', "right", "Digit2")).toBe("right");
+    // It has | beside the left Shift. No US keyboard has that key, and the left pinky presses it.
+    expect(shiftSideFor(qwerty, "|", "right", "IntlBackslash")).toBe("right");
+    expect(shiftSideFor(qwerty, '"', "right", "Quote")).toBe("left");
+    expect(shiftSideFor(qwerty, "a", "right", "KeyQ")).toBeNull();
+    // A key the table does not know says nothing about hands.
+    expect(shiftSideFor(qwerty, '"', "right", "")).toBe("left");
+    expect(isCorrectShift(qwerty, '"', "right", "right", "Digit2")).toBe(true);
+    expect(isCorrectShift(qwerty, '"', "left", "right", "Digit2")).toBe(false);
+  });
+
   it("has nothing to object to when no Shift is needed", () => {
     expect(isCorrectShift(qwerty, "a", null)).toBe(true);
     expect(isCorrectShift(qwerty, "a", undefined)).toBe(true);
@@ -544,11 +557,12 @@ describe("charsForFinger", () => {
     expect(charsForFinger(qwerty, "right-thumb")).toEqual([]);
   });
 
-  it("shares out all 47 unshifted characters, each to one finger", () => {
+  it("shares out all 47 unshifted characters, each to one finger: 48 on a UK keyboard", () => {
     for (const id of LAYOUT_IDS) {
       const all = FINGERS.flatMap((f) => charsForFinger(LAYOUTS[id], f));
-      expect(all, id).toHaveLength(47);
-      expect(new Set(all).size, id).toBe(47);
+      const keys = id === "qwerty-uk" ? 48 : 47;
+      expect(all, id).toHaveLength(keys);
+      expect(new Set(all).size, id).toBe(keys);
       for (const ch of all) expect(locate(LAYOUTS[id], ch)!.shift, `${id} ${ch}`).toBe(false);
     }
   });
@@ -833,5 +847,111 @@ describe("the 6 key with the left index finger", () => {
     const all = FINGERS.flatMap((f) => charsForFinger(qwerty, f, "left"));
     expect(all).toHaveLength(47);
     expect(new Set(all).size).toBe(47);
+  });
+});
+
+describe("a UK keyboard", () => {
+  const uk = LAYOUTS["qwerty-uk"];
+
+  it("finds the marks that moved on the keys that print them", () => {
+    const at = (ch: string) => {
+      const loc = locate(uk, ch);
+      return loc && [loc.key.code, loc.shift];
+    };
+    expect(at('"')).toEqual(["Digit2", true]);
+    expect(at("@")).toEqual(["Quote", true]);
+    expect(at("£")).toEqual(["Digit3", true]);
+    expect(at("#")).toEqual(["Backslash", false]);
+    expect(at("~")).toEqual(["Backslash", true]);
+    expect(at("\\")).toEqual(["IntlBackslash", false]);
+    expect(at("|")).toEqual(["IntlBackslash", true]);
+    expect(at("¬")).toEqual(["Backquote", true]);
+    // A US keyboard has no key for either.
+    expect(locate(qwerty, "£")).toBeNull();
+    expect(locate(qwerty, "¬")).toBeNull();
+  });
+
+  it("types the same 94 characters, and moves nothing else", () => {
+    const moved = [...PRINTABLE].filter((ch) => {
+      const [a, b] = [locate(uk, ch), locate(qwerty, ch)];
+      return a?.key.code !== b?.key.code || a?.shift !== b?.shift;
+    });
+    expect(moved.sort()).toEqual([..."\"@#~\\|"].sort());
+  });
+
+  it("gives them the finger, the hand and the Shift of the key they are on", () => {
+    // 2 is on the left hand, so the right Shift; ' is on the right hand, so the left Shift.
+    expect([fingerFor(uk, '"'), shiftSideFor(uk, '"')]).toEqual(["left-ring", "right"]);
+    expect([fingerFor(uk, "@"), shiftSideFor(uk, "@")]).toEqual(["right-pinky", "left"]);
+    expect([fingerFor(uk, "#"), shiftSideFor(uk, "#")]).toEqual(["right-pinky", null]);
+    expect([fingerFor(uk, "~"), shiftSideFor(uk, "~")]).toEqual(["right-pinky", "left"]);
+    expect([fingerFor(uk, "\\"), shiftSideFor(uk, "\\")]).toEqual(["left-pinky", null]);
+    expect([fingerFor(uk, "|"), shiftSideFor(uk, "|")]).toEqual(["left-pinky", "right"]);
+    expect(handFor(uk, "\\")).toBe("left");
+    expect(isCorrectShift(uk, '"', "right")).toBe(true);
+    expect(isCorrectShift(uk, '"', "left")).toBe(false);
+  });
+
+  it("says how to reach them from the keys beside them", () => {
+    // # starts at 12.75 on the home row: its centre is 13.25, two keys from ; at 11.25.
+    expect(instructionFor(uk, "#")).toBe("# — right pinky. Reach two keys right from ;, then come back to ;.");
+    // \ has its centre at 1.75 on the bottom row: 1.75 − 0.5 = 1.25, one key left of A at 2.25.
+    expect(instructionFor(uk, "\\")).toBe("\\ — left pinky. Reach down and left from A, then come back to A.");
+    expect(instructionFor(uk, "|")).toBe(
+      "| — hold the right Shift key with your right pinky, then press the \\ key with your left pinky (down and left from A).",
+    );
+    // 2 has its centre at 2.5 on the number row: 2.5 + 0.75 = 3.25, straight above S (2.75 + 0.5).
+    expect(instructionFor(uk, '"')).toBe(
+      '" — hold the right Shift key with your right pinky, then press the 2 key with your left ring finger (two rows up from S).',
+    );
+    expect(instructionFor(uk, "@")).toBe(
+      "@ — hold the left Shift key with your left pinky, then press the ' key with your right pinky (right from ;).",
+    );
+    expect(instructionFor(uk, "~")).toBe(
+      "~ — hold the left Shift key with your left pinky, then press the # key with your right pinky (two keys right from ;).",
+    );
+  });
+
+  it("reaches one key further for Enter, and past the \\ key for the left Shift", () => {
+    expect(reachForCode(uk, "Enter").text).toBe("at the right edge of the keyboard, three keys right from ;");
+    expect(instructionForCode(uk, "Enter")).toBe("Enter — right pinky. Reach three keys right from ;, then come back to ;.");
+    expect(instructionForCode(uk, "ShiftLeft")).toBe(
+      "Left Shift — left pinky. Reach down and left from A, past the \\ key, and hold it while your right hand presses a key.",
+    );
+  });
+
+  it("says the same as a US keyboard about every other key", () => {
+    for (const code of ALL_CODES) {
+      if (["Backslash", "Enter", "ShiftLeft"].includes(code)) continue;
+      expect(instructionForCode(uk, code), code).toBe(instructionForCode(qwerty, code));
+    }
+  });
+
+  it("names the extra key, and prints what is on it", () => {
+    expect(keyName(uk, "IntlBackslash")).toBe("\\");
+    expect(keyName(uk, "Backslash")).toBe("#");
+    expect(codeToChar(uk, "IntlBackslash", true)).toBe("|");
+    expect(codeToChar(uk, "Digit3", true)).toBe("£");
+    // On a US layout the extra key has no name and prints nothing we could promise.
+    expect(keyName(qwerty, "IntlBackslash")).toBe("");
+    expect(codeToChar(qwerty, "IntlBackslash", false)).toBeNull();
+  });
+
+  it("gives the pinkies their own keys", () => {
+    expect(charsForFinger(uk, "left-pinky")).toEqual(["`", "1", "q", "a", "\\", "z"]);
+    expect(charsForFinger(uk, "right-pinky")).toEqual(["0", "-", "=", "p", "[", "]", ";", "'", "#", "/"]);
+  });
+
+  it("knows the new neighbours when it is told the layout", () => {
+    expect(neighbour("Quote", "right", uk)).toBe("Backslash");
+    expect(neighbour("Backslash", "right", uk)).toBe("Enter");
+    expect(neighbour("KeyZ", "left", uk)).toBe("IntlBackslash");
+    expect(neighbour("IntlBackslash", "left", uk)).toBe("ShiftLeft");
+    // The tall Enter ends the top row as well.
+    expect(neighbour("BracketRight", "right", uk)).toBe("Enter");
+    // # (12.75 to 13.75) sits under ] (12.5 to 13.5, a quarter key to the left).
+    expect(neighbour("Backslash", "up", uk)).toBe("BracketRight");
+    expect(neighbour("KeyA", "down", uk)).toBe("KeyZ");
+    expect(neighbour("IntlBackslash", "right")).toBeNull();
   });
 });

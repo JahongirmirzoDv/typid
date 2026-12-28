@@ -44,15 +44,23 @@ describe("backupFileName", () => {
 
 describe("shouldRemindBackup", () => {
   const DAY = 86_400_000;
-  it("does not nag someone who has barely started", () => {
-    expect(shouldRemindBackup({ lastBackupAt: null, firstSeenAt: 0, lessonsDone: 2, now: 30 * DAY })).toBe(false);
+  const first = { lastBackupAt: null, synced: false, daysPractised: 3, stepsDone: 5, now: 100 * DAY };
+
+  it("reminds after five steps, on the third day of practice", () => {
+    expect(shouldRemindBackup(first)).toBe(true);
+    expect(shouldRemindBackup({ ...first, stepsDone: 4 })).toBe(false);
+    expect(shouldRemindBackup({ ...first, daysPractised: 2 })).toBe(false);
   });
-  it("reminds after two weeks of use without any backup", () => {
-    expect(shouldRemindBackup({ lastBackupAt: null, firstSeenAt: 0, lessonsDone: 20, now: 15 * DAY })).toBe(true);
-    expect(shouldRemindBackup({ lastBackupAt: null, firstSeenAt: 0, lessonsDone: 20, now: 5 * DAY })).toBe(false);
+  it("leaves a learner alone whose progress is kept by syncing", () => {
+    expect(shouldRemindBackup({ ...first, synced: true })).toBe(false);
   });
-  it("reminds again thirty days after the last backup", () => {
-    expect(shouldRemindBackup({ lastBackupAt: 10 * DAY, firstSeenAt: 0, lessonsDone: 20, now: 45 * DAY })).toBe(true);
-    expect(shouldRemindBackup({ lastBackupAt: 10 * DAY, firstSeenAt: 0, lessonsDone: 20, now: 20 * DAY })).toBe(false);
+  it("reminds again thirty days after the last backup, also with sync on", () => {
+    // 100 - 70 = 30 days, 100 - 71 = 29 days.
+    for (const synced of [false, true]) {
+      expect(shouldRemindBackup({ ...first, synced, lastBackupAt: 70 * DAY })).toBe(true);
+      expect(shouldRemindBackup({ ...first, synced, lastBackupAt: 71 * DAY })).toBe(false);
+    }
+    // How many days were practised does not matter then.
+    expect(shouldRemindBackup({ ...first, lastBackupAt: 0, daysPractised: 1 })).toBe(true);
   });
 });

@@ -538,6 +538,7 @@ export const lessons: VimLessons = {
         { type: "p", text: "Two letters can stand at the end, beside the g:" },
         { type: "list", items: ["`c` asks first. Vim stops at each place, and you press `y` for yes or `n` for no. `a` means yes to all the rest, `q` means stop.", "`i` makes small and capital letters the same."] },
         { type: "tip", text: "So `:%s/kim/Kai/gci` goes through the whole text, finds Kim, kim and KIM, and asks each time. This practice box does not ask, so try it in your own Vim." },
+        { type: "elsewhere", skill: "substitute-flags" },
       ],
     },
     {
@@ -1048,6 +1049,7 @@ export const lessons: VimLessons = {
         { type: "p", text: "`:g/done/d` Say it: on every line with done, delete. The word stands between two slashes, and then comes what to do." },
         { type: "p", text: "`:v/done/d` is the other way round: on every line without done, delete. Now only the lines with done are left." },
         { type: "tip", text: "Do not mix up the two g's. At the start of the line, g chooses lines. At the end of a swap, g means every one on the line." },
+        { type: "elsewhere", skill: "global" },
       ],
     },
     {
@@ -1313,6 +1315,7 @@ export const lessons: VimLessons = {
           ],
         },
         { type: "tip", text: "Which lines? You say it as with s: `%`, `3,8`, or a selection. With `:g` it is: `:g/late/norm A!`" },
+        { type: "elsewhere", skill: "normal" },
       ],
     },
     {

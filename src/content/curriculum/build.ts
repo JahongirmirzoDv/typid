@@ -10,18 +10,20 @@
  * `./meta` and `./stages` (or `./index`) instead.
  */
 import { locate } from "@/content/keyboard";
+import { qwerty, qwertyUk } from "@/content/layouts";
+import type { Layout } from "@/content/types";
 import { editingSteps } from "./editing";
 import { introSteps } from "./intro";
 import { UNIT_LIST, unitMeta } from "./meta";
 import { numpadSteps } from "./numpad";
 import { contextFor, type Ctx } from "./pools";
 import { recipeSteps } from "./recipes";
-import { LAYOUT, type DraftStep } from "./teach";
+import type { DraftStep } from "./teach";
 import type { Block, StageId, Step, Unit } from "./types";
 
 function draftsFor(ctx: Ctx): DraftStep[] {
   const id = ctx.meta.id;
-  const drafts = introSteps(id) ?? editingSteps(id) ?? numpadSteps(ctx) ?? recipeSteps(ctx);
+  const drafts = introSteps(id, ctx.layout) ?? editingSteps(id) ?? numpadSteps(ctx) ?? recipeSteps(ctx);
   if (!drafts) throw new Error(`The course has no recipe for the unit "${id}".`);
   return drafts;
 }
@@ -50,19 +52,19 @@ function assertTypeable(unit: Unit): void {
  * alike, whether or not its recipe asked. The number pad is left out, because
  * its + and * are keys of their own and take no Shift.
  */
-function checkShift(draft: DraftStep, stage: StageId): DraftStep {
+function checkShift(draft: DraftStep, stage: StageId, layout: Layout): DraftStep {
   if (draft.kind !== "type" || draft.shiftCheck || stage === "numpad") return draft;
-  const shifted = draft.tokens.some((token) => [...token.text].some((ch) => locate(LAYOUT, ch)?.shift === true));
+  const shifted = draft.tokens.some((token) => [...token.text].some((ch) => locate(layout, ch)?.shift === true));
   return shifted ? { ...draft, shiftCheck: true } : draft;
 }
 
-/** The unit with the given id, with its steps. Throws when there is no such unit. */
-export function buildUnit(id: string): Unit {
+/** The unit as it is on one keyboard. */
+function unitOn(id: string, layout: Layout): Unit {
   const meta = unitMeta(id);
   if (!meta) throw new Error(`The course has no unit called "${id}".`);
-  const ctx = contextFor(meta);
+  const ctx = contextFor(meta, layout);
 
-  const steps = draftsFor(ctx).map((draft, i) => ({ id: `${id}.${i + 1}`, ...checkShift(draft, meta.stage) }) as Step);
+  const steps = draftsFor(ctx).map((draft, i) => ({ id: `${id}.${i + 1}`, ...checkShift(draft, meta.stage, layout) }) as Step);
   const unit: Unit = {
     id: meta.id,
     stage: meta.stage,
@@ -80,9 +82,24 @@ export function buildUnit(id: string): Unit {
   return unit;
 }
 
+/**
+ * The unit with the given id, with its steps. The step ids are the same for
+ * both QWERTYs, and so is what is taught; what differs is where the marks that
+ * moved are and how to reach them. The unit for a US keyboard, which is what a
+ * page is made of, brings the steps for a UK one along: see `unitFor`. Throws
+ * when there is no such unit.
+ */
+export function buildUnit(id: string, layout: Layout = qwerty): Unit {
+  const unit = unitOn(id, layout);
+  if (layout !== qwerty) return unit;
+  const us = new Set(unit.steps.map((step) => JSON.stringify(step)));
+  const uk = unitOn(id, qwertyUk).steps.filter((step) => !us.has(JSON.stringify(step)));
+  return uk.length > 0 ? { ...unit, uk } : unit;
+}
+
 /** Every unit of the course, in course order, with its steps. */
-export function buildAllUnits(): Unit[] {
-  return UNIT_LIST.map((meta) => buildUnit(meta.id));
+export function buildAllUnits(layout: Layout = qwerty): Unit[] {
+  return UNIT_LIST.map((meta) => buildUnit(meta.id, layout));
 }
 
 // --------------------------------------------------------------- minutes

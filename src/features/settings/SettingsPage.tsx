@@ -4,12 +4,12 @@ import { Search } from "lucide-react";
 import { useMemo, useState } from "react";
 import { playKey } from "@/features/typing/sound";
 import { useHydrated } from "@/lib/useHydrated";
-import { getSettings } from "@/store/settings";
+import { getSettings, useSettings } from "@/store/settings";
 import { Button, EmptyState, PageHeader } from "@/ui";
 import { DataRows, ResetRow } from "./DataRows";
 import { ErrorSoundPreview, FontPicker, SoundPicker, TextSample } from "./pickers";
 import { ChoiceRow, RangeRow, Row, RowFilter, Section, ToggleRow, rowLabelId, sectionAnchor } from "./rows";
-import { SECTIONS, rowsIn, visibleRows } from "./schema";
+import { SECTIONS, rowApplies, rowsIn, visibleRows } from "./schema";
 import { ThemeEditor } from "./ThemeEditor";
 import { ThemePicker } from "./ThemePicker";
 
@@ -32,7 +32,11 @@ export function SettingsPage() {
   const hydrated = useHydrated();
   const [query, setQuery] = useState("");
   const searching = query.trim() !== "";
-  const visible = useMemo(() => (searching ? visibleRows(query) : null), [query, searching]);
+  const layout = useSettings((s) => s.layout);
+  const visible = useMemo(
+    () => (searching ? new Set([...visibleRows(query)].filter((id) => rowApplies(id, { layout }))) : null),
+    [query, searching, layout],
+  );
   const found = visible?.size ?? 0;
   const sections = SECTIONS.filter((s) => visible === null || rowsIn(s.id).some((r) => visible.has(r.id)));
 
@@ -128,8 +132,8 @@ export function SettingsPage() {
 
             <Section id="keyboard">
               <ChoiceRow id="layout" />
-              <ToggleRow id="emulateLayout" />
-              <ChoiceRow id="shape" />
+              {rowApplies("emulateLayout", { layout }) && <ToggleRow id="emulateLayout" />}
+              {rowApplies("shape", { layout }) && <ChoiceRow id="shape" />}
               <ChoiceRow id="legends" />
               <ChoiceRow id="sixFinger" />
             </Section>

@@ -2,12 +2,14 @@
 
 import { useEffect, useState } from "react";
 import type { PressStep as PressStepDef } from "@/content/curriculum/types";
+import css from "../lesson.module.css";
 import {
   Dots,
   HandsPicture,
   Keycap,
   KeyPicture,
   Notice,
+  Scene,
   codesOf,
   countMarks,
   fingersFor,
@@ -75,46 +77,50 @@ export function PressStep({ step, ctx, onDone }: StepProps<PressStepDef>) {
   const functionRow = step.codes.some(inFunctionRow);
 
   return (
-    <div className="flex flex-col items-center gap-6">
+    <Scene
+      className={css.press}
+      keys={
+        <KeyPicture
+          ctx={ctx}
+          board={target?.board ?? "main"}
+          next={codesOf(target)}
+          pressed={flash}
+          functionRow={functionRow}
+        />
+      }
+      hands={<HandsPicture active={fingersFor(target)} />}
+      after={
+        code !== null && (
+          <button
+            type="button"
+            className="rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
+            onClick={(e) => {
+              // Back to the page, so the next key press is not taken as a click on this button.
+              e.currentTarget.blur();
+              moveOn();
+            }}
+          >
+            My keyboard does not have this key
+          </button>
+        )
+      }
+    >
       {code === null ? (
         <p className="text-xl text-text">
           {total === 1 ? "You found it." : `You found all ${total} keys.`}
         </p>
       ) : (
-        <div className="flex flex-col items-center gap-3 text-center">
+        <div className={css.prompt}>
           <p className="flex items-center gap-3 text-xl text-text">
             Press <Keycap size="lg">{target?.cap ?? name}</Keycap>
             {target?.board === "numpad" && "on the number pad"}
           </p>
-          {target?.instruction && <p className="max-w-xl text-sub">{target.instruction}</p>}
+          {target?.instruction && <p className={`max-w-xl text-sub ${css.reach}`}>{target.instruction}</p>}
         </div>
       )}
 
       {total > 1 && <Dots marks={countMarks(at, total)} label={`${at} of ${total} keys pressed`} />}
       <Notice tone="main">{nudge}</Notice>
-
-      <KeyPicture
-        ctx={ctx}
-        board={target?.board ?? "main"}
-        next={codesOf(target)}
-        pressed={flash}
-        functionRow={functionRow}
-      />
-      <HandsPicture active={fingersFor(target)} />
-
-      {code !== null && (
-        <button
-          type="button"
-          className="rounded-theme px-3 py-1 text-sm text-sub hover:text-text"
-          onClick={(e) => {
-            // Back to the page, so the next key press is not taken as a click on this button.
-            e.currentTarget.blur();
-            moveOn();
-          }}
-        >
-          My keyboard does not have this key
-        </button>
-      )}
-    </div>
+    </Scene>
   );
 }

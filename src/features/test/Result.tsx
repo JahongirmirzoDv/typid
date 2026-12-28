@@ -10,7 +10,7 @@ import type { Completed } from "@/features/progress/complete";
 import { useUi } from "@/store/ui";
 import { Button, Kbd, Stat } from "@/ui";
 import type { Quote } from "./build";
-import { toSeries } from "./chart";
+import { toSeries, withoutMistakes } from "./chart";
 import { failReason, formatDuration } from "./config";
 import { wordsToPractise } from "./practice";
 import { RunChart } from "./RunChart";
@@ -32,6 +32,16 @@ export interface ResultMeta {
 
 /** Keys pressed this soon after the result appears are the tail of the typing, not a choice. */
 const ENTER_GRACE_MS = 600;
+
+/**
+ * What the accuracy is made of. It goes key by key, each at its own place, while
+ * the chart counts slips: where the two differ, one sentence says why.
+ */
+function accuracyWords({ accuracy, keystrokes: { correct, incorrect }, slips }: Stats): string {
+  const words = `${accuracy.toFixed(2)}%: ${correct} right and ${incorrect} wrong key ${incorrect === 1 ? "press" : "presses"}. A mistake you fixed still counts.`;
+  if (slips === undefined || slips >= incorrect) return words;
+  return `${words} You made ${slips} ${slips === 1 ? "mistake" : "mistakes"}: one slip can make the keys after it count as wrong too.`;
+}
 
 function Small({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -99,6 +109,8 @@ export function Result({
   const { chars } = stats;
   // The whole numbers of the headline; a shared result carries the same ones.
   const figures = resultFigures(stats, meta.zen);
+  // Zen counts no mistakes because it has nothing to compare with, not because there were none.
+  const series = meta.zen ? withoutMistakes(toSeries(stats.perSecond)) : toSeries(stats.perSecond);
 
   return (
     <section aria-labelledby={`${id}-result`} className="flex flex-col gap-10">
@@ -122,7 +134,7 @@ export function Result({
 
       <div className="grid gap-8 lg:grid-cols-[auto_minmax(0,1fr)] lg:gap-12">
         <div className="flex flex-wrap items-end gap-x-10 gap-y-4 lg:flex-col lg:items-start lg:gap-5">
-          <Tip block text={`${stats.wpm.toFixed(2)} words per minute. A word is five characters, and only correct words count.`}>
+          <Tip block text={`${stats.wpm.toFixed(2)} words per minute. A word is five characters${meta.zen ? "" : ", and only correct words count"}.`}>
             <Stat label="wpm" value={figures.wpm} accent size="lg" />
           </Tip>
           {figures.accuracy === null ? (
@@ -130,10 +142,7 @@ export function Result({
               <Stat label="acc" value="–" accent size="lg" />
             </Tip>
           ) : (
-            <Tip
-              block
-              text={`${stats.accuracy.toFixed(2)}%: ${stats.keystrokes.correct} right and ${stats.keystrokes.incorrect} wrong key presses. A mistake you fixed still counts.`}
-            >
+            <Tip block text={accuracyWords(stats)}>
               <Stat label="acc" value={`${figures.accuracy}%`} accent size="lg" />
             </Tip>
           )}
@@ -153,7 +162,7 @@ export function Result({
           </div>
         </div>
 
-        <RunChart seconds={toSeries(stats.perSecond)} className="min-w-0" />
+        <RunChart seconds={series} className="min-w-0" />
       </div>
 
       <dl className="m-0 grid grid-cols-2 gap-x-8 gap-y-5 sm:grid-cols-3 lg:grid-cols-5">
@@ -161,14 +170,24 @@ export function Result({
           <span className="font-sans text-base">{meta.typeLabel}</span>
         </Small>
         <Small label="raw">
-          <Tip text="Raw speed counts every character left on the line, right or wrong. Letters you deleted are not counted.">
+          <Tip
+            text={
+              meta.zen
+                ? "Raw speed counts every character you typed, the ones you deleted too."
+                : "Raw speed counts every character left on the line, right or wrong. Letters you deleted are not counted."
+            }
+          >
             {Math.round(stats.raw)}
           </Tip>
         </Small>
         <Small label="characters">
-          <Tip text="Correct, incorrect, extra and missed characters, in that order.">
-            {chars.correct}/{chars.incorrect}/{chars.extra}/{chars.missed}
-          </Tip>
+          {meta.zen ? (
+            <Tip text="The characters on the page when you finished.">{chars.correct}</Tip>
+          ) : (
+            <Tip text="Correct, incorrect, extra and missed characters, in that order.">
+              {chars.correct}/{chars.incorrect}/{chars.extra}/{chars.missed}
+            </Tip>
+          )}
         </Small>
         <Small label="consistency">
           {stats.consistency === null ? (

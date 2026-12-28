@@ -52,6 +52,10 @@ describe("refusal", () => {
     expect(refusal(event({ unknown: true, operator: "=", name: "line" }))).toMatch(/You read about it/);
     expect(refusal(event({ unknown: true, name: "<C-z>" }))).toMatch(/You read about it/);
   });
+  it("names the unit about the keys that other editors add", () => {
+    const told = (keys: string) => vimNote(run(createVim("▮one\ntwo"), keys).state, run(createVim("▮one\ntwo"), keys).events)?.text;
+    for (const keys of ["gcc", "gcj", "Vjgc", "gd", "gD"]) expect(told(keys), keys).toBe("This box does not do that. You read about it in “Vim at work”.");
+  });
   it("says so when no unit does", () => {
     expect(refusal(event({ unknown: true, name: "gs" }))).toBe("This practice box does not know that command yet.");
   });

@@ -59,7 +59,8 @@
  * - R<CR> with a count and 4g~~ before it, near the end of the text: the first line shown.
  * - <End> and then Ctrl-o k while typing, on a line of blanks: the wanted column.
  * - A search for a line break (/\n) in the last line, and then dn.
- *   (These seven are so rare that the fuzz does not leave them out.)
+ * - $ and then an action made a block over a text object ($ and d<C-v>ap): Vim's block goes to the ends of the lines.
+ *   (These eight are so rare that the fuzz does not leave them out.)
  * - Keys that end with Ctrl-r while typing: the judge's Vim would wait for the name of the register for ever.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";

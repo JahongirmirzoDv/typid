@@ -104,7 +104,7 @@ export function neighbourPairs(layout: Layout, keys: readonly string[]): Neighbo
   const pairs: NeighbourQuestion[] = [];
   for (const [code, from] of keyByCode) {
     for (const direction of DIRECTIONS) {
-      const next = neighbour(code, direction);
+      const next = neighbour(code, direction, layout);
       const key = next ? keyByCode.get(next) : undefined;
       if (key !== undefined) pairs.push({ key, from, direction });
     }

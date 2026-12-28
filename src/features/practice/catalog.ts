@@ -5,7 +5,7 @@
  * text live in `builders.ts`; `modes.ts` joins the two.
  */
 import { BOOKS } from "@/content/books";
-import type { CatalogEntry, Choice, Group, GroupId, LinkEntry, ModeInfo, Needs, OptionDef } from "./types";
+import type { CatalogEntry, Choice, Group, GroupId, LinkEntry, ModeInfo, Needs, OptionDef, WriteEntry } from "./types";
 
 export const GROUPS: readonly Group[] = [
   { id: "speed", title: "Speed", about: "Short, fast runs that push your pace." },
@@ -234,7 +234,7 @@ export const CATALOG: readonly CatalogEntry[] = [
     id: "known-keys",
     group: "blocks",
     title: "Words from keys I know",
-    about: "Real words made only of the keys the course has taught you.",
+    about: "Only the keys the course has taught you: groups of letters at first, then real words.",
     trains: "The keys you have learned",
     options: [],
     needs: () => ({ tier: "5k" }),
@@ -442,6 +442,14 @@ export const CATALOG: readonly CatalogEntry[] = [
     play: {},
   },
   {
+    id: "your-words",
+    group: "text",
+    title: "Your own words",
+    about: "Get a small task and write two or three sentences yourself. There is nothing to copy.",
+    trains: "From copying to writing",
+    writes: true,
+  },
+  {
     id: "code",
     group: "text",
     title: "Code",
@@ -523,11 +531,29 @@ export function isLink(entry: CatalogEntry): entry is LinkEntry {
   return "href" in entry;
 }
 
-/** The modes the player can run, in hub order. */
-export const MODE_INFOS: readonly ModeInfo[] = CATALOG.filter((e): e is ModeInfo => !isLink(e));
+export function isWriting(entry: CatalogEntry): entry is WriteEntry {
+  return "writes" in entry;
+}
 
-/** Ids of the modes that have a page under /practice/. */
-export const MODE_IDS: readonly string[] = MODE_INFOS.map((m) => m.id);
+/** The modes the player can run, in hub order. */
+export const MODE_INFOS: readonly ModeInfo[] = CATALOG.filter((e): e is ModeInfo => !isLink(e) && !isWriting(e));
+
+const PAGES: readonly (ModeInfo | WriteEntry)[] = CATALOG.filter((e): e is ModeInfo | WriteEntry => !isLink(e));
+
+/** Ids of the modes that have a page under /practice/: the ones of the player, and the one where the learner writes. */
+export const MODE_IDS: readonly string[] = PAGES.map((m) => m.id);
+
+const PAGE_BY_ID: ReadonlyMap<string, ModeInfo | WriteEntry> = new Map(PAGES.map((m) => [m.id, m]));
+
+/** The mode whose page is /practice/<id>/. */
+export function pageOf(id: string): ModeInfo | WriteEntry | undefined {
+  return PAGE_BY_ID.get(id);
+}
+
+/** Where an entry's card leads. */
+export function hrefOf(entry: CatalogEntry): string {
+  return isLink(entry) ? entry.href : `/practice/${entry.id}/`;
+}
 
 const INFO_BY_ID: ReadonlyMap<string, ModeInfo> = new Map(MODE_INFOS.map((m) => [m.id, m]));
 

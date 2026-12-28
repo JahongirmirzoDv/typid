@@ -124,15 +124,15 @@ export const UNIT_DEFS: readonly UnitDef[] = [
   def("numbers-checkpoint", "numbers", "checkpoint", "Numbers checkpoint", "Show that you know all ten digits by place, finger and touch.", "", 8, 24),
 
   // -------------------------------------------------------------- 8 Symbols
-  def("symbols-at-hash-dollar", "symbols", "keys", "@ # $", "Hold Shift and reach up for the at sign, the hash and the dollar sign.", "@#$", 15, 26),
+  def("symbols-at-hash-dollar", "symbols", "keys", "@ # $", "Learn the at sign, the hash and the dollar sign.", "@#$", 15, 26),
   def("symbols-percent-caret-ampersand-star", "symbols", "keys", "% ^ & *", "Learn the four symbols above 5, 6, 7 and 8.", "%^&*", 17, 26),
   def("symbols-round-brackets", "symbols", "keys", "( )", "Open and close round brackets above 9 and 0.", "()", 11, 26),
   def("symbols-underscore-equals-plus", "symbols", "keys", "_ = +", "Learn the underscore, the equals sign and the plus sign.", "_=+", 15, 26),
   def("symbols-square-curly-brackets", "symbols", "keys", "[ ] { }", "Learn square and curly brackets with your right pinky.", "[]{}", 17, 26),
-  def("symbols-backslash-pipe-backtick-tilde", "symbols", "keys", "\\ | ` ~", "Learn the four symbols at the far corners of the keyboard.", "\\|`~", 18, 26),
+  def("symbols-backslash-pipe-backtick-tilde", "symbols", "keys", "\\ | ` ~", "Learn the four symbols at the far edges of the keyboard.", "\\|`~", 18, 26),
   def("symbols-angle-brackets", "symbols", "keys", "< >", "Learn the less-than and greater-than signs.", "<>", 11, 26),
   def("symbols-emails-urls-maths", "symbols", "skill", "Emails, URLs and maths", "Put the symbols to work in addresses and sums.", "", 11, 26),
-  def("symbols-checkpoint", "symbols", "checkpoint", "Symbols checkpoint", "Show that you know every symbol on the keyboard.", "", 9, 26),
+  def("symbols-checkpoint", "symbols", "checkpoint", "Symbols checkpoint", "Show that you know the symbols on the keyboard.", "", 9, 26),
 
   // ----------------------------------------------------------------- 9 Code
   def("code-operators-naming", "code", "skill", "Operators and naming styles", "Type the symbol groups and name styles that fill every program.", "", 11, 28),

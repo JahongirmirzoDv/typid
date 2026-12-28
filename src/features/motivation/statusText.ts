@@ -34,10 +34,15 @@ export interface StatusView {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
+/** For someone whose streak is lost. `best` is their longest one, in days. */
+export const lostStreak = (best: number) => `Your best is ${plural(best, "day")}. Practise today to start a new one.`;
+
 export function statusView({ streak, today, activeMs, goalMinutes, xp }: StatusInput): StatusView {
   const streakDays = liveStreak(streak, today);
   const practisedToday = streakDays > 0 && streak.lastDay === today;
-  let streakTip = "Practise today to start a streak.";
+  // After a lost streak "yet" would not be true, and the best one is something to be proud of.
+  const lost = streakDays === 0 && streak.best > 0;
+  let streakTip = lost ? lostStreak(streak.best) : "Practise today to start a streak.";
   if (streakDays > 0) {
     streakTip = `${plural(streakDays, "day")} in a row. ${
       practisedToday ? `Come back tomorrow to make it ${streakDays + 1}.` : "Practise today to keep it going."
@@ -58,7 +63,7 @@ export function statusView({ streak, today, activeMs, goalMinutes, xp }: StatusI
   return {
     streakDays,
     practisedToday,
-    streakLabel: streakDays > 0 ? `${streakDays}-day streak` : "No streak yet",
+    streakLabel: streakDays > 0 ? `${streakDays}-day streak` : lost ? "No streak at the moment" : "No streak yet",
     streakTip,
     goalValue,
     goalMet,

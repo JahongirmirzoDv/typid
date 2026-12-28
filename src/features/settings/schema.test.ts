@@ -3,7 +3,7 @@ import { unitMeta } from "@/content/curriculum";
 import { LAYOUT_IDS } from "@/content/layouts";
 import { ALPHABET_CHECKPOINT, showsEverything } from "@/features/practice/hub";
 import { DEFAULT_SETTINGS, type Settings } from "@/store/settings";
-import { ROWS, SECTIONS, rowById, rowsIn, visibleRows } from "./schema";
+import { ROWS, SECTIONS, rowApplies, rowById, rowsIn, visibleRows } from "./schema";
 
 const keys = Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[];
 
@@ -76,9 +76,23 @@ describe("ROWS", () => {
     }
   });
 
-  it("offers the five layouts in the layout picker's order", () => {
+  it("offers the six layouts in the layout picker's order", () => {
     const row = rowById("layout");
     expect(row.kind === "choice" && row.options.map((o) => o.value)).toEqual([...LAYOUT_IDS]);
+    expect(LAYOUT_IDS).toHaveLength(6);
+  });
+
+  it("tells a learner with an Apple UK keyboard which QWERTY is theirs", () => {
+    // Apple's UK keyboard has " and @ where the US one has them; "QWERTY (UK)" is the one of Windows, Linux and ChromeOS.
+    expect(rowById("layout").hint).toBe("The layout you want to learn and type in. On an Apple UK keyboard, choose QWERTY.");
+    expect(visibleRows("uk").has("layout")).toBe(true);
+    expect(visibleRows("british").has("layout")).toBe(true);
+  });
+
+  it("leaves out what makes no sense for a UK keyboard: the swapped letters, and a choice of shape", () => {
+    const ids = (layout: Settings["layout"]) => ROWS.filter((row) => !rowApplies(row.id, { ...DEFAULT_SETTINGS, layout })).map((r) => r.id);
+    expect(ids("qwerty-uk")).toEqual(["emulateLayout", "shape"]);
+    for (const layout of LAYOUT_IDS) if (layout !== "qwerty-uk") expect(ids(layout), layout).toEqual([]);
   });
 
   it("explains each difficulty and each mistake rule in a line of its own", () => {

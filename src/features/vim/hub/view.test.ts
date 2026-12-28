@@ -58,10 +58,10 @@ describe("moreIsDue", () => {
 describe("how long the course is", () => {
   it("is said in whole hours", () => {
     expect(inHours(20)).toBe("1 hour");
-    // 74 minutes are 1.2 hours, 90 are 1.5, 838 are 13.97.
+    // 74 minutes are 1.2 hours, 90 are 1.5, 846 are 14.1.
     expect(inHours(74)).toBe("1 hour");
     expect(inHours(90)).toBe("2 hours");
-    expect(inHours(838)).toBe("14 hours");
+    expect(inHours(846)).toBe("14 hours");
   });
 
   it("is what its units take, up to one of them", () => {

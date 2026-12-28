@@ -6,7 +6,7 @@ import { getLayout } from "@/content/layouts";
 import type { Layout } from "@/content/types";
 import type { Pos, VimKey, VimState } from "@/engine/vim/types";
 import { isTouchOnly } from "@/features/editor-sim/dom";
-import { getSettings } from "@/store/settings";
+import { emulates, getSettings } from "@/store/settings";
 import { useUi } from "@/store/ui";
 import "./box.css";
 import { keyLabel } from "./caps";
@@ -317,8 +317,9 @@ export function Screen({ ref, label, rows, autoFocus = false, small, onKey, onFo
       else if (!now.current.ready) return e.preventDefault();
       const settings = getSettings();
       const layout = getLayout(settings.layout);
-      reader.emulate = settings.emulateLayout ? layout : null;
-      if (!settings.emulateLayout && isElsewhereOn(layout, e)) noteOtherPlace(e.key);
+      const emulate = emulates(settings);
+      reader.emulate = emulate ? layout : null;
+      if (!emulate && isElsewhereOn(layout, e)) noteOtherPlace(e.key);
       if (act(readDown(e))) keep(e);
     };
 

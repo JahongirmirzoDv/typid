@@ -1,5 +1,6 @@
-/** Decides what the slim banner above the test says: start the course, or carry on with it. */
+/** Decides what the slim banner above the test says: start the course, practise today, or carry on with the course. */
 import { isVimUnitId } from "@/features/vim/notes";
+import type { Profile } from "@/store/progress";
 
 /** As much of a course unit as the banner needs. */
 export interface UnitRef {
@@ -8,7 +9,7 @@ export interface UnitRef {
 }
 
 export interface LearnBanner {
-  kind: "start" | "continue";
+  kind: "start" | "practice" | "continue";
   text: string;
   href: string;
 }
@@ -38,6 +39,9 @@ const TODAY = "/today/";
 
 /**
  * - A visitor with no course progress is invited to start learning.
+ * - Somebody who said on the start page that they type already is not asked
+ *   whether they are new: they are offered today's practice, which fits what
+ *   they said and also begins the course for those who want it.
  * - A learner mid-course is sent to today's session, which runs the reviews
  *   that are due before it offers their next unit. A link straight to the unit
  *   would skip those reviews. If the next unit cannot be found (the course
@@ -46,10 +50,15 @@ const TODAY = "/today/";
  */
 export function learnBanner(input: {
   started: boolean;
+  /** What the learner said on the start page; `null` when they said nothing. */
+  profile: Profile | null;
   units: readonly UnitRef[];
   /** The id of the next unit to take; `null` when the course is finished or unknown. */
   nextId: string | null;
 }): LearnBanner | null {
+  if (!input.started && input.profile !== null && input.profile !== "new") {
+    return { kind: "practice", text: "Today's practice", href: TODAY };
+  }
   if (!input.started) {
     return { kind: "start", text: "New to touch typing? Start learning — it is free.", href: "/learn/" };
   }

@@ -5,6 +5,7 @@
 import type { KeyKnowledge } from "@/engine/mastery";
 import { dayDiff, goalProgress } from "@/engine/motivation";
 import { dayKey } from "@/engine/review";
+import { lostStreak } from "@/features/motivation/statusText";
 import type { PlanUnit, ReviewProgress } from "./plan";
 import { reviewTally } from "./review";
 
@@ -20,6 +21,15 @@ export function dueByTomorrow(list: readonly KeyKnowledge[], now: number, dayOf:
   return list.filter((k) => dayDiff(today, dayOf(k.review.due)) <= 1).length;
 }
 
+/**
+ * Where "Keep practising" leads. The practice pages are made of letters, so
+ * before the first one is learned it opens the next unit, and a note says so.
+ */
+export function goOn(knownKeys: readonly string[], nextUnit: PlanUnit | null): { href: string; note: string | null } {
+  if (!nextUnit || knownKeys.some((key) => /^[a-z]$/.test(key))) return { href: "/practice/", note: null };
+  return { href: `/learn/${nextUnit.id}/`, note: `Keep practising opens the next unit: ${nextUnit.title}.` };
+}
+
 export interface RecapInput {
   /** Time typed today, in milliseconds (the day's row in the days table). */
   activeMs: number;
@@ -32,6 +42,8 @@ export interface RecapInput {
   lightsGained: number;
   /** The streak as it stands today. */
   streakDays: number;
+  /** The longest streak there has been. */
+  bestStreak?: number;
   /** Keys that will be due by the end of tomorrow. */
   dueTomorrow: number;
   /** The unit the course offers next; null when it is finished. */
@@ -88,7 +100,9 @@ export function recapLines(input: RecapInput): RecapLines {
     streak:
       input.streakDays > 0
         ? `${input.streakDays}-day streak. Come back tomorrow to make it ${input.streakDays + 1}.`
-        : "No streak yet. Type for a moment today to start one.",
+        : input.bestStreak
+          ? lostStreak(input.bestStreak)
+          : "No streak yet. Type for a moment today to start one.",
     tomorrow,
   };
 }

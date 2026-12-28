@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { UNIT_LIST, unitsOfStage } from "@/content/curriculum";
 import { TypingSession } from "@/engine/session";
+import { computeStats } from "@/engine/stats";
+import { session, type } from "@/engine/testing";
 import type { Token } from "@/engine/types";
 import type { UnitProgress } from "@/store/progress";
 import {
   accuracyOf,
+  accuracySoFar,
   afterAnswer,
   checkPassed,
   encouragementFor,
@@ -70,27 +73,69 @@ describe("accuracyOf", () => {
 });
 
 describe("typedScore", () => {
-  it("counts the keystrokes as typed when every Shift was the right one", () => {
-    expect(typedScore({ correct: 50, incorrect: 2 })).toEqual({ correct: 50, total: 52 });
-    expect(typedScore({ correct: 50, incorrect: 2 }, 0)).toEqual({ correct: 50, total: 52 });
+  /** Numbers of last week's version, which had only the key presses. */
+  const pressed = (correct: number, incorrect: number) => ({ keystrokes: { correct, incorrect } });
+
+  it("counts each slip once, however many keys were refused after it", () => {
+    // "the cat sat" with the h missing: "e cat" is refused key by key, then the rest is typed.
+    const s = session("the cat sat", { onError: "stopLetter" });
+    type(s, "te cathe cat sat");
+    const stats = computeStats(s.record());
+    expect(stats.keystrokes).toEqual({ correct: 11, incorrect: 5 });
+    // 11 right presses and 1 slip, 11 / 12 = 91.67%: enough to pass. By the presses it was 11 / 16 = 68.75%.
+    const score = typedScore(stats);
+    expect(score).toEqual({ correct: 11, total: 12 });
+    expect(accuracyOf(score.correct, score.total)).toBe(91.67);
+  });
+
+  it("counts a letter left out of a key check once, where the typing goes on", () => {
+    const s = session("fade jaded faded");
+    type(s, "fade jded faded");
+    // 4 letters and Space, 4 letters (the a is missing) and Space, 5 letters: 15 right presses, 1 slip.
+    expect(typedScore(computeStats(s.record()))).toEqual({ correct: 15, total: 16 });
+  });
+
+  it("counts keys pressed at random one by one", () => {
+    const s = session("jade", { onError: "stopLetter" });
+    type(s, "kldjfade");
+    expect(typedScore(computeStats(s.record()))).toEqual({ correct: 4, total: 8 });
+  });
+
+  it("goes by the key presses of a run that was saved before slips were counted", () => {
+    expect(typedScore(pressed(50, 2))).toEqual({ correct: 50, total: 52 });
+    expect(typedScore(pressed(50, 2), 0)).toEqual({ correct: 50, total: 52 });
   });
 
   it("counts a capital typed with the wrong Shift key as a slip", () => {
     // The Left Shift quiz: 188 keys, all the right characters, 21 capitals with the right Shift held.
     // 188 - 21 = 167 right of 188 = 88.83%: under the 90% a unit needs, so no stars.
-    const score = typedScore({ correct: 188, incorrect: 0 }, 21);
+    const score = typedScore({ ...pressed(188, 0), slips: 0, rightPresses: 188 }, 21);
     expect(score).toEqual({ correct: 167, total: 188 });
     expect(accuracyOf(score.correct, score.total)).toBe(88.83);
     expect(typingPassed(score.correct, score.total)).toBe(false);
 
     // One slip in 150 keys: 149 / 150 = 99.33%, still three stars.
-    const one = typedScore({ correct: 150, incorrect: 0 }, 1);
+    const one = typedScore(pressed(150, 0), 1);
     expect(accuracyOf(one.correct, one.total)).toBe(99.33);
   });
 
   it("never takes away more than was typed right", () => {
-    expect(typedScore({ correct: 3, incorrect: 1 }, 9)).toEqual({ correct: 0, total: 4 });
-    expect(typedScore({ correct: 3, incorrect: 1 }, -2)).toEqual({ correct: 3, total: 4 });
+    expect(typedScore(pressed(3, 1), 9)).toEqual({ correct: 0, total: 4 });
+    expect(typedScore(pressed(3, 1), -2)).toEqual({ correct: 3, total: 4 });
+  });
+});
+
+describe("accuracySoFar", () => {
+  it("is what the score would be if the typing ended now", () => {
+    const s = session("the cat sat", { onError: "stopLetter" });
+    expect(accuracySoFar(s)).toBe(100);
+    type(s, "te cat");
+    // One right t and one slip: 1 / 2.
+    expect(accuracySoFar(s)).toBe(50);
+    type(s, "he cat sat", 600);
+    // 11 / 12 = 91.67%, and one wrong Shift would make it 10 / 12 = 83.33%.
+    expect(accuracySoFar(s)).toBe(91.67);
+    expect(accuracySoFar(s, 1)).toBe(83.33);
   });
 });
 

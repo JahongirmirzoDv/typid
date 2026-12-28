@@ -10,7 +10,10 @@ import {
 } from "@/engine/mastery";
 import { REVIEW_INTERVALS_DAYS } from "@/engine/review";
 import { ButtonLink } from "@/ui";
+import { BUILT_ON } from "./builtOn";
 import { ProseHeading, ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
+import { CONTACT_EMAIL } from "./report";
+import { ReportMistake } from "./ReportMistake";
 
 /** "three", for the small counts in the mastery rules. */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -133,7 +136,9 @@ export function AboutPage() {
             On a phone, the tests, the recall exercises and the games work with the on-screen keyboard. The typing
             lessons are made for a real keyboard.
           </li>
-          <li>The course is in English and teaches the QWERTY layout. Other layouts work in tests and recall.</li>
+          <li>
+            The course is in English and teaches the QWERTY layout, US and UK. Other layouts work in tests and recall.
+          </li>
         </ProseList>
       </ProseSection>
 
@@ -166,6 +171,16 @@ export function AboutPage() {
           listed on the <TextLink href="/credits/">credits page</TextLink>.
         </p>
       </ProseSection>
+
+      {CONTACT_EMAIL && (
+        <ProseSection title="Did you find a mistake?">
+          <p>
+            Please report it by email. The page and the version of Typid are filled in for you. You can read and change
+            everything in the email before you send it. If the mistake is on another page, use the link at the foot of that page.
+          </p>
+          <ReportMistake builtOn={BUILT_ON} details />
+        </ProseSection>
+      )}
 
       <div className="flex flex-wrap gap-3">
         <ButtonLink href="/learn/" variant="primary" size="lg">

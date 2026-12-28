@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
+import { readFileSync } from "node:fs";
 import { act, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { renderToStaticMarkup } from "react-dom/server";
@@ -94,6 +95,13 @@ describe("TeacherPage: making an assignment", () => {
     const html = renderToStaticMarkup(<TeacherPage />);
     expect(html).toContain("Make the link");
     expect(html).not.toContain("Link to the assignment");
+  });
+
+  it("says what pupils on a shared computer do, in the words of their page", () => {
+    const html = renderToStaticMarkup(<TeacherPage />);
+    expect(html).toContain("Do pupils share a computer? On the assignment page the next pupil presses");
+    const page = readFileSync("src/features/teacher/AssignmentPage.tsx", "utf8");
+    for (const place of [html, page]) expect(place).toContain("I am someone else");
   });
 
   it("makes a link that holds what was filled in", async () => {

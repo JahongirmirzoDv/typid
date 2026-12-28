@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { newKnowledge, type KeyKnowledge } from "@/engine/mastery";
 import { DAY_MS, dayKey } from "@/engine/review";
 import type { ReviewProgress } from "./plan";
-import { dueByTomorrow, recapLines, type RecapInput } from "./recap";
+import { dueByTomorrow, goOn, recapLines, type RecapInput } from "./recap";
 
 /** Noon UTC on Saturday 26 December 2026. */
 const NOW = Date.UTC(2026, 11, 26, 12);
@@ -42,6 +42,24 @@ describe("dueByTomorrow", () => {
   it("goes by the learner's own calendar day", () => {
     // 23:00 UTC tomorrow is already the day after tomorrow at UTC+2.
     expect(dueByTomorrow([dueAt("c", NOW + 35 * HOUR)], NOW, (t) => dayKey(t, 120))).toBe(0);
+  });
+});
+
+describe("recapLines: a lost streak", () => {
+  it("names the best one instead of saying there has been none", () => {
+    expect(recapLines(input({ streakDays: 0, bestStreak: 15 })).streak).toBe("Your best is 15 days. Practise today to start a new one.");
+    expect(recapLines(input({ streakDays: 0, bestStreak: 0 })).streak).toBe("No streak yet. Type for a moment today to start one.");
+    expect(recapLines(input({ streakDays: 1, bestStreak: 15 })).streak).toBe("1-day streak. Come back tomorrow to make it 2.");
+  });
+});
+
+describe("goOn", () => {
+  const unit = { id: "keyboard-posture", title: "Posture and eyes on screen", newKeys: [], minutes: 4 };
+
+  it("leads to the next unit until the learner knows a letter, because the practice pages are made of letters", () => {
+    expect(goOn([" "], unit)).toEqual({ href: "/learn/keyboard-posture/", note: "Keep practising opens the next unit: Posture and eyes on screen." });
+    expect(goOn(["f", "j", " "], unit)).toEqual({ href: "/practice/", note: null });
+    expect(goOn([" "], null)).toEqual({ href: "/practice/", note: null });
   });
 });
 

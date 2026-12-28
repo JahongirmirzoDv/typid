@@ -38,8 +38,9 @@ function Key({ kind }: { kind: "wpm" | "raw" | "errors" }) {
 
 /**
  * A run, second by second: speed as a solid line, raw speed as a dashed line,
- * and wrong keystrokes on their own strip underneath. Point at it, or focus it
- * and use the arrow keys, to read any second; "Show as table" lists them all.
+ * and mistakes on their own strip underneath. Point at it, or focus it and use
+ * the arrow keys, to read any second; "Show as table" lists them all. A run
+ * whose mistakes are not known says nothing about them.
  */
 export function RunChart({ seconds, surface = "bg", className = "" }: RunChartProps) {
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -98,7 +99,7 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
           second: at + 1,
           wpm: Math.round(seconds.wpm[at] ?? 0),
           raw: Math.round(seconds.burst[at] ?? 0),
-          errors: seconds.errors[at] ?? 0,
+          errors: seconds.errors && (seconds.errors[at] ?? 0),
         };
   const flip = at !== null && layout.xs[at] > plot.x + plot.w * 0.6;
 
@@ -111,15 +112,17 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
         <span className="flex items-center gap-1.5">
           <Key kind="raw" /> raw
         </span>
-        <span className="flex items-center gap-1.5">
-          {strip ? (
-            <>
-              <Key kind="errors" /> mistakes
-            </>
-          ) : (
-            "no mistakes"
-          )}
-        </span>
+        {seconds.errors && (
+          <span className="flex items-center gap-1.5">
+            {strip ? (
+              <>
+                <Key kind="errors" /> mistakes
+              </>
+            ) : (
+              "no mistakes"
+            )}
+          </span>
+        )}
       </figcaption>
 
       <div
@@ -211,11 +214,13 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
               <span className="font-mono text-sm font-semibold text-text">{readout.raw}</span>
               <span className="text-sub">raw</span>
             </div>
-            <div className="flex items-center gap-2">
-              <Key kind="errors" />
-              <span className="font-mono text-sm font-semibold text-text">{readout.errors}</span>
-              <span className="text-sub">{mistakes(readout.errors)}</span>
-            </div>
+            {readout.errors !== null && (
+              <div className="flex items-center gap-2">
+                <Key kind="errors" />
+                <span className="font-mono text-sm font-semibold text-text">{readout.errors}</span>
+                <span className="text-sub">{mistakes(readout.errors)}</span>
+              </div>
+            )}
           </div>
         )}
       </div>
@@ -225,7 +230,7 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
       </p>
       <p aria-live="polite" className="sr-only">
         {readout && active?.byKeys
-          ? `Second ${readout.second}: ${readout.wpm} wpm, raw ${readout.raw}, ${readout.errors} ${mistakes(readout.errors)}.`
+          ? `Second ${readout.second}: ${readout.wpm} wpm, raw ${readout.raw}${readout.errors === null ? "" : `, ${readout.errors} ${mistakes(readout.errors)}`}.`
           : ""}
       </p>
 
@@ -253,9 +258,11 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
                   <th scope="col" className="px-3 py-1.5 font-normal">
                     raw
                   </th>
-                  <th scope="col" className="px-3 py-1.5 font-normal">
-                    mistakes
-                  </th>
+                  {seconds.errors && (
+                    <th scope="col" className="px-3 py-1.5 font-normal">
+                      mistakes
+                    </th>
+                  )}
                 </tr>
               </thead>
               <tbody className="text-text">
@@ -266,7 +273,7 @@ export function RunChart({ seconds, surface = "bg", className = "" }: RunChartPr
                     </th>
                     <td className="px-3 py-1">{Math.round(wpm)}</td>
                     <td className="px-3 py-1">{Math.round(seconds.burst[i] ?? 0)}</td>
-                    <td className="px-3 py-1">{seconds.errors[i] ?? 0}</td>
+                    {seconds.errors && <td className="px-3 py-1">{seconds.errors[i] ?? 0}</td>}
                   </tr>
                 ))}
               </tbody>

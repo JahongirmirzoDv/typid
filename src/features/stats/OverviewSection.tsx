@@ -45,7 +45,7 @@ export function OverviewSection({ data }: { data: StatsData }) {
             <Tile
               label="Average accuracy"
               value={o.avgAccuracy === null ? "–" : percent(o.avgAccuracy)}
-              note={o.avgAccuracy === null ? "No tests yet" : `Last ${plural(lastTen, "test")}`}
+              note={o.tests === 0 ? "No tests yet" : o.avgAccuracy === null ? "Free writing has none" : `Last ${plural(lastTen, "test")}`}
             />
             <Tile
               label="Best speed"

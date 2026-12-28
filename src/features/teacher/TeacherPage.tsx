@@ -54,9 +54,13 @@ export function TeacherPage() {
       </nav>
 
       <section id="make" aria-labelledby="make-title" className="scroll-mt-24">
-        <h2 id="make-title" className="mb-4 text-lg font-semibold tracking-tight text-text">
+        <h2 id="make-title" className="text-lg font-semibold tracking-tight text-text">
           Make an assignment
         </h2>
+        <p className="mb-4 mt-1 max-w-2xl text-sub">
+          Do pupils share a computer? On the assignment page the next pupil presses I am someone else: the progress of the one before
+          goes into a file, and the next one starts clean.
+        </p>
         <MakeAssignment saved={saved} onSaved={setSaved} />
       </section>
 

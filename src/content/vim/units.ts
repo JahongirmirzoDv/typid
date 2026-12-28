@@ -103,6 +103,7 @@ interface UnitDef {
   minutes: number;
   teaches?: readonly string[];
   kind?: VimUnitKind;
+  added?: true;
 }
 
 const DEFS: Readonly<Record<VimStageId, readonly UnitDef[]>> = {
@@ -219,6 +220,7 @@ const DEFS: Readonly<Record<VimStageId, readonly UnitDef[]>> = {
     { id: "vim-files", title: "Many files", summary: "Open, switch and save more than one.", minutes: 6, teaches: ["files", "last-file", "many-files"], kind: "cards" },
     { id: "vim-windows", title: "Split the screen", summary: "Two files side by side.", minutes: 6, teaches: ["windows", "folds"], kind: "cards" },
     { id: "vim-help", title: "Ask Vim itself", summary: "Look any command up, and let Vim finish your words.", minutes: 6, teaches: ["help", "complete"], kind: "cards" },
+    { id: "vim-at-work", title: "Vim at work", summary: "On another computer, in a file you may not change, with text that arrives broken, and the keys that other editors add.", minutes: 8, kind: "cards", added: true },
     { id: "vim-habits", title: "Drop the slow habits", summary: "Ten slow ways everybody has, and the short way for each.", minutes: 10, kind: "review" },
     { id: "vim-real-text", title: "A real letter", summary: "Edit a text the way an editor would.", minutes: 10, kind: "review" },
     { id: "vim-real-code", title: "A real program", summary: "Work through a list of review notes.", minutes: 12, kind: "review" },
@@ -238,6 +240,7 @@ export const VIM_UNITS: readonly VimUnitMeta[] = VIM_STAGES.flatMap((stage) =>
   kind: def.kind ?? "lesson",
   minutes: def.minutes,
   teaches: def.teaches ?? [],
+  ...(def.added && { added: def.added }),
 }));
 
 const BY_ID: ReadonlyMap<string, VimUnitMeta> = new Map(VIM_UNITS.map((u) => [u.id, u]));
@@ -254,6 +257,15 @@ export function unitOfSkill(skillId: string): VimUnitMeta | undefined {
 
 export function vimUnitsOfStage(stage: VimStageId): VimUnitMeta[] {
   return VIM_UNITS.filter((u) => u.stage === stage);
+}
+
+/**
+ * The units that count for a learner. One that was put into the course later does not for somebody who has finished a
+ * unit behind it: they are past it, and nothing they had is taken away. Once it is learned it counts for everybody.
+ */
+export function unitsFor(completed: ReadonlySet<string>): VimUnitMeta[] {
+  const furthest = VIM_UNITS.findLast((u) => completed.has(u.id) && !u.added)?.number ?? 0;
+  return VIM_UNITS.filter((u) => !u.added || completed.has(u.id) || u.number > furthest);
 }
 
 /** The skills taught in or before a unit, in course order: what its tasks may ask for. */

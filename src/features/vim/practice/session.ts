@@ -17,6 +17,7 @@ export const forgetSeen = (): void => seen.clear();
 
 export interface Pools {
   tasks: VimTask[];
+  /** Without those that only the checks of one unit ask. */
   questions: VimQuestion[];
   /** Some of them could not be loaded. */
   partial: boolean;
@@ -27,5 +28,5 @@ export async function loadPools(stages: readonly VimStageId[]): Promise<Pools> {
   const loaded = await Promise.allSettled(stages.map(loadPool));
   const pools = loaded.flatMap((r): VimPool[] => (r.status === "fulfilled" ? [r.value] : []));
   if (pools.length === 0 && stages.length > 0) throw new Error("No tasks could be loaded.");
-  return { tasks: pools.flatMap((p) => p.tasks), questions: pools.flatMap((p) => p.questions), partial: pools.length < stages.length };
+  return { tasks: pools.flatMap((p) => p.tasks), questions: pools.flatMap((p) => p.questions).filter((q) => q.about === undefined), partial: pools.length < stages.length };
 }

@@ -577,6 +577,17 @@ describe("a job", () => {
 });
 
 describe("on a phone", () => {
+  it("knows a tablet on which a real keyboard was used before", async () => {
+    touch = true;
+    localStorage.setItem("typid.keyboard-seen", "1");
+    const unit = unitOf("vim-first-win");
+    await open(unit);
+    const at = unit.steps.findIndex((s) => s.kind !== "read" && s.kind !== "watch");
+    for (const _ of unit.steps.slice(0, at)) await click("Next");
+    expect(page()).not.toContain("This part is for a real keyboard");
+    expect(host.querySelector("textarea")).not.toBeNull();
+  });
+
   it("gives the reading, and a kind note where a keyboard is needed", async () => {
     touch = true;
     const unit = unitOf("vim-first-win");
