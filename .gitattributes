@@ -1,0 +1,5 @@
+# The same line ends on every computer: tests compare files with what the scripts write.
+* text=auto eol=lf
+# Exactly as downloaded, and their checksums are written down.
+data-src/books/*.txt -text
+data-src/words/*.csv -text

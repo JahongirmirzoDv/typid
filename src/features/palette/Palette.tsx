@@ -13,6 +13,7 @@ import {
   GraduationCap,
   Hand,
   Heart,
+  HeartHandshake,
   Palette as PaletteIcon,
   RotateCcw,
   Search,
@@ -56,6 +57,7 @@ const PAGE_ICON: Record<string, LucideIcon> = {
   ...Object.fromEntries(NAV.map((n) => [n.href, n.icon])),
   "/guide/": BookOpen,
   "/chart/": Hand,
+  "/support/": HeartHandshake,
   "/credits/": Heart,
 };
 

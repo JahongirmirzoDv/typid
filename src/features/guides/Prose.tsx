@@ -1,3 +1,4 @@
+import { ExternalLink } from "lucide-react";
 import Link from "next/link";
 import type { ComponentProps, ReactNode } from "react";
 import { PageHeader } from "@/ui";
@@ -41,4 +42,20 @@ export function ProseList({ ordered = false, children }: { ordered?: boolean; ch
 /** A link in running text, to a page of this site. */
 export function TextLink(props: ComponentProps<typeof Link>) {
   return <Link className="rounded-sm text-main underline underline-offset-4 hover:opacity-80" {...props} />;
+}
+
+/** A link to another site. It opens in a new tab, so that nobody loses their place here. */
+export function OutLink({ href, children }: { href: string; children: ReactNode }) {
+  return (
+    <a
+      href={href}
+      target="_blank"
+      rel="noreferrer noopener"
+      className="inline-flex items-center gap-1 rounded-sm text-main underline underline-offset-4 hover:opacity-80"
+    >
+      {children}
+      <ExternalLink aria-hidden className="size-3.5" />
+      <span className="sr-only"> (opens in a new tab)</span>
+    </a>
+  );
 }

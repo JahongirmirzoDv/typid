@@ -45,7 +45,7 @@ function newSeed(): string {
 }
 
 /**
- * The home page: a typing test in the Monkeytype tradition. Pick a mode above
+ * The home page: a typing test. Pick a mode above
  * the text, type, and the text gives way to the result.
  */
 export function TestPage() {

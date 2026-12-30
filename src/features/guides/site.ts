@@ -42,6 +42,7 @@ export const STATIC_ROUTES: readonly string[] = [
   "/teacher/",
   "/assignment/",
   "/about/",
+  "/support/",
   "/privacy/",
   "/credits/",
 ];
@@ -104,7 +105,7 @@ function staticPriority(route: string): number {
   if (route === "/") return 1;
   if (route === "/learn/" || route === "/vim/") return 0.9;
   if (PERSONAL.has(route)) return 0.3;
-  if (route === "/about/" || route === "/privacy/" || route === "/credits/") return 0.4;
+  if (route === "/about/" || route === "/support/" || route === "/privacy/" || route === "/credits/") return 0.4;
   return 0.8;
 }
 

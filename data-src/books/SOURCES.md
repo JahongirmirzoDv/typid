@@ -6,7 +6,9 @@ writes `public/books/*.json`, `src/content/books.ts`, `src/content/quotes.json` 
 `src/content/credits/books.ts`.
 
 All twelve books were written in English (none is a translation) by authors who died more than
-80 years before the download date. The works are in the public domain.
+80 years before the download date. The works are in the public domain in the United States. The
+`pg*.txt` files carry the Project Gutenberg name and are passed on under the Project Gutenberg License
+at the end of each file; see `NOTICE.md`.
 
 | File | Title | Author | Died | First published | Gutenberg id | URL |
 |---|---|---|---|---|---|---|

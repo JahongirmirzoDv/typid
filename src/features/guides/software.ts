@@ -42,6 +42,15 @@ export const SOFTWARE_CREDITS: readonly SoftwareCredit[] = [
   },
   {
     what: "Software",
+    title: "core-js",
+    by: "Denis Pushkarev",
+    licence: "MIT License",
+    url: "https://github.com/zloirock/core-js",
+    // Not a package of ours: Next.js brings it along inside its script for old browsers.
+    packages: [],
+  },
+  {
+    what: "Software",
     title: "Zustand",
     by: "Paul Henschel",
     licence: "MIT License",

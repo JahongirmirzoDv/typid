@@ -11,9 +11,10 @@ import {
 import { REVIEW_INTERVALS_DAYS } from "@/engine/review";
 import { ButtonLink } from "@/ui";
 import { BUILT_ON } from "./builtOn";
-import { ProseHeading, ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
+import { OutLink, ProseHeading, ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
 import { CONTACT_EMAIL } from "./report";
 import { ReportMistake } from "./ReportMistake";
+import { SOURCE_URL, TIP_PLACES } from "./support";
 
 /** "three", for the small counts in the mastery rules. */
 const WORDS = ["zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"];
@@ -146,6 +147,16 @@ export function AboutPage() {
         <p>
           Typid is free. There are no ads, no paid extras and no locked lessons. There is no tracking and no
           analytics. There are no accounts, so there is nothing to sign up for and no password to remember.
+        </p>
+        {SOURCE_URL && (
+          <p>
+            It is open source as well: anybody can <OutLink href={SOURCE_URL}>read the code</OutLink> and check that this
+            is true.
+          </p>
+        )}
+        <p>
+          Would you like to help? The <TextLink href="/support/">support page</TextLink> says how
+          {TIP_PLACES.length > 0 && ", with a tip or without one"}.
         </p>
       </ProseSection>
 

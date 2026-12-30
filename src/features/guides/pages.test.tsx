@@ -3,7 +3,7 @@
  * really does. These pages make promises, so a promise the code does not keep
  * is a defect, the same as a wrong number.
  */
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { KEEP_DAYS, KEEP_UNUSED_DAYS } from "../../../worker/sync";
 import path from "node:path";
 import type { ReactElement, ReactNode } from "react";
@@ -171,6 +171,13 @@ describe("AboutPage, on the three lights", () => {
 describe("PrivacyPage", () => {
   const text = textOf(<PrivacyPage />);
   const items = itemsOf(<PrivacyPage />);
+
+  it("says that some browsers report errors to the host: Cloudflare asks for it in every answer, and on a workers.dev address it cannot be turned off", () => {
+    // Seen in Chromium: after a page that does not exist, and after the first look for a synced copy, it sent a
+    // report to b.nel.cloudflare.com. The Content-Security-Policy does not stop that.
+    expect(items.find((item) => item.startsWith("No requests to other companies"))).toContain("with one exception");
+    expect(text).toContain("some browsers, such as Chrome and Edge, send a short report to the hosting company, Cloudflare");
+  });
 
   it("does not say a name is never asked for: the certificate page has a box for one", () => {
     expect(text).not.toMatch(/never asked for a name/);
@@ -380,10 +387,10 @@ describe("CreditsPage", () => {
   const text = wordsOf(html);
 
   it("has a row for every content source and every piece of software", () => {
-    // 20 content sources (1 word list, 12 books, 7 typefaces) and 6 pieces of software.
+    // 20 content sources (1 word list, 12 books, 7 typefaces) and 7 pieces of software.
     expect(CREDITS).toHaveLength(20);
-    expect(SOFTWARE_CREDITS).toHaveLength(6);
-    expect(html.match(/<tr /g)).toHaveLength(1 + 20 + 6);
+    expect(SOFTWARE_CREDITS).toHaveLength(7);
+    expect(html.match(/<tr /g)).toHaveLength(1 + 20 + 7);
     for (const credit of [...CREDITS, ...SOFTWARE_CREDITS]) {
       expect(text).toContain(credit.title);
       expect(text).toContain(credit.licence);
@@ -394,6 +401,16 @@ describe("CreditsPage", () => {
   it("does not promise more than the table holds", () => {
     expect(text).not.toMatch(/every one of them/);
     expect(text).toContain("This page lists them, with each licence and what was changed.");
+  });
+
+  it("credits core-js, which Next.js brings along inside its script for old browsers", () => {
+    expect(readFileSync("node_modules/next/dist/build/polyfills/polyfill-nomodule.js", "utf8")).toContain("https://github.com/zloirock/core-js");
+    expect(text).toContain("Denis Pushkarev");
+  });
+
+  it("leads to the full licence texts", () => {
+    expect(html).toContain('href="/third-party-licences.txt"');
+    expect(existsSync("public/third-party-licences.txt")).toBe(true);
   });
 
   it("says the icons and the software are other people's work", () => {
@@ -408,15 +425,15 @@ describe("CreditsPage", () => {
   }));
 
   it("reads all six cells of every row", () => {
-    // 26 rows of 6 cells.
-    expect(cells).toHaveLength(26 * 6);
+    // 27 rows of 6 cells.
+    expect(cells).toHaveLength(27 * 6);
   });
 
   it("holds on one line only what is short, so no column is as wide as a sentence", () => {
     // Measured in Chromium at 1280 px while the licence could not wrap: "CC BY 3.0,
     // https://creativecommons.org/licenses/by/3.0/" (55 characters) made its column 422 px and the table
     // 1324 px in a 1088 px box. The names of the sites in the Link column may stay on one line:
-    // the longest, "fonts.google.com", is 16 characters.
+    // the longest, "tailwindcss.com", is 15 characters.
     for (const cell of cells) {
       if (/\bwhitespace-nowrap\b/.test(cell.className)) expect(cell.text.length, cell.text).toBeLessThanOrEqual(24);
     }

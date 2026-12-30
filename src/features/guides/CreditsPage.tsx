@@ -1,7 +1,6 @@
-import { ExternalLink } from "lucide-react";
 import { CREDITS } from "@/content/credits";
 import { PageHeader } from "@/ui";
-import { TextLink } from "./Prose";
+import { OutLink, TextLink } from "./Prose";
 import { hostName } from "./site";
 import { SOFTWARE_CREDITS } from "./software";
 
@@ -68,16 +67,7 @@ export function CreditsPage() {
                 <td className="min-w-[9rem] max-w-[14rem] px-3 py-3 text-text">{credit.by}</td>
                 <td className="min-w-[8.5rem] max-w-[14rem] px-3 py-3 text-text wrap-anywhere">{credit.licence}</td>
                 <td className="whitespace-nowrap px-3 py-3">
-                  <a
-                    href={credit.url}
-                    target="_blank"
-                    rel="noreferrer noopener"
-                    className="inline-flex items-center gap-1 rounded-sm text-main underline underline-offset-4 hover:opacity-80"
-                  >
-                    {hostName(credit.url)}
-                    <ExternalLink aria-hidden className="size-3.5" />
-                    <span className="sr-only"> (opens in a new tab)</span>
-                  </a>
+                  <OutLink href={credit.url}>{hostName(credit.url)}</OutLink>
                 </td>
                 <td className="min-w-[14rem] px-3 py-3 text-sub">{credit.changes ?? "None"}</td>
               </tr>
@@ -90,6 +80,15 @@ export function CreditsPage() {
         The key sounds are made in your browser and the spoken instructions use your browser&apos;s own voice, so
         neither needs a credit. Typid loads nothing from the sites above. See the{" "}
         <TextLink href="/privacy/">privacy page</TextLink>.
+      </p>
+      <p className="mt-3 max-w-2xl text-sm leading-6 text-sub">
+        The licences of the software, the icons and the typefaces ask that their full text goes with every copy. Here
+        they are,{" "}
+        {/* A plain file, not a page: next/link would ask for page data that is not there. */}
+        <a href="/third-party-licences.txt" className="rounded-sm text-main underline underline-offset-4 hover:opacity-80">
+          in one file
+        </a>
+        .
       </p>
     </div>
   );

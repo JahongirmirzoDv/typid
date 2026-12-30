@@ -499,14 +499,15 @@ function bracketsBalanced(/** @type {string} */ text) {
 // ---------------------------------------------------------------------------
 
 /**
- * Racial slurs and period words for peoples that read as offensive today, plus insults
- * about disability and a few swear words. These books are old and some contain them.
+ * Slurs, insults about disability, a few swear words, and names of peoples. Many of the
+ * names are ordinary words today, but these old books often use them in a hurtful way, so
+ * a passage with one of them is left out.
  */
 const FLAGGED =
   /\b(?:nigg(?:er(?:s|heads?)?|as?)|negro(?:es)?|negress(?:es)?|dark(?:y|ey|ies)|injuns?|half-(?:breeds?|bloods?|castes?)|savages|squaws?|redskins?|chinam[ae]n|coolies?|gips(?:y|ies)|gyps(?:y|ies)|jew(?:s|ess|ish)?|heathens?|blacks|natives|lascars?|hindoos?|mulatto(?:es)?|hottentots?|cannibals?|turks?|mahometans?|blackamoors?|cripples?|crippled|hunchbacks?|idiots?|idiotic|imbeciles?|lunatics?|sluts?|damn(?:ed)?|bastards?|whores?)\b/i;
 
 /**
- * True when `text` contains offensive racial language, a slur or a swear word. Such
+ * True when `text` contains one of these words. Such
  * text is never used as a quote, and neither is anything else on the same book page.
  * @param {string} text
  * @returns {boolean}

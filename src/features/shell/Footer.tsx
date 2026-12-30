@@ -9,6 +9,7 @@ const LINKS = [
   { href: "/chart/", label: "Finger chart" },
   { href: "/teacher/", label: "For teachers" },
   { href: "/about/", label: "About" },
+  { href: "/support/", label: "Support Typid" },
   { href: "/privacy/", label: "Privacy" },
   { href: "/credits/", label: "Credits" },
 ];

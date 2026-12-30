@@ -129,9 +129,9 @@ describe("sitemapEntries", () => {
   });
 
   it("lists as many pages as the site has", () => {
-    // 25 static routes + 15 guides + 81 units + 32 practice modes + 8 recall exercises + 5 games + 91 Vim units + 14 Vim modes = 271.
+    // 26 static routes + 15 guides + 81 units + 32 practice modes + 8 recall exercises + 5 games + 91 Vim units + 14 Vim modes = 272.
     expect(entries).toHaveLength(STATIC_ROUTES.length + 15 + 81 + LIST_PAGES);
-    expect(entries).toHaveLength(271);
+    expect(entries).toHaveLength(272);
   });
 
   it("has an entry for every kind of page in src/app, apart from the pages for development", () => {

@@ -5,7 +5,7 @@
 A free touch-typing school: a static Next.js site, English only, no accounts. At runtime it calls
 only its own `/api/sync`, and only for learners who turned syncing on. It teaches where every key is and which finger presses it, then gives practice for all of it.
 
-`docs/PLAN.md` is the approved product spec. Read the section for the feature you are building
+`docs/PLAN.md` says what the site teaches and why. Read the section for the feature you are building
 before you write code.
 
 ## Conventions the code does not show
@@ -49,17 +49,17 @@ Twelve themes swap those variables, so a literal colour breaks eleven of them.
 `data-src/` with an entry in `src/content/credits.ts`. Monkeytype (GPL), Keybr (AGPL) and other
 typing sites are off limits as sources of code, word lists, quotes or theme files.
 
-**Privacy.** The site makes no requests to other sites and ships no analytics or third-party
+**Privacy.** The site's code makes no requests to other sites and ships no analytics or third-party
 scripts. What syncing sends is encrypted in the browser first. `PrivacyPage.tsx` says exactly what is
 sent and kept: change it with the code.
 
 **Voice of the interface.** Plain, short, encouraging sentences a twelve-year-old can follow.
 Say what to do ("Rest your left index finger on F"), not what the software is doing.
 
-## Working alongside other agents
+## Before you finish
 
-Several agents edit this tree at once. Change only the files your brief names; when you need
-something from a file you do not own, say so in your report instead of editing it. The lead
-commits; leave git alone.
+Run `npm test` and `npm run typecheck` and report their result lines. For a change to a page or to
+syncing, run `npm run e2e` too.
 
-Before reporting, run `npm test` and `npm run typecheck` and include their result lines.
+**When a lead agent gave you a brief**, others are editing this tree at the same time: change only the
+files the brief names, report what you need from other files, and leave git to the lead.

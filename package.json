@@ -2,6 +2,17 @@
   "name": "typid",
   "version": "0.1.0",
   "private": true,
+  "description": "A free touch-typing school, with a Vim course. No accounts, no ads, no tracking.",
+  "license": "MIT",
+  "homepage": "https://typid.typid.workers.dev",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JahongirmirzoDv/typid.git"
+  },
+  "bugs": "https://github.com/JahongirmirzoDv/typid/issues",
+  "engines": {
+    "node": "^22.22.2 || ^24.15.0 || >=26.0.0"
+  },
   "scripts": {
     "dev": "next dev",
     "build": "next build && node scripts/stamp-sw.mjs",

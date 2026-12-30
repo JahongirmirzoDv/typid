@@ -21,8 +21,8 @@ Sources of truth: commands `src/content/vim/skills.ts`, outline `src/content/vim
 
 What we offer together and free: the whole way from zero to macros and `:g`, the learner's **own** slow step
 named with a better way, that step brought back for review, and the finger and Shift key for every Vim key.
-Rivals have reviews, par and daily tasks too: never claim to be the first or the only one with them, and say what a
-learner can do afterwards, not how many times faster they will be.
+Other sites have reviews, par and daily tasks too, so the pages do not claim to be the first or the only one with them.
+They say what a learner can do afterwards, not how many times faster they will be.
 
 ## Words
 
@@ -103,7 +103,7 @@ and the printed sheet. The learner reads "as of" with the month; the comment on 
 (VSCodeVim: `src/vimscript/exCommandParser.ts`, `src/cmd_line/commands/`, `src/configuration/configuration.ts`; IdeaVim: `engine_ex_commands.json`, `ReadMe.md`; Neovim: `runtime/doc/vim_diff.txt`), then change
 the notes, the comment and `ELSEWHERE_AS_OF` together. Two cards say something with a date in their own words: "What is different there" (`vim-your-editor`) and "Keys that editors add" (`vim-at-work`).
 
-**Real Vim is the judge.** `node scripts/vim-judge.mjs 'one ▮two' 'dw'` runs `/usr/bin/vim` and answers. The engine is right when it agrees, and only
+**Real Vim is the judge.** `node scripts/vim-judge.mjs 'one ▮two' 'dw'` runs the `vim` on your PATH and answers. The stored answers are from Vim 9.1: look at `vim --version` first. The engine is right when it agrees, and only
 then. `src/engine/vim/golden/*.json` keeps Vim's answers (made by `scripts/build-vim-golden.mjs`), so tests need no Vim. `scripts/vim-fuzz.mjs` compares the two on
 random texts and keys. `scripts/vim-content.mjs [stage…]` runs every model answer, demonstration and question of the course through Vim.
 

@@ -22,7 +22,7 @@ export function siteUrl(given: string | undefined): string {
     // Not an address at all: refused below.
   }
   if (!url || !/^https?:$/.test(url.protocol) || url.search !== "" || url.hash !== "") {
-    throw new Error(`NEXT_PUBLIC_SITE_URL must be the site's full address, such as https://typid.app, not "${text}".`);
+    throw new Error(`NEXT_PUBLIC_SITE_URL must be the site's full address, such as https://typid.example, not "${text}".`);
   }
   return `${url.origin}${url.pathname}`.replace(/\/+$/, "");
 }
@@ -32,7 +32,7 @@ export function siteUrl(given: string | undefined): string {
  *
  * OWNER: give the real address when you build the site for going online:
  *
- *   NEXT_PUBLIC_SITE_URL=https://typid.app npm run build
+ *   NEXT_PUBLIC_SITE_URL=https://typid.example npm run build
  *
  * (or put that line, without the command, in a file named `.env.production`).
  * The sitemap and robots.txt are built from it. Without it they carry the

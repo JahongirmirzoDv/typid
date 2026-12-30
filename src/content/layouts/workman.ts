@@ -1,7 +1,7 @@
 import type { Layout } from "../types";
 
 /**
- * Workman (OJ Bucao, 2010). The home row reads A S H T G Y N E O I; the number
+ * Workman (OJ Bucao, 2010, https://workmanlayout.org). The home row reads A S H T G Y N E O I; the number
  * row and the punctuation keys stay where QWERTY has them, and `; :` moves to
  * the QWERTY P position.
  * Each entry is physical key code -> [character, character with Shift].

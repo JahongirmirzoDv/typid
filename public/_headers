@@ -1,9 +1,10 @@
 # Headers Cloudflare adds to the files it serves. Next copies this file into
 # out/ unchanged, and Cloudflare reads it there; it is never served itself.
 #
-# The Content-Security-Policy is what holds the site to its privacy promise:
-# "connect-src 'self'" makes the browser refuse any request to another site,
-# so nothing here can send data anywhere else, whatever code it runs.
+# The Content-Security-Policy backs the site's privacy promise:
+# "connect-src 'self'" makes the browser refuse requests in the background to
+# another site. It does not stop a script from opening another address, so text
+# from links and files is never turned into HTML, and no script comes from elsewhere.
 # Scripts and styles allow 'unsafe-inline' because a static export has inline
 # scripts (the theme set before first paint, Next's page data) with no nonce.
 #

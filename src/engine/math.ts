@@ -17,7 +17,7 @@ export function stdDev(xs: readonly number[]): number {
 /**
  * Maps a coefficient of variation (st-dev / mean) to a 0–100 consistency score.
  * 0 variation gives 100; the score falls smoothly towards 0 as variation grows.
- * The curve matches Monkeytype's published formula, so consistency numbers are comparable.
+ * This is the curve Monkeytype uses, so consistency numbers can be compared.
  */
 export function consistencyFromVariation(variation: number): number {
   return 100 * (1 - Math.tanh(variation + variation ** 3 / 3 + variation ** 5 / 5));

@@ -11,8 +11,4 @@ describe("consistencyFromVariation", () => {
     // tanh(0.2027307) = 0.1999982, so 100 × (1 - 0.1999982) = 80.0002
     expect(math.consistencyFromVariation(0.2)).toBeCloseTo(80.0002, 3);
   });
-
-  it("has one name: the old one, kogasa, is gone", () => {
-    expect(Object.keys(math)).not.toContain("kogasa");
-  });
 });

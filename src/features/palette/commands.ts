@@ -84,6 +84,12 @@ export const EXTRA_PAGES: readonly PageLink[] = [
     about: "The lessons your teacher picked for you",
     keywords: "homework hand in teacher lessons",
   },
+  {
+    href: "/support/",
+    label: "Support Typid",
+    about: "How you can help",
+    keywords: "donation money coffee sponsor github contribute thanks",
+  },
   { href: "/credits/", label: "Credits", about: "Where the words and texts come from" },
 ];
 
@@ -100,6 +106,7 @@ const PAGE_NAMES: Readonly<Record<string, readonly string[]>> = {
   "/vim/": ["Vim course", "Vi", "Neovim"],
   "/challenge/": ["Race a friend"],
   "/guide/": ["Help"],
+  "/support/": ["Donate", "Give a tip", "Open source", "Source code"],
 };
 
 const MODE_NAMES: Record<TestMode, { label: string; hint: string }> = {

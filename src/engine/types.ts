@@ -26,7 +26,7 @@ export interface WordSource {
 
 /**
  * What happens when the wrong key is pressed.
- * - `continue`: the wrong letter is shown and typing goes on (Monkeytype style).
+ * - `continue`: the wrong letter is shown and typing goes on.
  * - `stopLetter`: the caret stays until the right key is pressed (classic tutor).
  * - `stopWord`: wrong letters are shown, but the word cannot be left until it is correct.
  */

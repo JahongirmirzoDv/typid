@@ -45,7 +45,7 @@ export interface ShareCardText {
   accuracy: string | null;
   /** The test in a few words, as the result shows it: "time 30 · top 200". */
   typeLabel: string;
-  /** The site's host name: "typid.app". */
+  /** The site's host name: "typid.example". */
   host: string;
 }
 

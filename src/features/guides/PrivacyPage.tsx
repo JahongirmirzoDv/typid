@@ -3,6 +3,7 @@ import { BUILT_ON } from "./builtOn";
 import { ProseList, ProsePage, ProseSection, TextLink } from "./Prose";
 import { CONTACT_EMAIL } from "./report";
 import { ReportMistake } from "./ReportMistake";
+import { SOURCE_URL, TIP_PLACES } from "./support";
 
 /** Where the backup and erase tools are on the settings page. */
 const DATA_SETTINGS = "/settings/#settings-data";
@@ -20,7 +21,11 @@ export function PrivacyPage() {
           <li>No analytics and no tracking. Nothing counts your visits or follows what you do.</li>
           <li>No cookies.</li>
           <li>No ads.</li>
-          <li>No requests to other companies. Every file the site needs comes from the site itself.</li>
+          <li>
+            No requests to other companies, with one exception: when something goes wrong, some browsers send a short
+            report to the company that hosts the site. See The web server below. Every file the site needs comes from
+            the site itself.
+          </li>
           <li>
             What you do is saved in this browser, on this device. Nothing you do here leaves your device unless you turn
             on syncing or share something yourself.
@@ -173,6 +178,13 @@ export function PrivacyPage() {
           service counts the requests from each IP address for a minute, so that nobody can overload it. Typid does not
           save that count.
         </p>
+        <p>
+          When the site answers with an error, or cannot be reached, some browsers, such as Chrome and Edge, send a
+          short report to the hosting company, Cloudflare. It holds the address that was asked for, what went wrong and
+          the kind of browser, and, as with every request, your IP address can be seen. This also happens when you first
+          turn on syncing, because there is no copy yet. Cloudflare asks browsers for these reports, not Typid. Nothing
+          you type and nothing about your progress is in them.
+        </p>
       </ProseSection>
 
       <ProseSection title="Backing up" id="backing-up">
@@ -215,9 +227,22 @@ export function PrivacyPage() {
       <ProseSection title="Links to other sites">
         <p>
           The <TextLink href="/credits/">credits page</TextLink> links to the sources of the word lists, the books,
-          the typefaces, the icons and the software. Those sites have their own privacy rules. Typid loads nothing from
-          them. They only open if you follow a link.
+          the typefaces, the icons and the software.{" "}
+          {SOURCE_URL && (
+            <>
+              The <TextLink href="/support/">support page</TextLink> links to the code of Typid on GitHub.{" "}
+            </>
+          )}
+          Those sites have their own privacy rules. Typid loads nothing from them. They only open if you follow a link,
+          and they are not told which page you came from.
         </p>
+        {TIP_PLACES.length > 0 && (
+          <p>
+            You give a tip on another site, not on Typid. That site asks for what it needs, such as your card, by its own
+            rules, and may show your name to the person who makes Typid. Typid never sees your card, and keeps no note in
+            your browser that you gave.
+          </p>
+        )}
       </ProseSection>
 
       <ProseSection title="Children">

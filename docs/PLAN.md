@@ -2,33 +2,32 @@
 
 ## Context
 
-The project folder started empty. The goal is a completely free website that takes a
+The goal is a completely free website that takes a
 person from "never touch-typed" to fast, in one place. It must **teach** — where every key is,
 which finger presses it, and how to remember the whole keyboard — and then give practice for all
 of it, on a clean, minimal Monkeytype-style typing surface. The bar is "not simple, very useful".
 
-Decided with you: **English only**; **no accounts** (progress lives in the browser, with backup
+Decisions: **English only**; **no accounts** (progress lives in the browser, with backup
 export/import, built so cloud sync can be added later); **teaching key placement and finger
 positions, and remembering them, is the core of the site**.
 
-My calls: the name **Typid** (from the folder), the stack, an original colour theme in the
-Monkeytype spirit, no ads and no tracking, and a QWERTY course (Dvorak, Colemak, Colemak-DH and
+Also decided: the name **Typid**, the stack, an original colour theme, no ads and no tracking, and a QWERTY course (Dvorak, Colemak, Colemak-DH and
 Workman work in tests and the trainer).
 
 ## What the research changed
 
-Eleven agents studied Monkeytype, Keybr, TypingClub, Typing.com, Ratatype and others, learner
-complaints, teaching methods, the research literature and licensing.
+Before the first version we looked at other typing sites, learner complaints, teaching methods, the
+research literature and licensing.
 
 - **Practice alone does not make people remember the keyboard.** In one study, typists averaging
   72 WPM could place only about 15 of 26 letters on a blank keyboard. Remembering where keys are
-  has to be taught and tested on purpose. **No free site does this** (no blank-keyboard
-  exercises, no finger quizzes), so it is Typid's main difference.
+  has to be taught and tested on purpose. So Typid has blank-keyboard exercises and finger quizzes,
+  and they are its main idea.
 - **Learners hop between three sites** (a lesson site, then Keybr, then Monkeytype). Typid does
   all three jobs.
-- **Top complaints elsewhere**: Monkeytype has no lessons or finger guidance; Keybr uses nonsense
-  words and traps people on one key; nobody teaches Shift, numbers and symbols well; ads and
-  paywalls (Typing.com locks 172 of 224 adult lessons).
+- **What learners often miss**: lessons and a good test in one place, real words in place of made-up
+  ones, a way past a key that will not improve, careful teaching of Shift, numbers and symbols, and
+  no ads or paid lessons.
 - **Short, spaced sessions win**: learners needed 35 hours at 1 hour a day versus 50 hours at
   4 hours a day. Typid is built around a 10–15 minute daily session and timed reviews.
 - **Licensing**: Monkeytype (GPL), Keybr (AGPL) and the google-10000-english list cannot be
@@ -103,7 +102,7 @@ usual formulas, so they can be compared with other sites.
 
 **10. Printable finger chart**, and a blank one to fill in by hand.
 
-## The course: 12 stages, 81 units, about 500 short lessons
+## The course: 12 stages, 81 units, about 770 short steps
 
 | Stage | Units |
 |---|---|
@@ -115,7 +114,7 @@ usual formulas, so they can be compared with other sites.
 | 5 Editing keys | Backspace and Delete · Enter and Tab · Caps Lock · arrows, Home, End · select, copy, cut, paste, undo · move and delete by word · Esc and the function row |
 | 6 Fluency | top 100 words · bigrams · trigrams and endings · top 500 words · one-hand and alternating words · double letters and tricky words · rhythm and reading ahead · 2-minute checkpoint |
 | 7 Numbers | `4 7` · `5 6` · `3 8` · `2 9` · `1 0` · dates, prices, times · checkpoint |
-| 8 Symbols | `@ # $` · `% ^ & *` · `( )` · `_ = +` · `[ ] { }` · `\ | \` ~` · `< >` · emails, URLs, maths · checkpoint |
+| 8 Symbols | `@ # $` · `% ^ & *` · `( )` · `_ = +` · `[ ] { }` · ``\ \| ` ~`` · `< >` · emails, URLs, maths · checkpoint |
 | 9 Code | operators and naming styles · HTML and CSS · JavaScript · Python · checkpoint |
 | 10 Number pad | `4 5 6 Enter` · `1 2 3 0 .` · `7 8 9 + - * /` · data-entry checkpoint |
 | 11 Mastery | zero-mistake drills · speed bursts · top 1000 words · 5-minute endurance · final exam and certificate |
@@ -136,7 +135,7 @@ usual formulas, so they can be compared with other sites.
 
 ## Everything else a visitor gets
 
-**Test (home page)** — the Monkeytype experience: time 15/30/60/120 s, words 10/25/50/100, quotes
+**Test (home page)** — time 15/30/60/120 s, words 10/25/50/100, quotes
 by length, zen, custom text; punctuation and numbers toggles; word tiers 200/1k/5k/10k; three-line
 view, smooth caret, interface fades while typing; Tab+Enter restart. Result screen: WPM, accuracy,
 raw, consistency, a per-second chart with error marks, slow and missed words, and one click to
@@ -151,7 +150,7 @@ practise them. Same formulas as Monkeytype, so numbers are comparable. New visit
 - *Building blocks*: bigrams, trigrams and endings, double letters, one-hand words, capitals,
   punctuation, numbers, symbols, number pad.
 - *Real text*: quotes, books with a saved bookmark, your own text (paste or .txt), code (JS/TS,
-  Python, HTML, CSS, SQL, Go, Rust, C), dictation, read-ahead, memory, daily challenge, your own words
+  Python, HTML, CSS, SQL, Go, Rust, C, Bash), dictation, read-ahead, memory, daily challenge, your own words
   (a small task to write about; the text is neither saved nor sent).
 
 **Smart trainer** — tracks speed and error rate for every key and letter pair and builds drills
@@ -165,7 +164,7 @@ keys the course has covered, so it never fights the course order.
 per-finger stats, slowest keys and pairs, most-missed words, activity calendar, history with CSV
 export, and a plateau coach.
 
-**Motivation** — daily goal in minutes (default 10), forgiving streak, XP and levels, about 40
+**Motivation** — daily goal in minutes (default 10), forgiving streak, XP and levels, 55
 badges, a self-issued certificate (labelled as not externally verified).
 
 **Settings** — 12 original themes plus a theme editor, 7 fonts, caret styles, key-click sounds
@@ -191,13 +190,14 @@ file first and then starts clean.
 
 ## Architecture
 
-**Stack** (versions confirmed from the npm registry today): Next.js 16.5 App Router with
+**Stack**: Next.js 16.5 App Router with
 `output: 'export'`, React 19.3, TypeScript, Tailwind CSS 4.3, Zustand 5, Dexie 4 (IndexedDB),
 lucide-react, Vitest 5, Playwright 1.66. Next static export rather than a plain Vite app because
 every lesson and guide gets its own pre-rendered, search-findable page while the output is still
 plain files that host for free. Dynamic routes use `generateStaticParams()`.
 
-**Layout**
+**Layout** (the plan at the start; some names have changed since, and the table in the README and the
+folders themselves are right)
 ```
 src/app/         routes: / (test) · learn/ · learn/[lessonId]/ · recall/[exercise]/ · today/
                  practice/[mode]/ · trainer/ · games/[game]/ · stats/ · settings/ · guide/[slug]/
@@ -253,11 +253,11 @@ trapped only inside the exercise, with Esc to leave.
 - localStorage (Zustand, versioned with `migrate`): settings, unit stars, XP, streak, badges.
 - IndexedDB (Dexie): results, key and letter-pair stats, per-key knowledge (place, finger,
   fluency, review date, hint level), missed words, daily activity, saved texts, bookmarks, game
-  scores. Records carry `id`, `updatedAt`, `schemaVersion` so sync can be added later.
+  scores. Records carry `updatedAt`, which syncing uses.
 - `backup.ts`: JSON export/import, `navigator.storage.persist()`, backup reminders, and graceful
   handling when storage is full.
 
-**Look** — an original default theme in the Monkeytype spirit (charcoal background, one warm
+**Look** — an original default theme (charcoal background, one warm
 accent, monospace text), about 10 CSS variables per theme, untyped text at WCAG AA contrast.
 
 **Content and licences**
@@ -265,9 +265,9 @@ accent, monospace text), about 10 CSS variables per theme, untyped text at WCAG 
 | Content | Source | Licence |
 |---|---|---|
 | Word tiers 200/1k/5k/10k | top-10k list from Google Books Ngrams 2010–2019 (`orgtre/google-books-ngram-frequency`), filtered by `scripts/build-wordlists.mjs` | CC BY 3.0, credited |
-| Quotes and books | about 12 public-domain books by authors dead 80+ years, from Standard Ebooks / Project Gutenberg, headers stripped | CC0 / public domain |
-| Teaching text, sentences, drills, guides, code snippets | written by me | original |
-| Keys, layouts, finger map, hand and keyboard drawings | made by hand | original |
+| Quotes and books | about 12 public-domain books by authors dead 80+ years, from Project Gutenberg, headers stripped | public domain |
+| Teaching text, sentences, drills, guides, code snippets | written for Typid | original |
+| Keys, layouts, finger map, hand and keyboard drawings | drawn for Typid | original |
 | Fonts | Roboto Mono (default), JetBrains Mono, Fira Code, IBM Plex Mono, Source Code Pro, Atkinson Hyperlegible Mono, Lexend Deca | OFL 1.1 |
 | Sounds and spoken instructions | Web Audio and the browser's built-in speech | none needed |
 
@@ -291,20 +291,6 @@ credited file.
    offline support, printable chart, sitemap and metadata.
 7. **Review and verification** — independent reviewers hunt for bugs, fixes, then the checks below.
 
-How I'll run it: steps 1–4 myself in order (everything depends on them, and teaching is the part
-to get right); step 5 with parallel agents, each owning its own folder; step 7 with separate
-reviewer agents that try to break what was built.
-
-## What approving this plan authorises
-
-- Installing the npm packages named above into this folder.
-- Downloading one word-frequency CSV from GitHub and about 12 public-domain book texts from
-  Standard Ebooks / Project Gutenberg into `data-src/`.
-- `git init` and local commits at each milestone (no remote, nothing pushed).
-
-Not included: putting the site online. That needs your own hosting account; I'll leave a ready
-`out/` folder and the upload steps (Cloudflare Pages is the free option with no bandwidth cap).
-
 ## Out of scope for this version
 
 Accounts, online multiplayer, global leaderboards, other languages, a course for non-QWERTY layouts,
@@ -327,7 +313,7 @@ ads and analytics. (Optional sync without an account came later: see `src/featur
   - using the wrong Shift key in a Shift lesson is flagged;
   - a 15 s test ends on a result with a chart; export → reset → import restores everything;
     theme switch, command palette and each game work.
-- Manual pass in the built-in browser at desktop and phone widths: the first-lesson flow as a
+- Manual pass in a browser at desktop and phone widths: the first-lesson flow as a
   complete beginner, hint fading, recall exercises, the practice editor, focus mode, reduced
   motion, light and high-contrast themes, and a clean console.
 - Credits page lists every source in the table above.

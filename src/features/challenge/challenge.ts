@@ -211,7 +211,7 @@ export function challengeCode(challenge: Challenge): string {
   return encodeLink(toLink(challenge));
 }
 
-/** The whole link, for the site at this address ("https://typid.app"). */
+/** The whole link, for the site at this address ("https://typid.example"). */
 export function challengeLink(challenge: Challenge, origin: string): string {
   return `${origin}/challenge/#${challengeCode(challenge)}`;
 }

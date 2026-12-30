@@ -21,7 +21,8 @@ export default defineConfig({
     : {
         command: "npm run build && npm run preview",
         url: "http://127.0.0.1:8787",
-        reuseExistingServer: true,
+        // A server that is already there may serve an older build. Playwright then stops and says so.
+        reuseExistingServer: false,
         timeout: 300_000,
       },
 });

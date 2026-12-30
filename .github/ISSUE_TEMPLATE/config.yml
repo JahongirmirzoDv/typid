@@ -1,0 +1,6 @@
+# Ideas and questions need no form of their own.
+blank_issues_enabled: true
+contact_links:
+  - name: A security problem
+    url: https://github.com/JahongirmirzoDv/typid/security/advisories/new
+    about: Please report it here. Only the person who looks after Typid sees it.

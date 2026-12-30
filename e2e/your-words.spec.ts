@@ -1,4 +1,5 @@
-import { expect, test } from "@playwright/test";
+import { test } from "@playwright/test";
+import { expect } from "./helpers";
 
 test.describe("Your own words", () => {
   test("a task, a few sentences, and a result without an accuracy", async ({ page }) => {

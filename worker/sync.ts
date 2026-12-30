@@ -57,21 +57,23 @@ export const KEEP_DAYS = 400;
 /** The same for a copy that was tried and not used further: on fewer than `IN_USE_DAYS` different days. */
 export const KEEP_UNUSED_DAYS = 60;
 const IN_USE_DAYS = 3;
-/** The copy of someone who practises grows by a few thousand characters at a time. */
+/** The copy of someone who practises grows by a few thousand characters at a time. More at once does not count as a copy in use. */
 const LEAP = 50_000;
 
 /** The room a copy of so many characters takes, with what the database needs around it. */
 export const roomFor = (length: number) => length + 2500;
 
 /**
- * How many passes of `SYNC_NEW` a copy costs that takes `more` room than
- * before. Nobody is refused for the size of their progress, but someone who
- * wants to use up the room from one place needs hours for it.
+ * How many passes of `SYNC_NEW` it costs when a copy grows from `before` to
+ * `size`: one for every 100,000 characters it reaches, in one step or in many.
+ * Nobody is refused for the size of their progress, but someone who wants to
+ * use up the room for new copies from one place needs about an hour for it.
+ * The room kept for copies in use costs ten times as much.
  */
-function passesFor(more: number, isFirst: boolean, used: number): number {
-  if (more <= 0) return 0;
-  if (used > ROOM_FOR_NEW) return Math.ceil(more / 10_000);
-  return isFirst || more > LEAP ? Math.ceil(more / 100_000) : 0;
+function passesFor(size: number, before: number, used: number): number {
+  if (size <= before) return 0;
+  if (used > ROOM_FOR_NEW) return Math.ceil((size - before) / 10_000);
+  return Math.ceil(size / 100_000) - Math.ceil(before / 100_000);
 }
 
 const HOUR = 3_600_000;
@@ -167,7 +169,7 @@ async function store(request: Request, env: Env, address: string, from: string |
   // for the rest of a class that starts all at once.
   const says = Number(request.headers.get("Content-Length") ?? 0) || 0;
   if (says > MAX_BODY) return refuse(413, "size");
-  const paid = isFirst ? passesFor(roomFor(says), true, 0) : 0;
+  const paid = isFirst ? passesFor(roomFor(says), 0, 0) : 0;
   if (!(await pass(paid))) return often(60);
 
   const body = await readBody(request);
@@ -189,7 +191,7 @@ async function store(request: Request, env: Env, address: string, from: string |
   const inUse = !isFirst && row!.days >= IN_USE_DAYS && more <= LEAP;
   const room = inUse ? ROOM : ROOM_FOR_NEW;
   if (more > 0 && used + more > room) return refuse(507, "full");
-  if (!(await pass(passesFor(more, isFirst, used) - paid))) return often(60);
+  if (!(await pass(passesFor(size, size - more, used) - paid))) return often(60);
 
   // Between the look and the change others may have been quicker. So the change itself asks once
   // more for the version and for the room, and when it does not come about the device looks again.

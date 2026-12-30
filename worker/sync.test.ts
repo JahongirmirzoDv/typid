@@ -197,8 +197,8 @@ describe("what the server keeps", () => {
     expect(raw.prepare("SELECT days FROM copies").get()).toMatchObject({ days: 2 });
   });
 
-  it("can be looked at and cleared with the commands in the README", async () => {
-    const [look, clear] = [...readFileSync(new URL("../README.md", import.meta.url), "utf8").matchAll(/d1 execute typid-sync --remote --command "(.*?)"/g)].map(([, sql]) => sql);
+  it("can be looked at and cleared with the commands in docs/PUBLISH.md", async () => {
+    const [look, clear] = [...readFileSync(new URL("../docs/PUBLISH.md", import.meta.url), "utf8").matchAll(/d1 execute typid-sync --remote --command "(.*?)"/g)].map(([, sql]) => sql);
     for (const c of "ABCD") await store(c === "D" ? "a".repeat(400_000) : "abc", "0", c.repeat(43));
     await ask("DELETE", { address: OTHER });
     // A mark stays of the one that was removed. It is no copy.
@@ -497,6 +497,18 @@ describe("the limit on room taken from one place", () => {
     expect([third.status, taken]).toEqual([204, 3]);
     // One that does not grow costs nothing.
     expect(await passes(() => put("b".repeat(50_000), versionOf(third)))).toEqual([204, 0]);
+  });
+
+  it("asks as much of a copy that grows in many steps as of one that is big from the start", async () => {
+    let last = await put("a".repeat(40_000));
+    taken = 0;
+    // 40,000, 80,000, … 240,000 characters: the copy passes 100,000 and 200,000 on the way.
+    for (let size = 80_000; size <= 240_000; size += 40_000) {
+      last = await put("a".repeat(size), versionOf(last));
+      expect(last.status).toBe(204);
+    }
+    // At once it would be 3 passes, and the first of them was paid with the first copy.
+    expect(taken).toBe(2);
   });
 });
 

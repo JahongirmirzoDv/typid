@@ -33,7 +33,7 @@ describe("buildCommands", () => {
 
   it("goes to every page in the menu, and to the pages the menu does not list", () => {
     const hrefs = all.filter((c) => c.action.type === "go").map((c) => (c.action as { href: string }).href);
-    const extra = ["/guide/", "/chart/", "/challenge/", "/teacher/", "/assignment/", "/credits/"];
+    const extra = ["/guide/", "/chart/", "/challenge/", "/teacher/", "/assignment/", "/support/", "/credits/"];
     expect(hrefs).toEqual([...NAV.map((n) => n.href), ...extra]);
     expect(EXTRA_PAGES.map((p) => p.href)).toEqual(extra);
     expect(byId(all, "go:/stats/").title).toBe("Stats");
@@ -55,6 +55,12 @@ describe("buildCommands", () => {
       expect(best?.action, query).toEqual({ type: "go", href: "/today/" });
     }
     expect(byId(all, "go:/today/").title).toBe("Today");
+  });
+
+  it("finds the page about helping by the words people have for it", () => {
+    for (const query of ["support", "donate", "tip", "sponsor", "open source", "source code", "github"]) {
+      expect(filterByQuery(all, query)[0]?.action, query).toEqual({ type: "go", href: "/support/" });
+    }
   });
 
   it("finds the page for teachers and the page for their pupils by the words each would use", () => {

@@ -1,4 +1,5 @@
-import { expect, test, type Page } from "@playwright/test";
+import { test, type Page } from "@playwright/test";
+import { expect } from "./helpers";
 
 const box = (page: Page) => page.getByRole("combobox", { name: "Search commands" });
 const results = (page: Page) => page.getByRole("listbox", { name: "Commands" }).getByRole("option");
