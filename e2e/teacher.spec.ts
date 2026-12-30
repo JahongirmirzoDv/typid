@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { test, type Browser, type Page } from "@playwright/test";
-import { completeUnit, expect, unitResult } from "./helpers";
+import { chooseFiles, completeUnit, expect, unitResult } from "./helpers";
 
 /** Two of the shortest lessons of the course, with nothing to type out: they take a test a few seconds. */
 const TITLE = "Week 1: get ready";
@@ -217,15 +217,11 @@ test.describe("Teacher mode", () => {
     await page.goto("/teacher/");
     const choose = page.getByRole("button", { name: "Choose files" });
     const json = (value: unknown) => Buffer.from(JSON.stringify(value));
-    await expect(async () => {
-      const choosing = page.waitForEvent("filechooser", { timeout: 2000 });
-      await choose.click();
-      await (await choosing).setFiles([
-        { name: "holiday.json", mimeType: "application/json", buffer: Buffer.from("not json at all") },
-        { name: "typid-backup-2026-12-27.json", mimeType: "application/json", buffer: json({ app: "typid", version: 1 }) },
-        { name: "changed.json", mimeType: "application/json", buffer: json({ what: "typid-assignment-results", version: 1, name: "Ada" }) },
-      ]);
-    }).toPass();
+    await chooseFiles(page, choose, [
+      { name: "holiday.json", mimeType: "application/json", buffer: Buffer.from("not json at all") },
+      { name: "typid-backup-2026-12-27.json", mimeType: "application/json", buffer: json({ app: "typid", version: 1 }) },
+      { name: "changed.json", mimeType: "application/json", buffer: json({ what: "typid-assignment-results", version: 1, name: "Ada" }) },
+    ]);
     const list = page.locator("#collect").getByRole("listitem");
     await expect(list).toHaveText([
       "holiday.json This is not a results file from Typid.",
@@ -322,11 +318,7 @@ test.describe("Teacher mode", () => {
     // Another day the first pupil restores the file in a browser of their own.
     const home = await pupilPage(browser, baseURL);
     await home.goto("/settings/");
-    await expect(async () => {
-      const choosing = home.waitForEvent("filechooser", { timeout: 2000 });
-      await home.locator("#settings-data").getByRole("button", { name: "Choose a backup file" }).click();
-      await (await choosing).setFiles(file);
-    }).toPass();
+    await chooseFiles(home, home.locator("#settings-data").getByRole("button", { name: "Choose a backup file" }), file);
     await home.getByRole("dialog", { name: "Restore this backup?" }).getByRole("button", { name: "Replace my data" }).click();
     await expect(home.getByText("Backup restored.")).toBeVisible();
     await home.goto("/learn/");

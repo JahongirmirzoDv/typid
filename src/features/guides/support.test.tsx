@@ -16,6 +16,7 @@ vi.mock("next/link", () => ({
 
 const SPONSORS = "https://github.com/sponsors/somebody";
 const TAPS = "https://taps.so/somebody";
+const KOFI = "https://ko-fi.com/somebody";
 const SOURCE = "https://github.com/somebody/typid";
 
 /** The pages as they are built with these lines in `.env.production`. */
@@ -44,21 +45,23 @@ describe("tipPlaces", () => {
   });
 
   it("knows what to say about the services it knows, and names any other by its address", () => {
-    const places = tipPlaces(` ${SPONSORS}  ${TAPS} https://www.tips.example/me `);
+    const places = tipPlaces(` ${SPONSORS}  ${TAPS} ${KOFI}/ https://www.tips.example/me `);
     expect(places.map((p) => [p.name, p.href])).toEqual([
       ["GitHub Sponsors", SPONSORS],
       ["taps.so", TAPS],
+      ["Ko-fi", KOFI],
       ["tips.example", "https://www.tips.example/me"],
     ]);
     expect(places[0].about).toContain("GitHub account");
     expect(places[1].about).toContain("Uzcard");
-    expect(places[2].about).toBeNull();
+    expect(places[2].about).toContain("how much");
+    expect(places[3].about).toBeNull();
     // A project on GitHub is not a page for tips.
     expect(tipPlaces(SOURCE)[0].name).toBe("github.com");
   });
 
   it("stops the build when a link could lead to nobody's page: money would go astray", () => {
-    for (const bad of ["taps.so/me", "http://taps.so/me", "https://taps.so", "https://taps.so/", "https://github.com/sponsors/", "https://me:pw@taps.so/me", "javascript:alert(1)", `${TAPS}, ${SPONSORS}`, `${TAPS} ${TAPS}`]) {
+    for (const bad of ["taps.so/me", "http://taps.so/me", "https://taps.so", "https://taps.so/", "https://ko-fi.com/", "https://github.com/sponsors/", "https://me:pw@taps.so/me", "javascript:alert(1)", `${TAPS}, ${SPONSORS}`, `${TAPS} ${TAPS}`]) {
       expect(() => tipPlaces(bad), bad).toThrow("NEXT_PUBLIC_TIP_PAGES");
     }
   });

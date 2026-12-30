@@ -13,6 +13,7 @@ export interface TipPlace {
 const SERVICES: readonly { page: RegExp; name: string; about: string }[] = [
   { page: /^https:\/\/github\.com\/sponsors\/[\w-]+$/, name: "GitHub Sponsors", about: "You need a GitHub account." },
   { page: /^https:\/\/taps\.(so|uz)\/[\w.-]+$/, name: "taps.so", about: "In so'm, with Uzcard, Humo, Visa or Mastercard." },
+  { page: /^https:\/\/ko-fi\.com\/[\w-]+$/, name: "Ko-fi", about: "You choose how much you give." },
 ];
 
 /** A full https address with a page in it, and nothing that a plain link to a page would not have. */

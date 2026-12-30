@@ -1,4 +1,4 @@
-import { expect as baseExpect, type Locator, type Page } from "@playwright/test";
+import { expect as baseExpect, type FileChooser, type Locator, type Page } from "@playwright/test";
 
 /**
  * Helpers shared by the end-to-end specs.
@@ -14,6 +14,19 @@ import { expect as baseExpect, type Locator, type Page } from "@playwright/test"
  * asked for, and that can take longer when several suites share it.
  */
 export const expect = baseExpect.configure({ timeout: 15_000 });
+
+/**
+ * Presses a button that opens the file window, and chooses these files. Tries
+ * again while the page is not running yet. Both waits stand in one
+ * `Promise.all`: a file window that is waited for alone, while the button is
+ * still to come, ends the whole test instead of this try.
+ */
+export async function chooseFiles(page: Page, button: Locator, files: Parameters<FileChooser["setFiles"]>[0]) {
+  await baseExpect(async () => {
+    const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 2000 }), button.click({ timeout: 2000 })]);
+    await chooser.setFiles(files);
+  }).toPass();
+}
 
 // ------------------------------------------------------------ the keyboard
 
