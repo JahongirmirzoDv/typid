@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { StructuredData } from "@/features/guides/StructuredData";
+import { TipLink } from "@/features/guides/TipLink";
 import { webApplicationLd } from "@/features/guides/jsonLd";
 import { TestPage } from "@/features/test";
 
@@ -18,6 +19,7 @@ export default function Home() {
     <>
       <StructuredData data={webApplicationLd({ description: DESCRIPTION })} />
       <TestPage />
+      <TipLink />
     </>
   );
 }

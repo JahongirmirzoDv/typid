@@ -1,6 +1,27 @@
 import { test } from "@playwright/test";
 import { expect } from "./helpers";
 
+for (const [device, viewport] of [["laptop", { width: 1280, height: 720 }], ["phone", { width: 375, height: 667 }]] as const) {
+  test(`the main page shows the way to give a tip on a ${device}, and hides it while somebody types`, async ({ page }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/support/");
+    // A copy of Typid without a page for tips says nothing about them.
+    const tips = await page.getByRole("heading", { name: "Give a tip" }).count();
+    await page.goto("/");
+    const tip = page.getByRole("main").getByRole("link", { name: /tip/i });
+    await expect(tip).toHaveCount(tips);
+    if (tips === 0) return;
+
+    await expect(tip).toBeInViewport({ ratio: 1 });
+    await page.locator(".ty textarea").first().press("a");
+    await expect(tip).toHaveCSS("opacity", "0");
+
+    await page.reload();
+    await tip.click();
+    await expect(page).toHaveURL(/\/support\/$/);
+  });
+}
+
 test("the foot of a page leads to the page about helping, which asks nothing of other sites", async ({ page, baseURL }) => {
   const others: string[] = [];
   page.on("request", (r) => {

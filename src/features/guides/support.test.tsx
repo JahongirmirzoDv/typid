@@ -29,7 +29,8 @@ async function built({ tips = "", source = "", email = "" }: { tips?: string; so
   const { AboutPage } = await import("./AboutPage");
   const { PrivacyPage } = await import("./PrivacyPage");
   const { Footer } = await import("@/features/shell/Footer");
-  return { SupportPage, AboutPage, PrivacyPage, Footer };
+  const { TipLink } = await import("./TipLink");
+  return { SupportPage, AboutPage, PrivacyPage, Footer, TipLink };
 }
 const read = (page: ReactElement) => {
   const body = new DOMParser().parseFromString(renderToStaticMarkup(page).replace(/<\/(li|p|h2|h3|a)>/g, " $&"), "text/html").body;
@@ -90,7 +91,8 @@ describe("the page about helping Typid", () => {
   });
 
   it("speaks of no money without a tip page, and still says how to help", async () => {
-    const { SupportPage, AboutPage, PrivacyPage, Footer } = await built({ source: SOURCE });
+    const { SupportPage, AboutPage, PrivacyPage, Footer, TipLink } = await built({ source: SOURCE });
+    expect(renderToStaticMarkup(<TipLink />)).toBe("");
     for (const page of [<SupportPage key="s" />, <AboutPage key="a" />, <PrivacyPage key="p" />, <Footer key="f" />]) {
       expect(read(page).text).not.toMatch(/\btips?\b|donat|money|under 18/i);
     }
@@ -105,6 +107,13 @@ describe("the page about helping Typid", () => {
     const bare = read(<>{(await built({})).SupportPage()}</>);
     expect(bare.text).not.toMatch(/mistake|github|code/i);
     expect(outside(bare.links)).toEqual([]);
+  });
+
+  it("is where the button on the main page leads, not straight to a page for money: here a child reads to ask first", async () => {
+    const { TipLink } = await built({ tips: `${KOFI} ${TAPS}` });
+    const { text, links } = read(<TipLink />);
+    expect(links.map((a) => a.getAttribute("href"))).toEqual(["/support/"]);
+    expect(text).toContain("tip");
   });
 
   it("is linked from the foot of every page and from the page about Typid", async () => {
